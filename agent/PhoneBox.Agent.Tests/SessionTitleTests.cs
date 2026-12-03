@@ -53,6 +53,19 @@ public sealed class SessionTitleTests : IDisposable
     }
 
     [Fact]
+    public void ANameTheUserGaveShowsWithTitlesOff_ButNeverAGeneratedTitle()
+    {
+        Chat(name: "My own name", nameSource: "user");
+        Assert.Equal("My own name", Assert.Single(SessionMonitor.ReadClaude(_root, pid => pid == 7)).Title);
+
+        Chat(name: "develop-int", nameSource: "user"); // a name that is just the folder adds nothing
+        Assert.Null(Assert.Single(SessionMonitor.ReadClaude(_root, pid => pid == 7)).Title);
+
+        Chat(); // a derived placeholder, and a generated title in the transcript: neither leaves with titles off
+        Assert.Null(Assert.Single(SessionMonitor.ReadClaude(_root, pid => pid == 7)).Title);
+    }
+
+    [Fact]
     public void ANameTheUserGaveBeatsAGeneratedTitle_AndTheNewestGeneratedTitleWins()
     {
         Chat(name: "My own name", nameSource: "user");
@@ -130,6 +143,19 @@ public sealed class SessionTitleTests : IDisposable
     {
         var monitor = new SessionMonitor(NullLogger<SessionMonitor>.Instance) { Sessions = [Session(Title)] };
         Assert.Null(Assert.Single(monitor.Snapshot()).Title);
+    }
+
+    [Fact]
+    public void ANameTheUserGaveComesOutWithTitlesOff_AGeneratedTitleStillDoesNot()
+    {
+        Chat(name: "My own name", nameSource: "user");
+        var named = Assert.Single(SessionMonitor.ReadClaude(_root, pid => pid == 7));
+        var monitor = new SessionMonitor(NullLogger<SessionMonitor>.Instance, new ConfigStore(Config(false))) { Sessions = [named, Session(Title) with { Id = "claude:sess-2" }] };
+
+        var shown = monitor.Snapshot();
+        Assert.Equal("My own name", shown.Single(s => s.Id == "claude:sess-1").Title);
+        Assert.Null(shown.Single(s => s.Id == "claude:sess-2").Title); // a title read while titles were on goes, as before
+        Assert.DoesNotContain("givenTitle", JsonSerializer.Serialize(shown, new JsonSerializerOptions(JsonSerializerDefaults.Web)), StringComparison.OrdinalIgnoreCase);
     }
 
     // the live stream and GET /api/work both send exactly this

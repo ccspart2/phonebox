@@ -20,7 +20,9 @@ public sealed record AgentSession(string Id, string Tool, string Name, string Pr
     string? Outcome = null, string? LastTool = null, string? Title = null,
     long? Heartbeat = null, bool? Recent = null,
     // the label of the Other Claude Code accounts folder the session was read from; null for ~/.claude and other tools
-    string? Account = null);
+    string? Account = null,
+    // the Title is the name the user gave the chat (/rename), which the phone shows even with titles off; stays here
+    [property: System.Text.Json.Serialization.JsonIgnore] bool GivenTitle = false);
 
 /// <summary>
 /// Watches running AI coding sessions (local and read-only):
@@ -85,7 +87,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         if (claude && opencode && antigravity && pi && gentleShell) return all;
         return all.Select(s => s.Tool switch
         {
-            "claude" when !claude => s with { Title = null },
+            "claude" when !claude && !s.GivenTitle => s with { Title = null },
             "opencode" when !opencode => s with { Title = null, Name = OpenCodeSessions.ShortId(s.Id["opencode:".Length..]) },
             "antigravity" when !antigravity => s with { Title = null },
             "pi" when !pi => s with { Title = null },
@@ -369,6 +371,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 var project = Path.GetFileName(cwd.TrimEnd('\\', '/'));
 
                 if (IsCodexBarProbe(cwd) || IsClaudeMemObserver(cwd)) continue;
+                var given = GivenName(r, project);
+                var title = titles ? ClaudeTitle(claudeDir, r, cwd, name, project) : given;
 
                 s = new AgentSession(
                     Id: "claude:" + (Str(r, "sessionId") ?? pid.ToString()),
@@ -380,7 +384,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     Since: Long(r, "statusUpdatedAt") ?? Long(r, "updatedAt") ?? 0,
                     StartedAt: Long(r, "startedAt") ?? 0,
                     Pid: linuxAlive is null ? pid : null,
-                    Title: titles ? ClaudeTitle(claudeDir, r, cwd, name, project) : null);
+                    Title: title,
+                    GivenTitle: title is not null && title == given);
             }
             catch { /* file was being written: retry on the next pass */ }
             if (s is not null) yield return s;
@@ -446,6 +451,14 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     internal const int MaxTitleChars = 200;
 
     /// <summary>A title as the phone gets it, whichever file it came from: trimmed and no longer than <see cref="MaxTitleChars"/>.</summary>
+    /// <summary>
+    /// The name the user gave the chat (/rename, "nameSource": "user" in the status file), shown even with titles off:
+    /// it is a label the user chose, not text drawn from the prompts as the titles Claude Code writes itself are. Null
+    /// when there is none (a derived placeholder such as "develop-int-61" is not one), or it is just the folder name.
+    /// </summary>
+    private static string? GivenName(JsonElement status, string project) =>
+        Str(status, "nameSource") == "user" && CleanTitle(Str(status, "name")) is { } given && given != project ? given : null;
+
     internal static string? CleanTitle(string? title) =>
         string.IsNullOrWhiteSpace(title) ? null : title.Trim() is { Length: > MaxTitleChars } t ? t[..MaxTitleChars] : title.Trim();
 
