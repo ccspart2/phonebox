@@ -1,0 +1,29 @@
+/* AI sessions with "Fill the widget" on: the tiles (Grid) or rows (List) share the widget's whole space instead of
+   stacking at the top. Many sessions still scroll, each at least a normal row tall. Text grows with the tile. */
+.s-list.s-fill { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); grid-auto-rows: minmax(44px, 1fr); align-content: stretch; }
+.s-list.s-fill.s-rows { grid-template-columns: 1fr; }
+.s-list.s-fill > .empty { grid-column: 1 / -1; align-self: center; }
+.s-list.s-fill .sess { container-type: size; }
+
+/* a row, as without the option, with text sized to the row; words wrap whole */
+.s-list.s-fill .sess .nm {
+  font-size: clamp(12.5px, min(26cqh, 5cqw), 20px); line-height: 1.2; white-space: normal; overflow-wrap: break-word;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+.s-list.s-fill .sess-meta { font-size: clamp(10px, min(14cqh, 3.2cqw), 13px); }
+.s-list.s-fill .sess .ds { font-size: clamp(11px, min(16cqh, 3.5cqw), 15px); }
+
+/* a tile tall enough (sess-tall, from widgets/sessions-fill.js) is a card: status, tool and time on top, then the name
+   and the line under it */
+.s-list.s-fill .sess.sess-tall {
+  display: grid; grid-template-columns: auto auto 1fr auto; grid-template-rows: auto 1fr; column-gap: 8px; row-gap: 4px;
+  align-items: center; padding: clamp(8px, 7cqmin, 16px) clamp(10px, 8cqmin, 18px);
+}
+.s-list.s-fill .sess-tall .st { grid-area: 1 / 1; width: clamp(8px, 5cqmin, 11px); height: clamp(8px, 5cqmin, 11px); }
+.s-list.s-fill .sess-tall .tl { grid-area: 1 / 2; width: auto; font-size: clamp(12px, 8cqmin, 17px); }
+.s-list.s-fill .sess-tall .stale-badge { grid-area: 1 / 3; justify-self: end; }
+.s-list.s-fill .sess-tall .ds { grid-area: 1 / 4; font-size: clamp(11px, 7cqmin, 15px); }
+.s-list.s-fill .sess-tall .sess-main { grid-area: 2 / 1 / 3 / -1; align-self: center; }
+.s-list.s-fill .sess-tall .nm { font-size: clamp(13px, min(11cqw, 17cqh), 26px); -webkit-line-clamp: 3; line-clamp: 3; }
+.s-list.s-fill .sess-tall .sess-meta { margin-top: 3px; font-size: clamp(10.5px, min(6.5cqw, 9cqh), 13px); }
+.s-list.s-fill .sess-tall .acct-chip { font-size: clamp(9px, min(5.5cqw, 8cqh), 11px); line-height: 1.5; }

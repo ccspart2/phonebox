@@ -6,6 +6,7 @@ import { parseWidgets } from './stack.js';
 import { every } from './helpers.js';
 import { accountChip, accountSummary, accountTitle, filterAccounts, markAccount } from './accounts.js';
 import { fitQuotaCards, quotaBars, watchQuotaCards } from './quota-bars.js';
+import { fitSessionTiles, watchSessionTiles } from './sessions-fill.js';
 
 function bindProcessLink(box, sortTarget) {
   if (!hasProcessesPage()) return;
@@ -782,8 +783,9 @@ W.sessions = {
     const sum = h('span', 'w-sum');
     const head = h('div', 'w-head', h('span', 's-label', t('w.sessions')), accountTitle(o), light, sum);
     // Grid (the default): as many sessions side by side as fit; List: one per row, with room for the whole title (#1147)
-    const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : ''), h('div', 'empty', t('sess.waitingData')));
+    const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : '') + (o.fill ? ' s-fill' : ''), h('div', 'empty', t('sess.waitingData')));
     box.append(head, list);
+    watchSessionTiles(list);
     box.style.setProperty('--c', '#d97757');
     const tokens = (n) => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
     const statusText = (s) => s.status === 'busy' ? t('sess.working') : s.status === 'waiting' ? t('sess.waiting') : s.status === 'shell' ? t('sess.shell') : s.status === 'completed' ? t('sess.completed') : s.status === 'failed' ? t('sess.failed') : s.status === 'stopped' ? t('sess.stopped') : s.status === 'unknown' ? tp('unknown') : s.outcome === 'completed' ? t('sess.completed') : s.outcome === 'failed' ? t('sess.failed') : s.outcome === 'aborted' ? t('sess.aborted') : t('sess.idle');
@@ -1044,6 +1046,7 @@ W.sessions = {
           return row;
         }) : [h('div', 'empty', t('w.noAiSessions'))];
         list.replaceChildren(...rows);
+        fitSessionTiles(list);
       },
     };
   },
