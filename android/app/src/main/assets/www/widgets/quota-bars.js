@@ -34,12 +34,32 @@ export function quotaBars(limits) {
   return bars;
 }
 
-/** Shows bars or rings on each card of the grid, by the widget's Style option and each card's own height. */
+/**
+ * Whether the card's rings run past its footer or its bottom edge. The rings take their size from the whole widget's
+ * height, not the card's, so two cards stacked in a tall widget clip them as surely as a short widget does.
+ */
+function ringsOverflow(card) {
+  const rings = card.querySelector(':scope > .q-rings');
+  if (!rings) return false;
+  const foot = card.querySelector(':scope > .q-foot');
+  const box = card.getBoundingClientRect();
+  const limit = foot && foot.textContent.trim() ? foot.getBoundingClientRect().top : box.bottom - 4;
+  let bottom = 0;
+  for (const ring of rings.children) bottom = Math.max(bottom, ring.getBoundingClientRect().bottom);
+  return bottom > limit + 1;
+}
+
+/** Shows bars or rings on each card of the grid, by the widget's Style option and whether the rings fit the card. */
 export function fitQuotaCards(grid, style) {
   for (const card of grid.querySelectorAll('.q-card')) {
     if (!card.querySelector(':scope > .q-bars')) continue;
     const height = card.clientHeight;
-    const bars = style === 'bars' || (style !== 'rings' && height > 0 && height < RING_MIN_HEIGHT);
+    let bars = style === 'bars';
+    if (style !== 'bars' && style !== 'rings' && height > 0) {
+      // Auto: measured with the rings showing, since the bars would hide them
+      card.classList.remove('q-as-bars', 'q-bars-tight');
+      bars = height < RING_MIN_HEIGHT || ringsOverflow(card);
+    }
     card.classList.toggle('q-as-bars', bars);
     card.classList.toggle('q-bars-tight', bars && height > 0 && height < TIGHT_HEIGHT);
   }
