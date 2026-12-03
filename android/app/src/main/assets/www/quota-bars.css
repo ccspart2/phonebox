@@ -1,0 +1,22 @@
+/* AI quotas as bars (widgets/quota-bars.js): shown instead of the rings on a card that is too short for them, or always
+   with the widget's Style set to Bars. One grid for all of a card's limits keeps the bars lined up. */
+.q-bars { display: none; }
+.q-card.q-as-bars .q-rings { display: none; }
+.q-card.q-as-bars .q-bars {
+  display: grid; flex: 1; min-height: 0; grid-template-columns: auto 1fr auto; column-gap: 10px; row-gap: 3px;
+  align-content: center; align-items: center; padding: 2px 0;
+}
+.q-bar-label { max-width: 9em; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-bar-track { position: relative; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .08); }
+.q-bar-fill {
+  position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; background: var(--qc, var(--q));
+  box-shadow: 0 0 6px color-mix(in srgb, var(--qc, var(--q)) 45%, transparent); transition: width .8s ease;
+}
+.q-bar-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: rgba(255, 255, 255, .85); }
+.q-bar-pct { min-width: 2.6em; font-size: 15px; font-weight: 500; text-align: right; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.q-bar-pct small { margin-left: 1px; font-size: .65em; color: var(--muted); }
+.q-bar-sub { grid-column: 1 / -1; margin: -2px 0 3px; font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-bar-sub .q-pace { display: inline; margin: 0; }
+.q-card.q-bars-tight .q-bar-sub { display: none; }
+body[data-theme="white"] .q-bar-track { background: rgba(0, 0, 0, .08); }
+body.e-ink .q-bar-fill { box-shadow: none; }

@@ -5,6 +5,7 @@ import { invalidateDeckState } from './controls.js';
 import { parseWidgets } from './stack.js';
 import { every } from './helpers.js';
 import { accountChip, accountSummary, accountTitle, filterAccounts, markAccount } from './accounts.js';
+import { fitQuotaCards, quotaBars, watchQuotaCards } from './quota-bars.js';
 
 function bindProcessLink(box, sortTarget) {
   if (!hasProcessesPage()) return;
@@ -686,7 +687,7 @@ W.quotas = {
             pace ? h('div', 'q-pace ' + pace.cls, pace.text) : null));
         }
         if (!p.limits.length) rings.appendChild(h('div', 'q-reset', tp('No data')));
-        card.append(rings);
+        card.append(rings, quotaBars(p.limits));
         if (p.id === 'codex' && p.codex) {
           const c = p.codex;
           const details = h('div', 'q-details');
@@ -716,8 +717,10 @@ W.quotas = {
         }
         grid.appendChild(dots);
       }
+      fitQuotaCards(grid, o.style);
     };
 
+    watchQuotaCards(grid, () => o.style);
     grid.onclick = () => {
       const ps = getPageSize();
       const list = getItems();
