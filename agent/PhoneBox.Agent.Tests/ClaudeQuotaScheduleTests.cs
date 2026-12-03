@@ -135,6 +135,68 @@ public sealed class ClaudeQuotaScheduleTests : IDisposable
         Assert.Equal(1, _api.Calls);
     }
 
+    // An Enterprise sign-in's reply (#1028): every time window empty, the monthly spend in `spend` and `extra_usage`.
+    private const string EnterpriseUsage = """
+        {"five_hour":null,"seven_day":null,"limits":[],
+         "extra_usage":{"is_enabled":true,"monthly_limit":60000,"used_credits":10309.0,"utilization":17.18,"currency":"USD","decimal_places":2,"spend_limit_reached":false},
+         "spend":{"used":{"amount_minor":10309,"currency":"USD","exponent":2},"limit":{"amount_minor":60000,"currency":"USD","exponent":2},"percent":17,"severity":"normal","enabled":true}}
+        """;
+
+    [Fact]
+    public async Task AnEnterpriseReplyShowsTheMonthlySpend()
+    {
+        SignIn("token-1", _t0 + 3_600_000);
+        _api.Respond(HttpStatusCode.OK, EnterpriseUsage);
+        var agent = Agent();
+        await agent.ClaudeTickAsync(_t0, default);
+
+        var card = Claude(agent);
+        Assert.Null(card.Error);
+        var spend = Assert.Single(card.Limits);
+        Assert.Equal("Monthly spend", spend.Label);
+        Assert.Equal(17.2, spend.Percent);
+        Assert.Null(spend.ResetsAt);
+        Assert.Equal("$103.09 of $600.00", card.Extra);
+    }
+
+    [Fact]
+    public async Task AnEnterpriseReplyWithOnlyExtraUsageShowsTheMonthlySpendToo()
+    {
+        SignIn("token-1", _t0 + 3_600_000);
+        _api.Respond(HttpStatusCode.OK, """{"five_hour":null,"seven_day":null,"limits":[],"extra_usage":{"is_enabled":true,"monthly_limit":60000,"used_credits":60000,"utilization":100,"currency":"EUR","decimal_places":2,"spend_limit_reached":true}}""");
+        var agent = Agent();
+        await agent.ClaudeTickAsync(_t0, default);
+
+        var card = Claude(agent);
+        Assert.Equal(100, Assert.Single(card.Limits).Percent);
+        Assert.Equal("Limit reached · €600.00 of €600.00", card.Extra);
+    }
+
+    [Fact]
+    public async Task AReplyWithoutWindowsOrAMonthlyLimitSaysSoInsteadOfAnError()
+    {
+        SignIn("token-1", _t0 + 3_600_000);
+        _api.Respond(HttpStatusCode.OK, """{"five_hour":null,"seven_day":null,"limits":[],"extra_usage":{"is_enabled":false}}""");
+        var agent = Agent();
+        await agent.ClaudeTickAsync(_t0, default);
+
+        var card = Claude(agent);
+        Assert.Null(card.Error);
+        Assert.Empty(card.Limits);
+        Assert.Equal(QuotaMonitor.NoWindowsMessage, card.Extra);
+    }
+
+    [Fact]
+    public async Task AReplyInAnUnknownFormatIsStillUnrecognized()
+    {
+        SignIn("token-1", _t0 + 3_600_000);
+        _api.Respond(HttpStatusCode.OK, """{"something_else":true}""");
+        var agent = Agent();
+        await agent.ClaudeTickAsync(_t0, default);
+
+        Assert.Contains("doesn't recognize", Claude(agent).Error);
+    }
+
     [Fact]
     public async Task AFreshReadingIsNotFetchedAgainWhenTheAgentRestarts()
     {

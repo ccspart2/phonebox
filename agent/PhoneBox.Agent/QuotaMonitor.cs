@@ -804,6 +804,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             var body = await res.Content.ReadAsStringAsync(ct);
             List<QuotaLimit> limits = [];
             string? extra = null;
+            var windowless = false;
             try
             {
                 using var doc = JsonDocument.Parse(body);
@@ -811,10 +812,17 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 {
                     limits = ParseClaudeLimits(doc.RootElement);
                     extra = ClaudeExtra(doc.RootElement);
+                    // Enterprise (#1028): a usage reply whose time windows are all empty. Its monthly spend, if the
+                    // account has a limit, takes the place of the windows; otherwise the card says there are none.
+                    if (limits.Count == 0 && IsWindowlessReply(doc.RootElement))
+                    {
+                        windowless = true;
+                        (limits, extra) = ClaudeMonthlySpend(doc.RootElement);
+                    }
                 }
             }
             catch (JsonException) { }
-            if (limits.Count == 0)
+            if (limits.Count == 0 && !windowless)
             {
                 // a captive portal, or a reply format this version doesn't know: keep the last reading and the cache
                 log.LogDebug("claude quota: unrecognized reply ({Length} bytes)", body.Length);
@@ -977,6 +985,67 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             && x.TryGetProperty("is_enabled", out var en) && en.ValueKind == JsonValueKind.True)
             return $"Extra usage on · {Num(x, "utilization") ?? 0:0}%";
         return null;
+    }
+
+    internal const string NoWindowsMessage = "No 5-hour or weekly limits on this plan";
+
+    /// <summary>
+    /// A usage reply in the known format whose time windows are all empty, as for an Enterprise sign-in: the `limits`
+    /// list is there (empty), or `five_hour` / `seven_day` are there as null. Anything else stays unrecognized.
+    /// </summary>
+    private static bool IsWindowlessReply(JsonElement root) =>
+        root.TryGetProperty("limits", out var l) && l.ValueKind == JsonValueKind.Array
+        || root.TryGetProperty("five_hour", out var f) && f.ValueKind == JsonValueKind.Null
+        || root.TryGetProperty("seven_day", out var s) && s.ValueKind == JsonValueKind.Null;
+
+    /// <summary>
+    /// The monthly spend of a reply without time windows: a "Monthly spend" ring and "$used of $limit" for the footer,
+    /// from `spend` (amounts in minor units with an exponent) or else `extra_usage` (minor units with decimal_places).
+    /// Without a monthly limit: no ring, and the footer says the plan has no 5-hour or weekly limits.
+    /// </summary>
+    private static (List<QuotaLimit> Limits, string Extra) ClaudeMonthlySpend(JsonElement root)
+    {
+        double? used = null, limit = null, percent = null;
+        int exponent = 2;
+        string? currency = null, severity = null;
+        var reached = false;
+        if (root.TryGetProperty("spend", out var sp) && sp.ValueKind == JsonValueKind.Object
+            && (!sp.TryGetProperty("enabled", out var en) || en.ValueKind != JsonValueKind.False)
+            && sp.TryGetProperty("limit", out var lim) && lim.ValueKind == JsonValueKind.Object && Num(lim, "amount_minor") is > 0)
+        {
+            limit = Num(lim, "amount_minor");
+            exponent = (int)(Num(lim, "exponent") ?? 2);
+            currency = Str(lim, "currency");
+            if (sp.TryGetProperty("used", out var u) && u.ValueKind == JsonValueKind.Object) used = Num(u, "amount_minor");
+            percent = Num(sp, "percent");
+            severity = Str(sp, "severity");
+        }
+        else if (root.TryGetProperty("extra_usage", out var x) && x.ValueKind == JsonValueKind.Object
+            && x.TryGetProperty("is_enabled", out var on) && on.ValueKind == JsonValueKind.True && Num(x, "monthly_limit") is > 0)
+        {
+            limit = Num(x, "monthly_limit");
+            used = Num(x, "used_credits");
+            exponent = (int)(Num(x, "decimal_places") ?? 2);
+            currency = Str(x, "currency");
+            percent = Num(x, "utilization");
+        }
+        if (root.TryGetProperty("extra_usage", out var xr) && xr.ValueKind == JsonValueKind.Object
+            && xr.TryGetProperty("spend_limit_reached", out var r) && r.ValueKind == JsonValueKind.True) reached = true;
+        if (limit is not { } max) return ([], NoWindowsMessage);
+
+        // the exact share from the amounts when both are there; the reply's own (rounded) percent otherwise
+        var pct = used is { } u2 ? u2 / max * 100 : percent ?? 0;
+        if (pct >= 100) reached = true;
+        var money = used is { } spent ? $"{Money(spent, exponent, currency)} of {Money(max, exponent, currency)}" : $"{Money(max, exponent, currency)} limit";
+        var sev = severity is "warning" or "critical" ? severity : "normal";
+        return ([new QuotaLimit("Monthly spend", Math.Round(pct, 1), null, null, sev)], (reached ? "Limit reached · " : "") + money);
+    }
+
+    /// <summary>An amount in minor units as money: "$103.09", "€5.00", or "103.09 CHF" for other currencies.</summary>
+    internal static string Money(double minor, int exponent, string? currency)
+    {
+        var n = (minor / Math.Pow(10, exponent)).ToString("N" + Math.Clamp(exponent, 0, 4), CultureInfo.InvariantCulture);
+        return currency switch { "USD" => "$" + n, "EUR" => "€" + n, "GBP" => "£" + n, null or "" => n, _ => n + " " + currency };
     }
 
     private static string PlanLabel(string? sub, string? tier)
