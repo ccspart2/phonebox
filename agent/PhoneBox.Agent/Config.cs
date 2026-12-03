@@ -121,6 +121,9 @@ public sealed class AgentConfig
     {
         weather = Weather,
         codexBar = CodexBar,
+        // the labels of Other Claude Code accounts, in their order (the folders stay here): sessions name their account
+        // by label, and the panel gives each one a colour by its place in this list
+        claudeAccounts = Claude.ExtraCredentialDirs.Select(d => d.Label).ToArray(),
         night = Night,
         display = Display.ForPhone(standbyForPhone && DeviceSerial is { Length: > 0 } serial && UsesUsbDevice(serial)),
         // this device's own home page (Settings › Phones), when it has one among the pages it shows

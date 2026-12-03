@@ -4,6 +4,7 @@ import { weekStartDay } from './time.js';
 import { invalidateDeckState } from './controls.js';
 import { parseWidgets } from './stack.js';
 import { every } from './helpers.js';
+import { accountChip, accountSummary, accountTitle, filterAccounts, markAccount } from './accounts.js';
 
 function bindProcessLink(box, sortTarget) {
   if (!hasProcessesPage()) return;
@@ -776,7 +777,7 @@ W.sessions = {
     // green, which is also the colour a fresh span would carry — a comparison against the DOM would skip that write.
     let painted = null;
     const sum = h('span', 'w-sum');
-    const head = h('div', 'w-head', h('span', 's-label', t('w.sessions')), light, sum);
+    const head = h('div', 'w-head', h('span', 's-label', t('w.sessions')), accountTitle(o), light, sum);
     // Grid (the default): as many sessions side by side as fit; List: one per row, with room for the whole title (#1147)
     const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : ''), h('div', 'empty', t('sess.waitingData')));
     box.append(head, list);
@@ -919,6 +920,7 @@ W.sessions = {
       panel.append(h('div', 'session-panel-head', h('span', null, toolIcon(s.tool) + ' ' + toolTitle(s.tool)), close), title);
       const rows = [
         ['Folder', folderOf(s) || null],
+        ['Account', s.account || null],
         ['Status', statusText(s)],
         ['Started', s.startedAt ? ageText(s.startedAt) : null],
         ['Last activity', s.since ? ageText(s.since) : null],
@@ -959,7 +961,7 @@ W.sessions = {
     };
     return {
       update() {
-        const sessions = D.work?.sessions;
+        const sessions = filterAccounts(D.work?.sessions, o);
         // Without a work frame there is nothing to judge: the dot goes away instead of keeping the colour of a frame
         // the phone no longer has. A green one there would claim "all clear" about a computer it cannot see.
         if (!sessions) { if (light) light.hidden = true; return; }
@@ -993,6 +995,7 @@ W.sessions = {
           // rows that are all terminal or unknown are still sessions: the headline
           // names them instead of contradicting the list with "no open sessions"
           || (sessions.length ? tpv('{n} sessions', { n: sessions.length }) : t('w.noOpenSessions'));
+        accountSummary(sum, sessions);
         const sorted = [...sessions].sort((a, b) => (S_ORDER[a.status] ?? 9) - (S_ORDER[b.status] ?? 9) || b.since - a.since);
         // How far a session row itself draws a chat's step list: the agent's switch (a "compact"
         // or "full" row needs its per-step data). An older agent sends no field, which reads as
@@ -1023,7 +1026,7 @@ W.sessions = {
           const row = h('button', 'sess ' + s.status + (stale ? ' stale' : ''),
             h('span', 'st'), h('span', 'tl ' + s.tool, toolIcon(s.tool)),
             // inside the name's column, so the bar and the list sit under the meta line across its width
-            h('span', 'sess-main', h('span', 'nm', titleOf(s)), h('span', 'sess-meta', [
+            h('span', 'sess-main', h('span', 'nm', titleOf(s)), h('span', 'sess-meta', accountChip(s.account), [
               folderOf(s),
               [s.model, s.effort].filter(Boolean).join(' · ') || statusText(s),
               // the running step's name, unless the full list below already shows it (past the 50 steps sent, it doesn't)
@@ -1032,6 +1035,7 @@ W.sessions = {
             ].filter(Boolean).join(' · ')), bar, list),
             h('span', 'ds', shortDur(Date.now() - s.since)),
             stale ? h('span', 'stale-badge', tp('stale')) : null);
+          markAccount(row, s);
           row.type = 'button';
           row.addEventListener('click', () => openDetails(s));
           return row;

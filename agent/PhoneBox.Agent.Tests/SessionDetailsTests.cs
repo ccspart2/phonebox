@@ -170,6 +170,7 @@ public sealed class SessionDetailsTests : IDisposable
         var s = Assert.Single(rows);
         Assert.Equal("claude:abcdef12-work", s.Id);
         Assert.Equal("api", s.Project);
+        Assert.Equal("work", s.Account); // the folder's label, for the phone to tell the accounts apart
         Assert.Equal(work, folders[s.Id]);
         Assert.Equal(transcript, ClaudeTranscript.FindFile("abcdef12-work", claudeDir: folders[s.Id]));
 

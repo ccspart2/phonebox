@@ -18,7 +18,9 @@ public sealed record AgentSession(string Id, string Tool, string Name, string Pr
     long? OutputTokens = null, long? CachedInputTokens = null, long? ReasoningTokens = null,
     long? LastInputTokens = null, long? ContextWindow = null, long? TurnStartedAt = null,
     string? Outcome = null, string? LastTool = null, string? Title = null,
-    long? Heartbeat = null, bool? Recent = null);
+    long? Heartbeat = null, bool? Recent = null,
+    // the label of the Other Claude Code accounts folder the session was read from; null for ~/.claude and other tools
+    string? Account = null);
 
 /// <summary>
 /// Watches running AI coding sessions (local and read-only):
@@ -194,7 +196,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 {
                     // one source per id: a folder listed twice, or a session copied from another account, shows once
                     if (!seen.Add(s.Id)) continue;
-                    list.Add(s);
+                    list.Add(s with { Account = d.Label });
                     dirs[s.Id] = dir;
                 }
             }

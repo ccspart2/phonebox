@@ -1,0 +1,14 @@
+/* Claude Code accounts in the AI sessions widget (widgets/accounts.js): a label in the account's colour, and the same
+   colour along the row's left edge so the account reads from across the desk. */
+.acct-chip {
+  display: inline-block; padding: 0 5px; margin-right: 5px; border-radius: 4px; vertical-align: 1px;
+  font-size: 9px; font-weight: 700; letter-spacing: .04em; line-height: 14px; text-transform: uppercase;
+  color: var(--acct); background: color-mix(in srgb, var(--acct) 18%, transparent);
+}
+@supports not (background: color-mix(in srgb, red 18%, transparent)) {
+  .acct-chip { background: rgba(255, 255, 255, .08); }
+}
+.sess.has-acct { box-shadow: inset 3px 0 0 var(--acct); }
+.w-head .acct-title { flex: 0 0 auto; }
+.w-head .acct-title .acct-chip { font-size: 10px; }
+.acct-sum .acct-chip { margin-right: 2px; }
