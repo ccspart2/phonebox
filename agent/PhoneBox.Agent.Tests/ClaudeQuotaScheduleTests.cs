@@ -45,6 +45,16 @@ public sealed class ClaudeQuotaScheduleTests : IDisposable
     private static QuotaProvider Claude(QuotaMonitor agent) => Assert.Single(agent.Snapshot(), p => p.Id == "claude");
 
     [Fact]
+    public void ExtraFolderKeychainItemIsNamedAfterTheFolderPathHash()
+    {
+        if (OperatingSystem.IsWindows()) return; // a Unix path; the Keychain is macOS only
+        // Claude Code on macOS: "Claude Code-credentials-" + the first 8 hex digits of SHA-256(CLAUDE_CONFIG_DIR)
+        Assert.Equal("Claude Code-credentials-1e91dd84", QuotaMonitor.KeychainServiceFor("/Users/me/.claude-work"));
+        // a trailing separator names the same folder
+        Assert.Equal(QuotaMonitor.KeychainServiceFor("/Users/me/.claude-work"), QuotaMonitor.KeychainServiceFor("/Users/me/.claude-work/"));
+    }
+
+    [Fact]
     public async Task ExtraCredentialDirsGetACardEachAndAMissingOneSaysSo()
     {
         var work = Directory.CreateDirectory(Path.Combine(_dir, "work")).FullName;

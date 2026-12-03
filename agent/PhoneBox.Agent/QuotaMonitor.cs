@@ -89,17 +89,40 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     }
 
     /// <summary>
-    /// Reads Claude Code's macOS Keychain item; null uses the `security` tool, and only for the default credentials path
-    /// on macOS. Tests give a reader of their own so nothing here touches the real Keychain.
+    /// Reads Claude Code's macOS Keychain item; null uses the `security` tool, for the default credentials path and for
+    /// an extra folder with a <see cref="KeychainService"/>, on macOS. Tests give a reader of their own so nothing here
+    /// touches the real Keychain.
     /// </summary>
     internal Func<string?>? ReadKeychain { get; init; }
+
+    /// <summary>
+    /// The Keychain item of an extra Claude Code folder (CLAUDE_CONFIG_DIR) on macOS, from <see cref="KeychainServiceFor"/>.
+    /// Null for the default folder, whose item has no suffix.
+    /// </summary>
+    internal string? KeychainService { get; init; }
+
+    private const string DefaultKeychainService = "Claude Code-credentials";
+
+    /// <summary>
+    /// The Keychain item Claude Code keeps a CLAUDE_CONFIG_DIR folder's sign-in in on macOS: "Claude Code-credentials-"
+    /// and the first 8 hex digits (lowercase) of the SHA-256 of the folder's full path, without a trailing separator.
+    /// </summary>
+    internal static string KeychainServiceFor(string configDir)
+    {
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(configDir));
+        var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(path));
+        return DefaultKeychainService + "-" + Convert.ToHexString(hash)[..8].ToLowerInvariant();
+    }
 
     private Func<string?>? KeychainReader()
     {
         if (ReadKeychain is not null) return ReadKeychain;
 #if !WINDOWS
-        if (OperatingSystem.IsMacOS() && CredentialsPath == DefaultCredentialsPath)
-            return () => Sh.Run("security", "find-generic-password", "-s", "Claude Code-credentials", "-w")?.Trim();
+        if (OperatingSystem.IsMacOS() && (KeychainService is not null || CredentialsPath == DefaultCredentialsPath))
+        {
+            var service = KeychainService ?? DefaultKeychainService;
+            return () => Sh.Run("security", "find-generic-password", "-s", service, "-w")?.Trim();
+        }
 #endif
         return null;
     }
@@ -735,6 +758,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 _extraClaude[key] = m = new QuotaMonitor(log)
                 {
                     CredentialsPath = Path.Combine(Path.GetFullPath(d.FullPath()), ".credentials.json"),
+                    // macOS: Claude Code keeps this folder's sign-in in a Keychain item named after the folder, not in the file
+                    KeychainService = OperatingSystem.IsMacOS() ? KeychainServiceFor(d.FullPath()) : null,
                     ClaudeCachePath = Path.Combine(Path.GetDirectoryName(ClaudeCachePath)!, $"claude-quota-{Fingerprint(key)}.json"),
                     HttpHandler = HttpHandler,
                 };
