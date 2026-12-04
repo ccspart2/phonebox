@@ -7,6 +7,7 @@ import { every } from './helpers.js';
 import { accountChip, accountSummary, accountTitle, filterAccounts, markAccount } from './accounts.js';
 import { fitQuotaCards, quotaBars, watchQuotaCards } from './quota-bars.js';
 import { fitSessionTiles, watchSessionTiles } from './sessions-fill.js';
+import { contextChip, contextText } from './session-context.js';
 
 function bindProcessLink(box, sortTarget) {
   if (!hasProcessesPage()) return;
@@ -981,7 +982,9 @@ W.sessions = {
         ['Input / output', s.inputTokens != null || s.outputTokens != null ? `${tokens(s.inputTokens)} / ${tokens(s.outputTokens)}` : null],
         ['Cached input', s.cachedInputTokens != null ? tokens(s.cachedInputTokens) : null],
         ['Reasoning output', s.reasoningTokens != null ? tokens(s.reasoningTokens) : null],
-        ['Last input / context window', s.lastInputTokens != null && s.contextWindow ? `${tokens(s.lastInputTokens)} / ${tokens(s.contextWindow)}` : null],
+        // a Claude Code chat with its status line's figures: the percent and the same tokens, on one line
+        ['Last input / context window', s.contextPercent == null && s.lastInputTokens != null && s.contextWindow ? `${tokens(s.lastInputTokens)} / ${tokens(s.contextWindow)}` : null],
+        ['Context used', contextText(s)],
         // Pi (and friends) without a known context window: the current context size on its own
         ['Context', s.lastInputTokens != null && s.contextWindow == null ? tokens(s.lastInputTokens) : null],
         ['Recent tool', s.lastTool],
@@ -1081,7 +1084,7 @@ W.sessions = {
           const row = h('button', 'sess ' + s.status + (stale ? ' stale' : ''),
             h('span', 'st'), h('span', 'tl ' + s.tool, toolIcon(s.tool)),
             // inside the name's column, so the bar and the list sit under the meta line across its width
-            h('span', 'sess-main', h('span', 'nm', titleOf(s)), h('span', 'sess-meta', accountChip(s.account), [
+            h('span', 'sess-main', h('span', 'nm', titleOf(s)), h('span', 'sess-meta', accountChip(s.account), contextChip(s, o), [
               folderOf(s),
               [s.model, s.effort].filter(Boolean).join(' · ') || statusText(s),
               // the running step's name, unless the full list below already shows it (past the 50 steps sent, it doesn't)

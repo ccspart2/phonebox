@@ -21,6 +21,8 @@ public sealed record AgentSession(string Id, string Tool, string Name, string Pr
     long? Heartbeat = null, bool? Recent = null,
     // the label of the Other Claude Code accounts folder the session was read from; null for ~/.claude and other tools
     string? Account = null,
+    // how full the chat's context window is (0-100), as Claude Code worked it out for its status line; null without it
+    int? ContextPercent = null,
     // the Title is the name the user gave the chat (/rename), which the phone shows even with titles off; stays here
     [property: System.Text.Json.Serialization.JsonIgnore] bool GivenTitle = false);
 
@@ -373,6 +375,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 if (IsCodexBarProbe(cwd) || IsClaudeMemObserver(cwd)) continue;
                 var given = GivenName(r, project);
                 var title = titles ? ClaudeTitle(claudeDir, r, cwd, name, project) : given;
+                var context = Str(r, "sessionId") is { } sessionId ? ReadClaudeContext(claudeDir, sessionId) : null;
 
                 s = new AgentSession(
                     Id: "claude:" + (Str(r, "sessionId") ?? pid.ToString()),
@@ -384,12 +387,61 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     Since: Long(r, "statusUpdatedAt") ?? Long(r, "updatedAt") ?? 0,
                     StartedAt: Long(r, "startedAt") ?? 0,
                     Pid: linuxAlive is null ? pid : null,
+                    LastInputTokens: context?.Used,
+                    ContextWindow: context?.Size,
                     Title: title,
+                    ContextPercent: context?.Percent,
                     GivenTitle: title is not null && title == given);
             }
             catch { /* file was being written: retry on the next pass */ }
             if (s is not null) yield return s;
         }
+    }
+
+    /// <summary>How full a Claude Code chat's context window is: the percent, the tokens in it and the window's size.</summary>
+    internal sealed record ClaudeContext(int Percent, long? Used, long? Size);
+
+    private sealed record ContextCacheEntry(long Length, DateTime Written, ClaudeContext? Context);
+    private static readonly ConcurrentDictionary<string, ContextCacheEntry> ContextCache = new();
+    // a status line reply is a couple of kilobytes; anything far bigger is not one
+    private const int MaxContextFileBytes = 256 * 1024;
+
+    /// <summary>
+    /// The context window figures Claude Code last gave its status line for a chat, from
+    /// &lt;config folder&gt;/phonebox/context/&lt;sessionId&gt;.json. tools/claude-context-statusline.sh, set as Claude Code's
+    /// status line, saves that file after every reply. Only the context_window part is read. Null without the file, or
+    /// before the chat's first reply (Claude Code gives no percent then).
+    /// </summary>
+    internal static ClaudeContext? ReadClaudeContext(string claudeDir, string sessionId)
+    {
+        // the id names a file: a UUID from Claude Code's status file, never a path
+        if (sessionId.Length is 0 or > 80 || !sessionId.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')) return null;
+        try
+        {
+            var path = Path.Combine(claudeDir, "phonebox", "context", sessionId + ".json");
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > MaxContextFileBytes) return null;
+            if (ContextCache.TryGetValue(path, out var cached) && cached.Length == info.Length && cached.Written == info.LastWriteTimeUtc)
+                return cached.Context;
+
+            ClaudeContext? context = null;
+            using (var doc = JsonDocument.Parse(File.ReadAllBytes(path)))
+            {
+                if (doc.RootElement.ValueKind == JsonValueKind.Object
+                    && doc.RootElement.TryGetProperty("context_window", out var w) && w.ValueKind == JsonValueKind.Object
+                    && w.TryGetProperty("used_percentage", out var pct) && pct.ValueKind == JsonValueKind.Number)
+                {
+                    long? used = null;
+                    if (w.TryGetProperty("current_usage", out var u) && u.ValueKind == JsonValueKind.Object)
+                        used = (Long(u, "input_tokens") ?? 0) + (Long(u, "cache_creation_input_tokens") ?? 0) + (Long(u, "cache_read_input_tokens") ?? 0);
+                    var size = Long(w, "context_window_size");
+                    context = new ClaudeContext((int)Math.Clamp(Math.Round(pct.GetDouble()), 0, 100), used, size is > 0 ? size : null);
+                }
+            }
+            ContextCache[path] = new ContextCacheEntry(info.Length, info.LastWriteTimeUtc, context);
+            return context;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; } // mid-write: next pass
     }
 
     private sealed record TitleCacheEntry(long Length, DateTime Written, string? Custom, string? Ai);

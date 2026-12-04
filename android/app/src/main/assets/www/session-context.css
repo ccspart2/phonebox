@@ -1,0 +1,15 @@
+/* How full a Claude Code chat's context window is (widgets/session-context.js): a ring filled to the percent and the
+   number, in the session's meta line. The accent colour while there is room, amber from 70 %, red from 90 %. */
+.ctx-chip {
+  --ctx: var(--accent, #2dd4bf);
+  display: inline-flex; align-items: center; gap: .3em; margin-right: 6px; vertical-align: -.12em;
+  font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted);
+}
+.ctx-chip.ctx-warn { --ctx: var(--warn, #f59e0b); color: var(--ctx); }
+.ctx-chip.ctx-full { --ctx: var(--err, #ef4444); color: var(--ctx); }
+.ctx-ring {
+  flex: none; width: 1.05em; height: 1.05em; border-radius: 50%;
+  background: conic-gradient(var(--ctx) calc(var(--ctx-pct, 0) * 1%), rgba(128, 128, 128, .32) 0);
+  -webkit-mask: radial-gradient(circle, transparent 46%, #000 48%);
+  mask: radial-gradient(circle, transparent 46%, #000 48%);
+}
