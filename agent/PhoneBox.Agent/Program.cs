@@ -142,6 +142,7 @@ builder.Services.AddSingleton<PhotoFrame>();
 builder.Services.AddSingleton<CameraFeeds>();
 AddMonitor<GitHubMonitor>(builder.Services);
 AddMonitor<PingMonitor>(builder.Services);
+AddMonitor<ClipboardHistory>(builder.Services);
 AddMonitor<AdbReverse>(builder.Services);
 AddMonitor<SessionLockMonitor>(builder.Services);
 AddMonitor<UpdateService>(builder.Services);
@@ -406,6 +407,9 @@ app.MapGet("/api/update", (UpdateService upd, ConfigStore cfg, HttpRequest req) 
 // Settings › General: install the phone app on a phone that does not have it yet (local only).
 app.MapPost("/api/phone/install", async (UpdateService upd) =>
     await upd.InstallAppAsync() is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
+// Settings › Phone connection › Wi-Fi ADB: pair with Wireless debugging and connect adb to it (local only, like the routes
+// around it: not on the phone's allow-lists)
+WifiAdb.Map(app);
 app.MapPost("/api/update/check", async (UpdateService upd) => { await upd.CheckAsync(); return Results.Json(upd.Status()); });
 // Settings › Updates › See changelog (local only, like the other update routes: not on the phone's allow-lists)
 app.MapGet("/api/update/changelog", async (UpdateService upd, HttpRequest req, CancellationToken ct) =>
@@ -726,6 +730,13 @@ app.MapGet("/api/photos/{id}", async (string id, PhotoFrame photos, HttpResponse
     res.Headers.CacheControl = "private, max-age=86400";
     return Results.File(bytes, type!);
 });
+// The caption of one photo for the asking widget ("widget=pageId/widgetId"): its file name without folder or extension,
+// only while that widget is on an enabled page this phone shows with "Show the file name" on (off by default); null otherwise.
+app.MapGet("/api/photos/{id}/name", (string id, string? widget, HttpRequest req, HttpResponse res, PhotoFrame photos) =>
+{
+    res.Headers.CacheControl = "no-store";
+    return Results.Json(new { name = photos.NameOf(id, req.Headers["X-PhoneBox-Device"].ToString(), widget) });
+});
 // Camera widget: the latest picture of the camera a widget shows, as a JPEG. Pulling a camera starts with these requests
 // and stops a few seconds after the last one; without a fresh picture the answer is a state, never an older picture.
 // "fresh" is read as text, not bound as a bool: a value the bool binder can't parse ("1") would answer 400 instead
@@ -966,6 +977,33 @@ app.MapGet("/api/lyrics", async (string? widget, HttpRequest req, MediaMonitor m
 // Battery levels of wireless devices (headphones, mice, keyboards…), for the Device batteries widget.
 app.MapGet("/api/batteries", (BatteryMonitor b) => Results.Json(new { devices = b.Snapshot() }));
 
+// Clipboard history widget: the texts copied while a widget allows recording (memory only); the phone picks one by id
+// (only to a phone whose own pages show a recording Clipboard history widget)
+app.MapGet("/api/clipboard", (HttpRequest req, ConfigStore cfg, ClipboardHistory c) =>
+{
+    var shows = c.Recording && ClipboardHistory.Shows(cfg.Get(), req.Headers["X-PhoneBox-Device"].ToString());
+    return Results.Json(new { recording = shows, windows = OperatingSystem.IsWindows(), items = shows ? c.Snapshot() : [] });
+});
+// only a phone that shows a recording Clipboard history widget may clear it, as only such a phone sees the list
+app.MapPost("/api/clipboard/clear", (HttpRequest req, ConfigStore cfg, ClipboardHistory c) =>
+{
+    if (!ClipboardHistory.Shows(cfg.Get(), req.Headers["X-PhoneBox-Device"].ToString()))
+        return Results.Json(new { error = "This phone shows no Clipboard history widget" }, statusCode: 403);
+    c.Clear();
+    return Results.Json(new { ok = true });
+});
+// the tapped widget ("pageId/widgetId") decides: only its own options allow putting a copy back and pasting it
+app.MapPost("/api/clipboard/{id:int}", (int id, string? widget, HttpRequest req, ConfigStore cfg, ClipboardHistory c) =>
+    ClipboardHistory.Tapped(cfg.Get(), req.Headers["X-PhoneBox-Device"].ToString(), widget) is null
+        ? Results.Json(new { error = "This widget doesn't remember copies" }, statusCode: 403)
+        : c.Use(id, () => ClipboardHistory.Tapped(cfg.Get(), req.Headers["X-PhoneBox-Device"].ToString(), widget)) switch
+        {
+            ClipboardHistory.UseResult.Done => Results.Json(new { ok = true }),
+            ClipboardHistory.UseResult.Refused => Results.Json(new { error = "This widget doesn't remember copies" }, statusCode: 403),
+            ClipboardHistory.UseResult.Busy => Results.Json(new { error = "The clipboard is busy, try again" }, statusCode: 503),
+            _ => Results.Json(new { error = "That copy is gone" }, statusCode: 404),
+        });
+
 // Settings › Rules › Test: runs a rule's action once (the rule may be unsaved).
 app.MapPost("/api/rules/test", (RuleConfig rule, RuleEngine rules) =>
 {
@@ -1191,6 +1229,12 @@ app.MapPost(WorkBuddyHook.Endpoint, async (HttpRequest req, ConfigStore cfg, App
 app.MapGet("/api/workbuddy/hook", () => Results.Json(new { installed = WorkBuddyHook.Installed(), path = WorkBuddyHook.SettingsPath }));
 app.MapPost("/api/workbuddy/hook", (ConfigStore cfg) => WorkBuddyHook.Configure(true, Port, cfg.Get().WorkBuddy.TimeoutSec) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
 app.MapDelete("/api/workbuddy/hook", (ConfigStore cfg) => WorkBuddyHook.Configure(false, Port, cfg.Get().WorkBuddy.TimeoutSec) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
+// What WorkBuddy's Allow always remembered, for the settings page's list, and Forget / Forget all. Settings page only:
+// not in Lan.AllowedOverLan or UsbLink's list, so the phone can neither read the workspace paths nor clear them.
+app.MapGet("/api/workbuddy/always", () => WorkBuddyAlways.ForSettings() is { } list
+    ? Results.Json(list) : Results.StatusCode(StatusCodes.Status500InternalServerError));
+app.MapDelete("/api/workbuddy/always", (string? key) => WorkBuddyAlways.ForgetFromSettings(key)
+    ? Results.Ok() : Results.StatusCode(StatusCodes.Status500InternalServerError));
 
 // Pi and Gentle Shell approve through a Pi extension PhoneBox writes into the agent's extensions folder: a tool call
 // that changes something waits for the phone, and only a Deny blocks it (no phone, no answer or PhoneBox closed leaves

@@ -15,8 +15,22 @@ public sealed class AgentConfig
     public string? DeviceSerial { get; set; }
     public string[] IgnoredDeviceSerials { get; set; } = [];
 
-    internal bool UsesUsbDevice(string serial) => (string.IsNullOrEmpty(DeviceSerial) || DeviceSerial == serial)
+    /// <summary>
+    /// Whether the agent sets up and updates the adb device with this serial. A USB phone: when "Phone to use" is empty
+    /// or names it. A device adb reaches over the network (Wi-Fi ADB, #1213) only when "Phone to use" names exactly its
+    /// serial: adb reconnects a paired phone by itself, under a serial other than its USB one, so neither "all phones"
+    /// nor an ignored USB serial may let it in.
+    /// </summary>
+    internal bool UsesUsbDevice(string serial) => (string.IsNullOrEmpty(DeviceSerial) ? !IsNetworkSerial(serial) : DeviceSerial == serial)
         && !IgnoredDeviceSerials.Contains(serial, StringComparer.Ordinal);
+
+    /// <summary>
+    /// An adb serial of a network transport: an address and port (<c>192.168.1.20:41000</c>, <c>[fd00::7]:5555</c>, what
+    /// <c>adb connect</c> gives), another socket spec with a colon (<c>vsock:3:5555</c>), or a service adb found by mDNS
+    /// (<c>adb-R58M12345-AbCdEf._adb-tls-connect._tcp</c>). USB serials have none of these.
+    /// </summary>
+    internal static bool IsNetworkSerial(string serial) =>
+        serial.Contains(':') || serial.EndsWith("._tcp", StringComparison.OrdinalIgnoreCase);
     public string? AdbPath { get; set; }
     public int LibreHardwareMonitorPort { get; set; } = DefaultLibreHardwareMonitorPort;
     /// <summary>
@@ -158,7 +172,7 @@ public sealed class AgentConfig
         // the settings page has a checkbox of its own for it, and a checkbox drawn from a stale value would lie.
         // ProgressDetail rides too: the row's own step rendering is the phone's choice to draw, but the phone can
         // only draw what it is told (an older agent that sends no field reads as off on the phone).
-        workBuddy = new { WorkBuddy.PhoneApprovals, WorkBuddy.Sessions, WorkBuddy.OnlyWhenAway, WorkBuddy.ShowProgress, WorkBuddy.ShareSessionTitles, ProgressDetail = WorkBuddy.ProgressDetail.ToString().ToLowerInvariant() },
+        workBuddy = new { WorkBuddy.PhoneApprovals, WorkBuddy.Sessions, WorkBuddy.OnlyWhenAway, WorkBuddy.ShowProgress, WorkBuddy.ShareSessionTitles, WorkBuddy.AlwaysCountdownSec, ProgressDetail = WorkBuddy.ProgressDetail.ToString().ToLowerInvariant() },
         // the bridge switches: the phone's Phone bridge screen follows them (nothing here is a secret). "supported" is what the
         // panel's Phone bridge button waits for: on Windows and Linux there is no bridge, and the screen could only say so.
         bridge = new { Bridge.Clipboard, Bridge.Notifications, Bridge.CopyCodes, supported = bridgeExists ?? BridgeConfig.PlatformHasBridge },
@@ -295,6 +309,9 @@ public sealed class DisplayConfig
     public bool Vibrate { get; set; } = true;
     /// <summary>Show a message when a session finishes. The "needs input" message always shows.</summary>
     public bool FinishToast { get; set; } = true;
+    /// <summary>How long that message stays, in seconds (3-30); 0 keeps it until it is tapped (#1164).</summary>
+    [JsonConverter(typeof(FinishToastSecJsonConverter))]
+    public int FinishToastSec { get; set; } = 3;
     /// <summary>Play a chime when a session finishes.</summary>
     public bool FinishSound { get; set; }
     /// <summary>Play a chime when a permission prompt appears on the phone, at the finish sound's volume.</summary>
@@ -303,6 +320,13 @@ public sealed class DisplayConfig
     /// <summary>Play a chime when a notification arrives, at the finish sound's volume. A notification's own "sound" wins.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool NotifySound { get; set; }
+    /// <summary>The tone each of the three sounds plays, one of <see cref="SoundTone.Names"/> (#1210). The defaults are what they played before there was a choice.</summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string FinishTone { get; set; } = SoundTone.Rising;
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string ApprovalTone { get; set; } = SoundTone.Beeps;
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string NotifyTone { get; set; } = SoundTone.Beeps;
     /// <summary>Sound volume (% of the phone's media volume).</summary>
     public int FinishSoundVolume { get; set; } = 70;
     /// <summary>The phone's volume keys switch pages.</summary>
@@ -358,9 +382,13 @@ public sealed class DisplayConfig
     public bool PixelShift { get; set; }
     /// <summary>The page dots and the permission prompt's Allow / Deny buttons at the top, for a panel whose bottom edge is hard to reach.</summary>
     public bool ControlsTop { get; set; }
+    /// <summary>The same controls stacked down an edge instead: left or right (wins over <see cref="ControlsTop"/>), or none.</summary>
+    // a hand-edited number or object reads as "none" instead of stopping the whole file from loading
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string ControlsSide { get; set; } = "none";
     /// <summary>How the panel shows its pages: dots, auto (a bar with each page's icon and name while the dots are used), bar (always, with its own strip of the screen) or hidden (no dots: swipe, and hold an empty spot for all pages).</summary>
     public string PageBar { get; set; } = "dots";
-    /// <summary>Where the page bar goes: bottom (the top with <see cref="ControlsTop"/>), left or right.</summary>
+    /// <summary>Where the page bar goes: bottom (the top with <see cref="ControlsTop"/>, the edge of <see cref="ControlsSide"/>), left or right.</summary>
     public string PageBarSide { get; set; } = "bottom";
     /// <summary>OLED burn-in protection: dim the panel after this many minutes without a touch; 0 = never.</summary>
     public int IdleDimMin { get; set; }
@@ -553,6 +581,16 @@ public sealed class WorkBuddyConfig
     // config (and so the previous value of this switch) in force
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool ShowProgress { get; set; }
+    /// <summary>Show what WorkBuddy's model calls cost on the phone: today's and this month's
+    /// tokens and credit, plus the busiest models. Read from
+    /// ~/.workbuddy/model-usage-transcripts.json (aggregates only; the per-request
+    /// archive is never touched). Off by default — spending is yours alone, like
+    /// the sessions and the progress above. It needs <see cref="Sessions"/> too: the totals are
+    /// drawn in a WorkBuddy row's details panel, and without rows the file is not read.</summary>
+    // a hand-edited "showUsage": 0 must read as off rather than fail the whole file, which would leave the
+    // previous config (and so the previous value of this switch) in force
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShowUsage { get; set; }
     /// <summary>Show the text of those two things on the phone: the step running now ("Sum the quarter · 3/7") and
     /// the names of the files the last turn touched. Both are sentences from the chat, so they stay here unless this
     /// is turned on, like Claude's shareSessionTitles. With it off the counts are still shared — "3/7" and
@@ -574,6 +612,16 @@ public sealed class WorkBuddyConfig
     public int TimeoutSec { get; set; } = 90;
     /// <summary>Only use the phone when the PC has been idle for a minute.</summary>
     public bool OnlyWhenAway { get; set; }
+    /// <summary>Offer Always allow on the card of a read-only request, and allow a request the phone allowed always
+    /// before without a card (see WorkBuddyAlways). Off by default: while off, nothing remembered is applied and
+    /// nothing new is remembered. Only a JSON true turns it on: a hand-edited 0, "no", null or object reads as off
+    /// instead of failing the file, which would keep a previous true in force.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool AlwaysAllow { get; set; }
+    /// <summary>Seconds the Always allow button waits before it can be pressed (it is remembered for
+    /// the workspace); 0 arms it at once. A value that is not a number reads as 10 instead of failing the whole file.</summary>
+    [JsonConverter(typeof(AlwaysCountdownSecJsonConverter))]
+    public int AlwaysCountdownSec { get; set; } = 10;
 }
 
 /// <summary>How far a session row itself draws a chat's step list: not at all (the details panel
@@ -1153,6 +1201,7 @@ public sealed partial class ConfigStore(string path)
         c.Display.WeekStart = c.Display.WeekStart is "auto" or "sunday" ? c.Display.WeekStart : "monday";
         c.Display.PageBar = c.Display.PageBar is "dots" or "auto" or "bar" or "hidden" ? c.Display.PageBar : "dots";
         c.Display.PageBarSide = c.Display.PageBarSide is "bottom" or "left" or "right" ? c.Display.PageBarSide : "bottom";
+        c.Display.ControlsSide = c.Display.ControlsSide is "left" or "right" ? c.Display.ControlsSide : "none";
         c.Display.IdleReturnSec = Math.Clamp(c.Display.IdleReturnSec, 0, 3600);
         c.Display.IdleDimMin = Math.Clamp(c.Display.IdleDimMin, 0, 1440);
         c.Display.Wallpaper ??= new();
@@ -1168,7 +1217,11 @@ public sealed partial class ConfigStore(string path)
         c.Display.MinDwellSec = Math.Clamp(c.Display.MinDwellSec, 0, 600);
         c.Display.HoldMaxMin = Math.Clamp(c.Display.HoldMaxMin, 0, 1440);
         c.Display.RotationSec = Math.Clamp(c.Display.RotationSec, 5, 3600);
+        c.Display.FinishToastSec = FinishToastSecJsonConverter.Snap(c.Display.FinishToastSec);
         c.Display.FinishSoundVolume = Math.Clamp(c.Display.FinishSoundVolume, 10, 100);
+        c.Display.FinishTone = SoundTone.Snap(c.Display.FinishTone, SoundTone.Rising);
+        c.Display.ApprovalTone = SoundTone.Snap(c.Display.ApprovalTone, SoundTone.Beeps);
+        c.Display.NotifyTone = SoundTone.Snap(c.Display.NotifyTone, SoundTone.Beeps);
         c.Display.Standby = c.Display.Standby?.Trim().ToLowerInvariant() switch { "power" => "power", "data" => "data", _ => "off" };
         c.Display.StandbyGraceSec = Math.Clamp(c.Display.StandbyGraceSec, 3, 600);
         c.Lan ??= new();
@@ -1198,6 +1251,7 @@ public sealed partial class ConfigStore(string path)
         c.LlamaSwap.RefreshSeconds = Math.Clamp(c.LlamaSwap.RefreshSeconds, 10, 3600);
         c.OpenCode.TimeoutSec = Math.Clamp(c.OpenCode.TimeoutSec, 10, 3600);
         c.OpenCode.AlwaysCountdownSec = Math.Clamp(c.OpenCode.AlwaysCountdownSec, 0, 60);
+        c.WorkBuddy.AlwaysCountdownSec = Math.Clamp(c.WorkBuddy.AlwaysCountdownSec, 0, 60);
         if (string.IsNullOrWhiteSpace(c.Updates.Repo)) c.Updates.Repo = "ersinkoc/phonebox";
         c.Lan.Port = Math.Clamp(c.Lan.Port, 1024, 65535);
         if (string.IsNullOrWhiteSpace(c.Lan.Token)) c.Lan.Token = NewToken();
@@ -1631,6 +1685,45 @@ public sealed partial class ConfigStore(string path)
 }
 
 /// <summary>
+/// How long the finished-session message stays (#1164). A hand-edited value that is not a number (null, a string)
+/// must not make the whole settings file unreadable, so it reads as the default; a number is snapped up to the next
+/// choice Settings offers, so the select never shows blank.
+/// </summary>
+internal sealed class FinishToastSecJsonConverter : JsonConverter<int>
+{
+    internal const int Default = 3;
+    internal static readonly int[] Choices = [3, 5, 10, 20, 30];
+
+    public override bool HandleNull => true;
+
+    /// <summary>0 stays 0 (until tapped); anything else becomes the smallest choice at or above it, at most 30.</summary>
+    internal static int Snap(double value) => value == 0 ? 0 : Choices.FirstOrDefault(c => c >= value, Choices[^1]);
+
+    public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetDouble(out var d) && double.IsFinite(d))
+            return Snap(d);
+        reader.Skip();
+        return Default;
+    }
+
+    public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
+}
+
+/// <summary>
+/// The tones a sound can play (#1210); the panel makes them (tones.js), the agent only keeps the name. A hand-edited
+/// name the panel doesn't know becomes that sound's default, so the select in Settings never shows blank.
+/// </summary>
+internal static class SoundTone
+{
+    internal const string Beeps = "beeps", Rising = "rising";
+    internal static readonly string[] Names = [Beeps, Rising, "falling", "dingdong", "bell"];
+
+    internal static string Snap(string? value, string fallback) =>
+        Names.FirstOrDefault(n => n.Equals(value?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? fallback;
+}
+
+/// <summary>
 /// The llama-swap server (the local LLM router): where it listens and how often it is polled. Nothing runs and
 /// nothing is polled while the address is empty.
 /// </summary>
@@ -1741,6 +1834,23 @@ internal sealed class TorchMinJsonConverter : JsonConverter<int>
         }
         reader.Skip();
         return 5;
+    }
+
+    public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
+}
+
+/// <summary>WorkBuddy's Always allow countdown: a hand-edited null, string or object reads as the default 10, so the rest
+/// of the file (phone approvals turned off, say) still loads; Normalize clamps the number to 0–60.</summary>
+internal sealed class AlwaysCountdownSecJsonConverter : JsonConverter<int>
+{
+    public override bool HandleNull => true;
+
+    public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetDouble(out var d) && double.IsFinite(d))
+            return (int)Math.Clamp(Math.Round(d), 0, 60);
+        reader.Skip();
+        return 10;
     }
 
     public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);

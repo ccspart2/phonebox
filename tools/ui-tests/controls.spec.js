@@ -41,6 +41,43 @@ test('audio device selectors support compact layouts and exact-name labels', asy
   await expect(chooser.getByRole('button', { name: 'Headphones', exact: true })).toHaveText('🎧');
 });
 
+// Devices to show (#1234): the demo lists Desk speakers and Headphones as outputs and Desk microphone as an input
+test('output selection shows only the picked devices', async ({ page }) => {
+  await show(page, 'audio-outputs', { devices: ['headphones'] });
+  await expect(page.getByRole('button', { name: 'Headphones', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Desk speakers', exact: true })).toHaveCount(0);
+  // the hidden Desk speakers stay the default: the shown device is not marked as the current one
+  await expect(page.getByRole('button', { name: 'Headphones', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('an empty device list shows every device of its direction', async ({ page }) => {
+  await show(page, 'audio-outputs', { devices: [] });
+  await expect(page.getByRole('button', { name: 'Headphones', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Desk speakers', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Desk microphone', exact: true })).toHaveCount(0);
+});
+
+test('a picked device that is not connected is skipped', async ({ page }) => {
+  await show(page, 'audio-outputs', { devices: ['gone-headset', 'speaker'] });
+  await expect(page.getByRole('button', { name: 'Desk speakers', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Headphones', exact: true })).toHaveCount(0);
+  await expect(page.locator('.deck-chooser button')).toHaveCount(1);
+});
+
+test('when no picked device is connected the chooser says so', async ({ page }) => {
+  await show(page, 'audio-outputs', { devices: ['gone-headset'] });
+  await expect(page.getByText('None of the picked devices is connected', { exact: true })).toBeVisible();
+  await expect(page.locator('.deck-chooser button')).toHaveCount(0);
+});
+
+test('microphone selection filters inputs by the picked ids too', async ({ page }) => {
+  await show(page, 'audio-inputs', { devices: ['mic'] });
+  await expect(page.getByRole('button', { name: 'Desk microphone', exact: true })).toBeVisible();
+  // an output id in an input chooser matches nothing it lists
+  await show(page, 'audio-inputs', { devices: ['headphones'] });
+  await expect(page.getByText('None of the picked devices is connected', { exact: true })).toBeVisible();
+});
+
 test('push-to-talk releases the microphone after pointer release', async ({ page }) => {
   await show(page, 'push-to-talk');
   const hold = page.getByRole('button', { name: 'Hold to talk' });
@@ -176,6 +213,27 @@ test('OBS mixer mute is reflected by the integration state', async ({page})=>{
   await page.getByRole('button',{name:'Mute Desktop Audio',exact:true}).click();
   await expect.poll(()=>page.evaluate(async()=>(await(await fetch('/agent/api/controls/obs')).json()).inputs[0].muted)).toBe(true);
   await expect(page.getByRole('button',{name:'Mute Desktop Audio',exact:true})).toHaveText('Unmute');
+});
+
+test('OBS mixer stays horizontal by default and can stand its faders upright side by side (#1174)', async ({ page }) => {
+  await show(page, 'obs-mixer', { control: true });
+  const desktop = page.getByRole('slider', { name: 'Desktop Audio volume', exact: true });
+  await expect(desktop).toHaveValue('70');
+  await expect(page.locator('.w .deck-list')).not.toHaveClass(/deck-vertical/);
+  expect(await desktop.evaluate(e => getComputedStyle(e).writingMode)).toBe('horizontal-tb');
+
+  await show(page, 'obs-mixer', { control: true, layout: 'vertical' });
+  const upright = page.getByRole('slider', { name: 'Desktop Audio volume', exact: true });
+  const mic = page.getByRole('slider', { name: 'Mic/Aux volume', exact: true });
+  await expect(upright).toHaveValue('70');
+  await expect(page.locator('.w .deck-list')).toHaveClass(/deck-vertical/);
+  expect(await upright.evaluate(e => getComputedStyle(e).writingMode)).toBe('vertical-lr');
+  // side by side: the two channels share a row instead of stacking
+  const [a, b] = await page.locator('.w .deck-channel').evaluateAll(els => els.map(e => e.getBoundingClientRect()).map(r => ({ x: r.x, y: r.y })));
+  expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+  expect(b.x).toBeGreaterThan(a.x);
+  await mic.focus(); await mic.press('ArrowUp');
+  await expect.poll(() => page.evaluate(async () => (await (await fetch('/agent/api/controls/obs')).json()).inputs[1].volume)).toBe(81);
 });
 
 test('Spotify queue starts the selected item through an ID-only request',async({page})=>{

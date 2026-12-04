@@ -51,7 +51,7 @@ output port. Missing integrations display their setup state. See the [setup and 
 
 ## Pages & templates
 
-Every page is a 12 × 6 grid. Start a page from one of the 30 templates (or from scratch) and change anything.
+Every page is a 12 × 6 grid. Start a page from one of the 31 templates (or from scratch) and change anything.
 
 | | |
 |---|---|
@@ -80,7 +80,8 @@ More templates: **Clock**, **Focus** (pomodoro + note), **Calm** (breathing), **
 **Getting around.** Swipe; press the phone's **volume keys** to flip pages; tap the page dots (or long-press an empty
 spot) for an overview of all pages and jump straight to one. Webhooks and rules can switch pages too; they count down
 first (*"switching to AI in 3…"*, with Stay and Go now) and never pull a page away while you are using the panel.
-Settings › Display › Page navigation can also show a page bar with each page's name, or hide the dots. The panel
+Settings › Display › Page navigation can also show a page bar with each page's name, or hide the dots. The dots and the
+Allow / Deny buttons can go at the top, or down the left or right side, in Settings › Display. The panel
 returns to the home page when idle (each page can stay longer, or for good), can dim to a clock at night and keeps the
 screen on (unless [power standby](#power-standby) is on).
 
@@ -101,7 +102,7 @@ kept on the phone and survives a reload of the panel.
 | **Weather & sky** | Weather · Forecast (hourly / 7 days) · Sun & moon (daylight left, UV, moon phase) · **Moon** · Air quality (European AQI, PM2.5, PM10, O₃, NO₂) |
 | **Computer** | **Rules** (which hold, pause) · **Battery care** · On air (microphone / camera / OBS) · OBS Studio (live, recording, scenes) · **Dictation** (speak on the phone, typed on the PC; the app asks for the microphone on first use) · **App console** (Windows: keys and a dial for the app in front, set per app in Settings › General; use the focused app's process name from Task Manager's Details tab; packaged Store apps can all show up as `ApplicationFrameHost` and terminal tabs as `WindowsTerminal`, so a profile for those names covers all of them) · **Steam library** (installed games with covers, most recently played first; starting a game only when the widget allows it) · Device batteries (headphones, mice, keyboards) · Docker / Podman (containers, start / stop) · Metric tile · Gauge · Chart · GPU details · Memory & disks · Top processes · Processes · Now playing · Radio · Volume · **Spectrum bars** (Windows, and Linux with Show sound levels on Linux (PipeWire): a live spectrum of what the PC is playing, like the classic LED bar visualizers) · Shortcut grid · Big button (optionally filled with the shortcut's uploaded picture) · **Command** (PowerShell / bash / zsh output, refreshed every N seconds) · **Trackpad** (control PC cursor, tap to click, hold to drag, scroll) |
 | **AI & code** | AI quotas · Quota ring · AI sessions (Claude Code, Codex, Cursor, OpenCode, Antigravity, Pi, Gentle Shell; side by side, or with its **Layout** option set to List, one per row with room for the whole title) · GitHub · **GitHub stars** (the star counts of public repositories you list, with the change since yesterday and over a week; see [below](#github-stars)) · **llama-swap** (a local LLM router's live state: loaded models, the requests in flight, today's tokens) |
-| **Personal** | **Agenda** (Google / Outlook / iCloud calendars) · Note (edit it from the phone) · Checklist (resets daily) · Counter · Breathe · Quote · Title · Phone battery · **Computers** (switch between paired computers) · **Photo frame** (a slideshow from a photo folder on the PC or an Immich album) |
+| **Personal** | **Agenda** (Google / Outlook / iCloud calendars) · Note (edit it from the phone) · Checklist (resets daily) · Counter · Breathe · Quote · Title · Phone battery · **Apps (this device)** (the apps installed on the phone or tablet that runs the panel, with search; tap one to open it; phone app only) · **Computers** (switch between paired computers) · **Photo frame** (a slideshow from a photo folder on the PC or an Immich album) |
 | **Web & data** | **Custom HTML** (your own widget, sandboxed, or a web page by its address on Android 7 or later) · **Home Assistant** (entities with their own name and icon, tap to switch) · **Home Assistant dashboard** (a dashboard as it is, see [HOME-ASSISTANT.md](HOME-ASSISTANT.md)) · **Pushed value** · **Notifications** (both fed by [webhooks](#webhooks)) · **MQTT** (the connection's state, the values of your subscriptions and, if you allow it, buttons, toggles and sliders for your actions; see [MQTT.md](MQTT.md#the-widget)) · **Bambu Lab printer** (the print's progress, the time left and when it will be done, the layer and the temperatures of your Bambu Lab printers; see [below](#bambu-lab-printers) and [BAMBU.md](BAMBU.md)) · **Klipper printer** (Klipper printers with Moonraker, such as the Snapmaker U1: the progress, the time left and when it will be done, the layer, each tool head's filament and the temperatures; see [below](#klipper-printers) and [KLIPPER.md](KLIPPER.md)) · **News feeds** (RSS and Atom feeds with categories, OPML/bulk import, and category filtering; with its "Open articles on the PC" option, a tap opens the article on the PC) · Hacker News · Exchange rates (ECB) · Crypto prices · Image / webcam · **Camera** (a live picture from an IP camera over RTSP, pulled by ffmpeg on the PC) |
 
 Widgets scale to the size you give them. Weather, air quality, rates, crypto and Hacker News come straight from free
@@ -421,7 +422,11 @@ section.
   **Live preview** swaps the canvas for the real panel with your unsaved changes and live data.
 - **Rules**: automations, see [Rules](#rules).
 - **Shortcuts**: add, edit, reorder and test keys (label, emoji, colour). A key runs a program, presses a key
-  combination (`ctrl+shift+m`), types text or runs a macro (keys, text, waits, other shortcuts); on / off keys show
+  combination (`ctrl+shift+m`), types text or runs a macro (keys, text, waits, a page on the phone, other shortcuts). A
+  macro's `page:` step takes a page id, its number (1 = first), `next` or `prev`, like `POST /api/goto/{page}`. A page id
+  or number switches without a countdown and without waiting for you to stop touching the panel, but still waits while
+  page switching is paused or a sheet or permission prompt is open; `next` and `prev` step at once, as they do from
+  the API. On / off keys show
   their state on the phone (mute does by itself, others from a pushed value). For a pushed value, `layout` is on
   unless it is empty, `0`, `false`, `off` or `no`; `layout=RU` is on while it is `RU`, so one value pushed to
   `/api/push/layout` can light one of several keys (one per keyboard layout, say).
@@ -432,7 +437,7 @@ section.
 - **General**: weather location search, the temperature unit (°C or °F) and the forecast model; calendars (ICS links from Google, Outlook or iCloud), Home Assistant, OBS, [MQTT](MQTT.md), [Bambu Lab printers](BAMBU.md) and [Klipper printers](KLIPPER.md)
   connections; night mode, with an optional flashlight icon on the night screen (the phone's flash, or a white screen when
   it has none; a tap, the chosen 1, 5 or 15 minutes, or leaving the app turns it off); theme and accent colour, orientation (landscape, portrait or follow the phone; how a page looks upright is set in **Pages**), clock seconds,
-  vibration, the message when a session finishes, volume-key paging and the phone's sensors (brightness that follows the room, the night screen when the
+  vibration, the message when a session finishes and how long it stays (3 to 30 seconds, or until tapped), volume-key paging and the phone's sensors (brightness that follows the room, the night screen when the
   room goes dark, wave to wake it); [OLED burn-in protection](#appearance); [page switching](#rules) (home page, countdown, back home after);
   kiosk options (screen pinning, the panel as the phone's home screen so it starts after a reboot, keep the phone
   awake on the charger (or let it sleep when the computer is gone: [power standby](#power-standby)), open the
@@ -449,6 +454,8 @@ section.
 - **Photo frame** (in General): the Photo frame widget shows a folder on this computer, or one album of an Immich
   server: enter its address and an API key with the `album.read`, `asset.read` and `asset.view` permissions, press
   **Load albums** and pick one. The Immich source has been tested with Immich 3.4.2 (and earlier with 3.4.1); other versions may work.
+  The widget's own **Show the file name** option (off by default) puts each photo's file name, without its folder or
+  extension (Immich: the original file name), in one line at the bottom of the photo.
 - **Advanced**: the raw JSON.
 
 Settings live in `%APPDATA%\PhoneBox\config.json` (Linux: `~/.config/PhoneBox`, macOS: `~/Library/Application Support/PhoneBox`);
@@ -595,8 +602,14 @@ Share what you copy between the Mac and the phone. It starts with the clipboard.
 ## AI agent permission prompts
 
 Turn on **Sound when a permission prompt appears** in **Settings › General › Display** to hear two short
-beeps at the configured sound volume. The phone stays quiet on the night screen. A desktop browser may
+beeps, or the tone chosen next to it, at the configured sound volume. The phone stays quiet on the night screen. A desktop browser may
 require a tap or click on the panel after opening it to allow audio.
+
+Each of the three sounds there (a session finishes, a permission prompt appears, a notification arrives) has its own
+tone, so they can be told apart by ear: pick Two beeps, Rising, Falling, Ding-dong or Soft bell next to the sound's
+switch, and press **Play** to hear it at the set volume before saving. The tone and Play are available while that
+sound is on. A sound that is left alone keeps the tone it always had: Rising when a session finishes, Two beeps for a
+permission prompt and a notification.
 
 When Codex asks for permission (run a command, edit a file, use an MCP tool…), the phone shows the project, tool and
 operation with **Allow** and **Deny**. Turn it on in **Settings › General › AI coding agent permission prompts** and
@@ -661,6 +674,18 @@ To avoid duplicate prompts, remove any old PhoneBox entry you copied manually be
 The event provides the session ID, working directory, tool name and tool input. The phone returns Allow or Deny.
 If the phone does not answer, WorkBuddy keeps its own approval flow.
 [Tencent hook reference](https://cloud.tencent.com/document/product/1831/137030#permissionrequest).
+
+**Offer Always allow on the phone for requests that only read files on this computer** (off by default) adds a third
+button to WorkBuddy's card when the request only reads this computer's files (Read, Glob, Grep, LS) or updates
+WorkBuddy's task list (TodoWrite). Fetching or searching the web never gets it: a remembered WebFetch or WebSearch would
+let any later address through without a card. Commands, file writes, MCP tools and questions never get it either. The button arms after
+**Seconds before Allow always can be pressed** (10 by default; the agent refuses an earlier tap too). A tap allows the
+request and remembers its workspace and tool in `~/.workbuddy/phonebox-always.json` (up to 256 pairs); the next
+request for the same tool in the same workspace folder is allowed without a card, and the agent's log says so with
+the tool and the folder name. A folder inside it, next to it or above it is a different workspace. **Allowed always**
+under the switch lists what was remembered, with **Forget** for one pair and **Forget all**, which deletes the file.
+While the switch is off nothing remembered is applied, every request shows a card and nothing new is remembered; the
+list stays, so it can still be cleared. Claude Code's card keeps its two buttons.
 
 **Show WorkBuddy sessions** is a separate switch. It reads the live process status files under `~/.workbuddy/sessions`
 and displays the workspace name and activity. No chat titles or conversation text are read from those files.
@@ -797,6 +822,7 @@ Notifications take `title`, `text`, `level`, `vibrate`, `sound`, `seconds`, `wak
 a notification arrives** (off by default) decides. A rule that sends a notification has a **Sound** box that does the
 same as `true`. The option covers every notification the panel shows, Slack's included. The night screen stays silent
 either way, a panel that is paused or hidden doesn't chime, and notifications that arrive together chime once.
+The tone is the one chosen next to that option.
 `GET /api/push` lists the values and `DELETE /api/push/<key>` removes one; values survive restarts. The messages of an MQTT
 topic can fill a key as well: see [MQTT.md](MQTT.md#subscriptions).
 

@@ -1,4 +1,4 @@
-import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneAudio, phoneMute, phoneVolume, setMediaChoice, swapOn, swapPhone, LOCALE, mediaHtml, METRICS, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, media, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, gotoPageRef } from '../main.js';
+import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneAudio, phoneMute, phoneVolume, setMediaChoice, swapOn, swapPhone, LOCALE, mediaHtml, METRICS, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, media, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, gotoPageRef } from '../main.js';
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState } from './controls.js';
@@ -586,6 +586,9 @@ W.quotas = {
 
     const isOverviewEnabled = () => o.showOverview === true;
 
+    // on unless the widget turns it off: older layouts have no such option
+    const isSessionDetailsEnabled = () => o.sessionDetails !== false;
+
     const getItems = () => {
       const want = getProviders();
       const items = quotaProviders().filter((p) => quotaWanted(want, p.id));
@@ -689,7 +692,7 @@ W.quotas = {
         }
         if (!p.limits.length) rings.appendChild(h('div', 'q-reset', tp('No data')));
         card.append(rings, quotaBars(p.limits));
-        if (p.id === 'codex' && p.codex) {
+        if (p.id === 'codex' && p.codex && isSessionDetailsEnabled()) {
           const c = p.codex;
           const details = h('div', 'q-details');
           if (c.model) details.append(h('div', 'q-detail', h('span', null, tp('Latest local session')), h('strong', null, c.model + (c.effort ? ` · ${c.effort}` : ''))));
@@ -908,6 +911,48 @@ W.sessions = {
       const timer = setInterval(render, 1000);
       return () => clearInterval(timer);
     };
+    // WorkBuddy's usage: what the model calls cost, today and this month, plus the busiest
+    // models. Everything comes from the agent's own "work" frame (D.work.workbuddy.usage,
+    // sent only while Settings has it on — the agent reads the usage transcripts then, and
+    // sends nothing otherwise), so the card follows the same frames the check above follows
+    // and never phones home. A null block means the switch is off or the agent is older: it
+    // says nothing rather than "you used nothing" — that is a claim, not an absence.
+    // Values go in with textContent only. With no block the card is not drawn at all — not even its heading — and it
+    // appears on the next frame that carries one.
+    const workbuddyUsage = (panel) => {
+      const box = h('div', 'session-conv wb-check wb-usage');
+      box.hidden = true;
+      panel.append(box);
+      // numbers in the panel's language: grouped counts, compact token totals ("100 M", "1,2 Mrd."), and credit with two
+      // decimals and no currency sign — WorkBuddy reports it as a bare credit figure, so the word "credits" is the unit.
+      // An old WebView without compact notation ignores the option and prints the whole grouped number instead.
+      const fmt = (opts) => { try { return new Intl.NumberFormat(LOCALE, opts); } catch (e) { return new Intl.NumberFormat('en', opts); } };
+      const count = fmt({ maximumFractionDigits: 0 });
+      const compact = fmt({ notation: 'compact', maximumFractionDigits: 1 });
+      const decimal = fmt({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const num = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
+      const tokenText = (n) => tpv('{n} tokens', { n: compact.format(num(n)) });
+      const creditText = (n) => tpv('{n} credits', { n: decimal.format(num(n)) });
+      const render = () => {
+        const u = D.work?.workbuddy?.usage || null;
+        box.hidden = !u;
+        if (!u) { box.replaceChildren(); return; }
+        const period = (label, p) => h('div', 'wb-check-row', h('span', null, label),
+          h('strong', null, p == null ? '—' : `${tokenText(p.tokens)} · ${creditText(p.credit)} · ${tpv('{n} calls', { n: count.format(num(p.calls)) })}`));
+        const kids = [h('div', 'conv-h', tp('WorkBuddy usage')), period(tp('Today'), u.today), period(tp('This month'), u.month)];
+        const models = Array.isArray(u.models) ? u.models : [];
+        // the file's per-model totals are not split by day or month: the heading says they cover all time
+        if (models.length > 0) kids.push(h('div', 'conv-h', tp('Busiest models, all time')));
+        for (const m of models) {
+          kids.push(h('div', 'wb-check-row wb-usage-model', h('span', null, m.name || '—'),
+            h('strong', null, `${tokenText(m.tokens)} · ${creditText(m.credit)}`)));
+        }
+        box.replaceChildren(...kids);
+      };
+      render();
+      const timer = setInterval(render, 1000);
+      return () => clearInterval(timer);
+    };
     const openDetails = (s) => {
       haptic();
       const backdrop = h('div', 'session-backdrop');
@@ -918,8 +963,9 @@ W.sessions = {
       const close = h('button', 'session-close', icon('x'));
       close.setAttribute('aria-label', tp('Close session details'));
       let stopConversation = () => {};
+      let stopUsage = () => {}; // the usage block's frame follower, stopped with the panel
       const onKey = (e) => { if (e.key === 'Escape') dismiss(); };
-      const dismiss = () => { stopConversation(); backdrop.remove(); document.removeEventListener('keydown', onKey); };
+      const dismiss = () => { stopConversation(); stopUsage(); backdrop.remove(); document.removeEventListener('keydown', onKey); };
       close.addEventListener('click', dismiss);
       backdrop.addEventListener('click', (e) => { if (e.target === backdrop) dismiss(); });
       panel.append(h('div', 'session-panel-head', h('span', null, toolIcon(s.tool) + ' ' + toolTitle(s.tool)), close), title);
@@ -944,7 +990,11 @@ W.sessions = {
       panel.append(h('div', 'session-grid', rows.filter(([, value]) => value != null)
         .map(([label, value]) => h('div', 'session-cell', h('span', null, tp(label)), h('strong', null, value)))));
       if (s.tool === 'codex' || s.tool === 'grok' || (s.tool === 'antigravity' && s.totalTokens != null) || ((s.tool === 'pi' || s.tool === 'gentle-shell') && s.totalTokens != null)) panel.append(h('p', 'session-note', tp('Token totals are for this local session, not your account allowance.')));
-      if (s.tool === 'workbuddy') stopConversation = workbuddyCheck(panel, s);
+      if (s.tool === 'workbuddy') {
+        stopConversation = workbuddyCheck(panel, s);
+        // the usage block under the check card, from the same frames the check follows
+        stopUsage = workbuddyUsage(panel);
+      }
       // WorkBuddy step list: each step's name and status, shown when titles are shared
       const prog = D.work?.progress?.[s.id];
       if (prog && prog.steps && prog.steps.length > 0) {
@@ -1173,18 +1223,52 @@ W['llama-swap'] = {
 
 W.github = {
   needs: ['work'],
-  create(box) {
+  create(box, { o }) {
     box.style.setProperty('--c', '#c9d1d9');
     const user = h('span', 'w-sum'), bell = h('span', 'gh-bell');
     const rc = h('b'), mc = h('b'), rev = h('div', 'gh-list'), mine = h('div', 'gh-list'), err = h('div', 'gh-err', tp('Waiting for GitHub data…'));
+    // the unread notifications themselves (the bell only counts them)
+    const nc = h('b'), notes = h('div', 'gh-list'), noteSec = h('div', 'gh-sec', h('span', null, t('w.gh.notifications')), nc);
+    noteSec.style.display = notes.style.display = 'none'; // until an update has notification rows to show
+    const noteIcon = { PullRequest: '⤴', Issue: '◉', Release: '🏷', CheckSuite: '⚙', Discussion: '💬', Commit: '•' };
+    // GitHub's reason codes, each with its own label; a reason GitHub adds later shows nothing rather than English
+    const noteReason = { assign: 'assign', author: 'author', comment: 'comment', ci_activity: 'ci', invitation: 'invitation',
+      manual: 'manual', mention: 'mention', team_mention: 'teamMention', review_requested: 'review', approval_requested: 'approval',
+      security_alert: 'security', state_change: 'stateChange', subscribed: 'subscribed' };
+    const noteRow = (n) => {
+      const row = h('div', 'gh-pr', h('span', 'ci none', noteIcon[n.type] || '•'),
+        h('span', 'rp', (n.repo.split('/')[1] || n.repo) + (n.number > 0 ? '#' + n.number : '')), h('span', 'tt', n.title));
+      if (noteReason[n.reason]) row.appendChild(h('span', 'rv', t('w.gh.reason.' + noteReason[n.reason])));
+      if (n.updated > 0) { // when it last changed; nothing without a valid time
+        const at = new Date(n.updated);
+        const time = h('time', 'gh-ago', shortDur(Math.max(0, Date.now() - n.updated)));
+        time.dateTime = at.toISOString();
+        row.appendChild(time);
+      }
+      if (n.type === 'PullRequest' && n.number > 0 && bridge?.openGitHubPullRequest && !PREVIEW) {
+        row.classList.add('link');
+        row.addEventListener('click', () => { haptic(); bridge.openGitHubPullRequest(n.repo, n.number); });
+      }
+      return row;
+    };
     box.append(h('div', 'w-head', h('span', 's-label', 'GitHub'), user, bell),
+      noteSec, notes,
       h('div', 'gh-sec', h('span', null, tp('Review requests')), rc), rev,
       h('div', 'gh-sec', h('span', null, tp('My pull requests')), mc), mine, err);
     return {
       update() {
         const g = D.work?.github;
         if (!g) return;
-        const rows = Math.max(1, Math.floor((box.clientHeight - 90) / 25));
+        // the list is the widget's own option (off by default); the agent sends no titles while no widget asks for them
+        const items = o?.notifications === true ? g.notificationItems || [] : [];
+        // notifications get up to half the rows, and only rows the two pull request lists (one row each at least) leave
+        // over: a short widget shows no notification rows rather than clipping its pull requests
+        const withNotes = Math.floor((box.clientHeight - 118) / 25);
+        const nNotes = items.length ? Math.max(0, Math.min(items.length, Math.floor(withNotes / 2), withNotes - 2)) : 0;
+        noteSec.style.display = notes.style.display = nNotes ? '' : 'none';
+        const rows = nNotes ? withNotes - nNotes : Math.max(1, Math.floor((box.clientHeight - 90) / 25));
+        nc.textContent = g.notifications >= 50 ? '50+' : g.notifications;
+        notes.replaceChildren(...items.slice(0, nNotes).map(noteRow));
         user.textContent = g.user ? '@' + g.user : '';
         bell.replaceChildren(rich(`🔔 ${g.notifications >= 50 ? '50+' : g.notifications}`));
         rc.textContent = g.reviewRequests.length;

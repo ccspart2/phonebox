@@ -59,6 +59,7 @@ h2 { font-size: 20px; margin: 0 0 4px; }
 /* a widget's options in groups: an option with a "section" starts a new one under a small heading */
 .opt-section { margin: 18px 0 10px; padding-top: 12px; border-top: 1px solid var(--line, #e5e7eb); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .field .hint { font-size: 12px; color: var(--muted); }
+.field .hint.macro-help { white-space: pre-line; font-family: ui-monospace, Consolas, monospace; line-height: 1.5; padding: 8px 10px; background: rgba(255, 255, 255, .04); border-radius: 8px; }
 #adbFound { overflow-wrap: anywhere; }
 input[type=text], input[type=number], input[type=time], select, textarea {
   background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; outline: none; min-width: 0;
@@ -67,6 +68,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; margin-inline-end: 14px; }
 .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+.check:has(input:disabled) { opacity: .55; cursor: default; }
+.tone-row { gap: 8px; margin-bottom: 8px; }
+.tone-row .check { margin-inline-end: 6px; }
+.tone-row .btn:disabled { opacity: .55; }
 .ha-row { padding: 8px 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); }
 .ha-row input[type=text] { min-width: 0; }
 .klipper-printer input[type=password] { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; outline: none; }
@@ -937,9 +942,17 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="display.showSeconds"> <span data-i18n="s.display.showSeconds">Show seconds on the clock</span></label>
         <label class="check"><input type="checkbox" data-bind="display.vibrate"> <span data-i18n="s.display.vibrate">Vibrate when a session finishes or needs input</span></label>
         <label class="check"><input type="checkbox" data-bind="display.finishToast"> <span data-i18n="s.display.finishToast">Show a message when a session finishes</span></label>
-        <label class="check"><input type="checkbox" data-bind="display.finishSound"> <span data-i18n="s.display.finishSound">Sound when a session finishes</span></label>
-        <label class="check"><input type="checkbox" data-bind="display.approvalSound"> <span data-i18n="s.display.approvalSound">Sound when a permission prompt appears</span></label>
-        <label class="check"><input type="checkbox" data-bind="display.notifySound"> <span data-i18n="s.display.notifySound">Sound when a notification arrives</span></label>
+        <div class="field" style="max-width:420px"><label data-i18n="s.display.finishToastSec">How long the finished message stays (seconds)</label>
+          <select data-bind="display.finishToastSec" data-type="int"><option value="3">3</option><option value="5">5</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="0" data-i18n="s.display.finishToastSec.tap">Until tapped</option></select></div>
+        <div class="row tone-row"><label class="check"><input type="checkbox" data-bind="display.finishSound"> <span id="finishSoundLbl" data-i18n="s.display.finishSound">Sound when a session finishes</span></label>
+          <select id="finishTone" data-bind="display.finishTone" aria-label="Tone" data-i18n-aria="s.display.tone" aria-describedby="finishSoundLbl"><option value="beeps" data-i18n="s.display.tone.beeps">Two beeps</option><option value="rising" data-i18n="s.display.tone.rising">Rising</option><option value="falling" data-i18n="s.display.tone.falling">Falling</option><option value="dingdong" data-i18n="s.display.tone.dingdong">Ding-dong</option><option value="bell" data-i18n="s.display.tone.bell">Soft bell</option></select>
+          <button type="button" class="btn sm" id="finishTonePlay" aria-describedby="finishSoundLbl" onclick="playTone('finish')" data-i18n="s.display.tone.play">Play</button></div>
+        <div class="row tone-row"><label class="check"><input type="checkbox" data-bind="display.approvalSound"> <span id="approvalSoundLbl" data-i18n="s.display.approvalSound">Sound when a permission prompt appears</span></label>
+          <select id="approvalTone" data-bind="display.approvalTone" aria-label="Tone" data-i18n-aria="s.display.tone" aria-describedby="approvalSoundLbl"><option value="beeps" data-i18n="s.display.tone.beeps">Two beeps</option><option value="rising" data-i18n="s.display.tone.rising">Rising</option><option value="falling" data-i18n="s.display.tone.falling">Falling</option><option value="dingdong" data-i18n="s.display.tone.dingdong">Ding-dong</option><option value="bell" data-i18n="s.display.tone.bell">Soft bell</option></select>
+          <button type="button" class="btn sm" id="approvalTonePlay" aria-describedby="approvalSoundLbl" onclick="playTone('approval')" data-i18n="s.display.tone.play">Play</button></div>
+        <div class="row tone-row"><label class="check"><input type="checkbox" data-bind="display.notifySound"> <span id="notifySoundLbl" data-i18n="s.display.notifySound">Sound when a notification arrives</span></label>
+          <select id="notifyTone" data-bind="display.notifyTone" aria-label="Tone" data-i18n-aria="s.display.tone" aria-describedby="notifySoundLbl"><option value="beeps" data-i18n="s.display.tone.beeps">Two beeps</option><option value="rising" data-i18n="s.display.tone.rising">Rising</option><option value="falling" data-i18n="s.display.tone.falling">Falling</option><option value="dingdong" data-i18n="s.display.tone.dingdong">Ding-dong</option><option value="bell" data-i18n="s.display.tone.bell">Soft bell</option></select>
+          <button type="button" class="btn sm" id="notifyTonePlay" aria-describedby="notifySoundLbl" onclick="playTone('notify')" data-i18n="s.display.tone.play">Play</button></div>
         <div class="field" style="max-width:420px"><label data-i18n="s.display.finishSoundVolume">Sound volume (% of the phone's media volume)</label><input type="number" min="10" max="100" data-bind="display.finishSoundVolume" data-type="int"></div>
         <label class="check"><input type="checkbox" data-bind="display.volumeKeys"> <span data-i18n="s.display.volumeKeys">The phone's volume keys switch pages</span></label>
         <label class="check"><input type="checkbox" data-bind="display.autoBrightness"> <span data-i18n="s.display.autoBrightness">Brightness follows the room (light sensor)</span></label>
@@ -947,7 +960,10 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="display.nightWhenUnreachable"> <span data-i18n="s.display.nightWhenUnreachable">Show the night screen when the computer is unreachable</span></label>
         <div class="field" style="max-width:420px"><label data-i18n="s.display.unreachableNightDelay">Minutes before the night screen comes on</label><input type="number" min="1" max="30" data-bind="display.unreachableNightDelayMin" data-type="int"></div>
         <label class="check"><input type="checkbox" data-bind="display.proximityWake"> <span data-i18n="s.display.proximityWake">A hand near the phone wakes the night screen</span></label>
-        <label class="check"><input type="checkbox" data-bind="display.controlsTop"> <span data-i18n="s.display.controlsTop">Page dots and the Allow / Deny buttons at the top of the screen</span></label>
+        <label class="check"><input type="checkbox" id="controlsTopOpt" data-bind="display.controlsTop"> <span data-i18n="s.display.controlsTop">Page dots and the Allow / Deny buttons at the top of the screen</span></label>
+        <div class="field" style="max-width:420px"><label for="controlsSide" data-i18n="s.display.controlsSide">Page dots and the Allow / Deny buttons on a side of the screen</label>
+          <select id="controlsSide" aria-describedby="controlsSideHint" data-bind="display.controlsSide"><option value="none" data-i18n="s.display.controlsSide.none">No</option><option value="left" data-i18n="s.display.pageBarSide.left">Left</option><option value="right" data-i18n="s.display.pageBarSide.right">Right</option></select>
+          <span class="hint" id="controlsSideHint" data-i18n="s.display.controlsSideHint">Left or Right wins over the top option above. A page bar set to Bottom goes to the same side.</span></div>
         <div class="row" style="gap:16px;margin-top:8px;align-items:flex-end;flex-wrap:wrap">
           <div class="field" style="margin:0"><label data-i18n="s.display.pageBar">Page navigation</label>
             <select data-bind="display.pageBar"><option value="dots" data-i18n="s.display.pageBar.dots">Dots</option><option value="auto" data-i18n="s.display.pageBar.auto">Page bar when you touch the dots</option><option value="bar" data-i18n="s.display.pageBar.bar">Page bar, always shown</option><option value="hidden" data-i18n="s.display.pageBar.hidden">Hidden</option></select></div>
@@ -1100,6 +1116,13 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="workBuddy.onlyWhenAway"> <span data-i18n="s.claude.onlyWhenAway">Only when I am away from the PC (no keyboard or mouse for a minute)</span></label>
         <div class="field" style="max-width:260px;margin-top:12px"><label for="workBuddyTimeout" data-i18n="s.claude.timeout">Seconds to answer before the terminal takes over</label><input id="workBuddyTimeout" type="number" min="10" max="3600" data-bind="workBuddy.timeoutSec" data-type="int"></div>
         <p class="hint" data-i18n="s.claude.timeoutReinstall">Each hook keeps the seconds it was installed with: after changing them, remove the hook and install it again.</p>
+        <label class="check"><input type="checkbox" data-bind="workBuddy.alwaysAllow"> <span data-i18n="s.workbuddy.alwaysAllow">Offer Always allow on the phone for requests that only read files on this computer (reading, listing and searching them). The workspace and tool are remembered on this computer, and later requests that match are allowed without a card.</span></label>
+        <div class="field" style="max-width:260px"><label for="workBuddyAlwaysCountdown" data-i18n="s.opencode.countdown">Seconds before Allow always can be pressed (0 = at once)</label><input id="workBuddyAlwaysCountdown" type="number" min="0" max="60" data-bind="workBuddy.alwaysCountdownSec" data-type="int"></div>
+        <div id="workBuddyAlways" style="margin:4px 0 14px">
+          <div class="row" style="margin-bottom:4px"><b data-i18n="s.workbuddy.alwaysList">Allowed always (workspace and tool)</b><button class="btn sm" id="workBuddyAlwaysClear" hidden data-i18n="s.workbuddy.alwaysForgetAll">Forget all</button></div>
+          <p class="hint" id="workBuddyAlwaysNone" style="margin:0" data-i18n="s.workbuddy.alwaysNone">Nothing is remembered.</p>
+          <div id="workBuddyAlwaysList"></div>
+        </div>
         <label class="check"><input type="checkbox" data-bind="workBuddy.sessions"> <span data-i18n="s.workbuddy.sessions">Show WorkBuddy sessions</span></label>
         <label class="check"><input type="checkbox" data-bind="workBuddy.showProgress"> <span data-i18n="s.workbuddy.showProgress">Show task progress and what the last turn changed</span></label>
         <label class="check"><input type="checkbox" data-bind="workBuddy.shareSessionTitles"> <span data-i18n="s.workbuddy.shareSessionTitles">Show step and file names (they are read from your chat)</span></label>
@@ -1109,6 +1132,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
             <option value="compact" data-i18n="s.workbuddy.progressDetail.compact">Compact — a segment bar on the row</option>
             <option value="full" data-i18n="s.workbuddy.progressDetail.full">Full — every step expanded under the row</option>
           </select></div>
+        <label class="check"><input type="checkbox" data-bind="workBuddy.showUsage"> <span data-i18n="s.workbuddy.showUsage">Show token and credit totals in the session details (today, this month, busiest models)</span></label>
 
         <div class="row" style="margin:14px 0 4px"><b style="min-width:92px">OpenCode</b></div>
         <p class="hint" style="margin:-2px 0 12px" data-i18n="s.opencode.hint">OpenCode permission prompts and agent questions reach the phone while its background service is running. Off until you turn it on here. Allow always saves the requested pattern for the project, so it arms only after a short countdown.</p>
@@ -1157,6 +1181,24 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
             <div class="row" id="appMissing" hidden style="margin-top:8px"><button class="btn primary sm" id="installApp" data-i18n="s.conn.installApp">Install the phone app</button><span class="hint" id="appMissingText"></span></div></div>
           <div class="field"><label data-i18n="s.conn.adbPath">Path to adb.exe (empty = auto-detect)</label><input type="text" data-bind="adbPath" placeholder="auto-detected"><span class="hint" id="adbFound"></span></div>
         </div>
+        <div class="opt-section" data-i18n="s.conn.wifiAdb">Wi-Fi ADB</div>
+        <p class="hint" style="margin:0 0 10px" data-i18n="s.conn.wifiAdbHint">Android 11 or later, on the same network as this computer: open Developer options › Wireless debugging and tap “Pair device with pairing code”. Enter the IP address, port and code it shows, then connect with the IP address and port on the Wireless debugging screen itself (another port). A connected phone is an ADB device like one on USB: choose it under “Phone to use”, and Updates installs the app over Wi-Fi.</p>
+        <div class="grid2" id="wifiAdb">
+          <div class="field">
+            <label for="wifiAdbPairAddress" data-i18n="s.conn.wifiPairAddress">Pairing IP address and port</label>
+            <input type="text" id="wifiAdbPairAddress" placeholder="192.168.1.20:37000" autocomplete="off" spellcheck="false" maxlength="64">
+            <label for="wifiAdbCode" data-i18n="s.conn.wifiPairCode">Pairing code</label>
+            <!-- text, not password: a one-time code that a password manager must not offer to save -->
+            <input type="text" id="wifiAdbCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" spellcheck="false" placeholder="123456">
+            <div><button class="btn sm" type="button" id="wifiAdbPair" data-i18n="s.conn.wifiPair">Pair</button></div>
+          </div>
+          <div class="field">
+            <label for="wifiAdbAddress" data-i18n="s.conn.wifiAddress">Connection IP address and port</label>
+            <input type="text" id="wifiAdbAddress" placeholder="192.168.1.20:41000" autocomplete="off" spellcheck="false" maxlength="64">
+            <div><button class="btn sm" type="button" id="wifiAdbConnect" data-i18n="s.conn.wifiConnect">Connect</button></div>
+          </div>
+        </div>
+        <p class="hint" id="wifiAdbStatus" role="status" aria-live="polite"></p>
         <div class="field">
           <label for="ignoredDeviceSerials" data-i18n="s.conn.ignoredDevices">Ignored USB devices</label>
           <div class="row" style="gap:8px">
@@ -1265,8 +1307,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 <script src="../panel/locale-zz-klipper.js"></script>
 <script src="../panel/locale-zz-changelog.js"></script>
 <script src="../panel/locale-zz-ghstars.js"></script>
+<script src="../panel/locale-zz-clipboard.js"></script>
+<script src="../panel/locale-zz-ghnotes.js"></script>
+<script src="../panel/locale-zz-phoneapps.js"></script>
+<script src="../panel/locale-zz-wifiadb.js"></script>
+<script src="../panel/locale-zz-tones.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
+<script src="../panel/tones.js"></script>
 <script>
 'use strict';
 // Declared before any other top-level statement runs: when the saved stage is "live", setStage() below calls
@@ -2664,6 +2712,39 @@ function optionField(w, o, onValChange) {
       load();
       return field(h('div', { class: 'row', style: { gap: '8px' } }, select, h('button', { class: 'btn sm', onclick: load }, t('s.js.refresh'))));
     }
+    case 'device-list': {
+      // The audio devices of the option's direction (o.group): the ticked ones are the only ones the widget shows,
+      // and none ticked shows them all.
+      // A picked device that is not connected now stays in the list, ticked and marked unavailable, so saving does not
+      // drop it and it can still be unticked. Before the agent answers (or when it cannot), the saved ids are listed.
+      const cur = () => { const x = optVal(w, o); return Array.isArray(x) ? [...new Set(x.filter((id) => typeof id === 'string' && id))] : []; };
+      const list = h('div', { class: 'opts' });
+      // read the stored value on every change: the inspector is not rebuilt between two ticks
+      const row = (id, text) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: cur().includes(id), onchange: (e) => {
+        const next = cur().filter((x) => x !== id);
+        if (e.target.checked) next.push(id);
+        set(o.key, next);
+      } }), text);
+      const render = (items) => {
+        const live = new Set((items || []).map((item) => item.id));
+        list.replaceChildren(...(items || []).map((item) => row(item.id, item.name || item.id)),
+          ...cur().filter((id) => !live.has(id)).map((id) => row(id, items ? t('s.js.unavailable') + ' ' + id : id)));
+      };
+      let seq = 0;
+      const load = async () => {
+        const mine = ++seq;
+        try {
+          const response = await fetch('/api/controls/state');
+          if (!response.ok || mine !== seq) return;
+          const data = await response.json();
+          if (mine !== seq) return;
+          render((data.audio?.devices || []).filter((d) => d && typeof d.id === 'string' && (!o.group || d.direction === o.group)));
+        } catch (_) { }
+      };
+      render(null);
+      load();
+      return field(h('div', { class: 'row', style: { gap: '8px', alignItems: 'flex-start' } }, list, h('button', { class: 'btn sm', onclick: load }, t('s.js.refresh'))));
+    }
     case 'number':
       return field(h('input', { type: 'number', min: o.min, max: o.max, step: o.step, value: v ?? '', style: { maxWidth: '140px' }, onchange: (e) => set(o.key, e.target.value === '' ? o.default : Number(e.target.value)) }));
     case 'textarea':
@@ -3158,6 +3239,44 @@ $('installApp').onclick = async () => {
   $('installApp').disabled = false;
   setTimeout(loadInfo, 4000);
 };
+// Settings › Phone connection › Wi-Fi ADB (#1213): pair with Wireless debugging, or connect adb to it. The agent answers
+// with a kind of error, never adb's own text; the fields stay disabled until it answers (it runs one adb at a time).
+const WIFI_ADB_ERRORS = ['address', 'code', 'adb', 'busy', 'wrongCode', 'unreachable', 'notPaired', 'pairFailed', 'connectFailed'];
+async function wifiAdb(pair) {
+  const controls = [...$('wifiAdb').querySelectorAll('input, button')];
+  if (controls.some((c) => c.disabled)) return;
+  const status = $('wifiAdbStatus');
+  const address = $(pair ? 'wifiAdbPairAddress' : 'wifiAdbAddress').value.trim();
+  const codeInput = $('wifiAdbCode');
+  const code = pair ? codeInput.value.trim() : undefined;
+  if (pair) codeInput.value = ''; // a code works once: it is not kept in the page either
+  controls.forEach((c) => { c.disabled = true; });
+  status.textContent = t('s.conn.wifiWorking');
+  try {
+    const response = await fetch('/api/adb/wifi/' + (pair ? 'pair' : 'connect'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address, code }),
+    });
+    const answer = await response.json().catch(() => ({}));
+    if (response.ok) {
+      status.textContent = t(pair ? 's.conn.wifiPaired' : 's.conn.wifiConnected');
+      // the connection address has the same IP and another port: start it off with the IP
+      const next = $('wifiAdbAddress');
+      if (pair && !next.value.trim()) next.value = address.replace(/\d+$/, '');
+      setTimeout(loadInfo, 2500);
+    } else {
+      const kind = WIFI_ADB_ERRORS.includes(answer.errorKind) ? answer.errorKind : (pair ? 'pairFailed' : 'connectFailed');
+      status.textContent = t('s.conn.wifiErr.' + kind);
+    }
+  } catch {
+    status.textContent = t('s.phoneMic.setupFailed'); // "Could not reach the agent."
+  } finally {
+    controls.forEach((c) => { c.disabled = false; });
+  }
+}
+$('wifiAdbPair').onclick = () => wifiAdb(true);
+$('wifiAdbConnect').onclick = () => wifiAdb(false);
+for (const [id, pair] of [['wifiAdbPairAddress', true], ['wifiAdbCode', true], ['wifiAdbAddress', false]])
+  $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); wifiAdb(pair); } });
 // Photo frame: show the fields of the chosen source; the Immich album list is only fetched on request
 let immichAlbums = [];   // the last list the agent sent; the chosen album is shown against it, also after Apply JSON or Revert
 let immichFor = '';      // the address and key that list was loaded with (compared in memory, never put in the page)
@@ -4033,6 +4152,28 @@ function renderCharge() {
     $(id).replaceChildren(h('option', { value: '' }, t('s.r.pickShortcut')), ...(cfg.shortcuts || []).map((s) => h('option', { value: s.id, selected: s.id === cfg.charge[key] }, plain(`${s.icon || ''} ${s.label}`) || s.id)));
 }
 // typed answers are offered only while the phone answers Claude Code's questions at all (the agent checks both too)
+// a side wins over "at the top" (the panel stacks the controls down that edge), so the top switch is greyed out
+// while a side is chosen rather than left looking as if it still applied
+function renderControlsSide() {
+  const top = $('controlsTopOpt');
+  if (top) top.disabled = (cfg.display?.controlsSide || 'none') !== 'none';
+}
+// a tone can be chosen and heard only while its sound is on (#1210)
+const TONE_SOUNDS = ['finish', 'approval', 'notify'];
+function renderTones() {
+  for (const sound of TONE_SOUNDS) $(sound + 'Tone').disabled = $(sound + 'TonePlay').disabled = !cfg.display?.[sound + 'Sound'];
+}
+// plays the tone as chosen now, saved or not, at the volume set below; a click is what lets a browser play it
+let toneCtx = null;
+function playTone(sound) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!toneCtx) toneCtx = new Ctx();
+    if (toneCtx.state === 'suspended') { const r = toneCtx.resume(); if (r && r.catch) r.catch(() => {}); }
+    PhoneBoxTones.play(toneCtx, PhoneBoxTones.pick(cfg.display?.[sound + 'Tone'], sound), cfg.display?.finishSoundVolume);
+  } catch (_) {}
+}
 function renderClaudeAnswers() {
   $('claudeTypedAnswers').hidden = !cfg.claude?.answerQuestions;
 }
@@ -4407,7 +4548,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
   } else {
     fields.push(h('div', { class: 'field' }, h('label', {}, t('s.k.steps')),
       area((s.steps || []).join('\n'), 'keys:ctrl+c\nwait:200\ntext:Hello\nshortcut:terminal', 6, (e) => upd('steps', e.target.value.split('\n').map((x) => x.trim()).filter(Boolean), false)),
-      h('span', { class: 'hint' }, t('s.k.macroHint')), h('span', { class: 'hint' }, t('s.k.clipboardWarn'))));
+      h('span', { class: 'hint macro-help' }, t('s.k.macroHint')), h('span', { class: 'hint' }, t('s.k.clipboardWarn'))));
   }
   if (osName === 'macos' && kind !== 'run' && kind !== 'cycle') fields.push(h('p', { class: 'hint' }, t('s.k.macosPermission')));
   if (osName === 'linux' && kind !== 'run' && kind !== 'cycle') fields.push(h('p', { class: 'hint' }, t('s.k.linuxNeedsXdotool')));
@@ -5048,6 +5189,8 @@ function bindForm() {
       if (p === 'lan.enabled') renderLanStatus();
       if (p === 'bridge.notifications') renderBridge();
       if (p === 'claude.answerQuestions') renderClaudeAnswers();
+      if (p === 'display.controlsSide') renderControlsSide();
+      if (TONE_SOUNDS.some((sound) => p === `display.${sound}Sound`)) renderTones();
       if (p === 'photos.source' || p === 'photos.immichUrl' || p === 'photos.immichKey') renderPhotoSource();
       changed();
     };
@@ -5061,6 +5204,8 @@ function bindForm() {
   renderClaudeDirs();
   renderBridge();
   renderClaudeAnswers();
+  renderControlsSide();
+  renderTones();
   renderPhotoSource();
   $('nbv').textContent = Math.round(cfg.night.brightness * 100) + '%';
 }
@@ -5118,6 +5263,7 @@ function renderLanStatus() {
 }
 
 async function loadInfo() {
+  loadWorkBuddyAlways();
   try {
     const i = await (await fetch('/api/info')).json();
     $('ver').textContent = 'v' + i.version;
@@ -5216,14 +5362,14 @@ function fillDefaults() {
   cfg.pages = fitPages(cfg.pages); cfg.shortcuts ??= []; cfg.rules ??= []; cfg.display ??= {}; cfg.display.wallpaper ??= { dim: 45, blur: 0 }; cfg.night = { enabled: true, start: '00:30', end: '07:30', brightness: 0.02, torch: 'off', torchMin: 5, ...cfg.night }; cfg.weather ??= {}; cfg.weather.unit ??= 'celsius'; cfg.weather.model ??= ''; cfg.photos ??= { source: 'folder', folder: '', subfolders: true, immichUrl: '', immichKey: '', immichAlbum: '', immichAlbumName: '' }; cfg.lan ??= { enabled: false, port: 8766 }; cfg.updates ??= { auto: true, repo: 'ersinkoc/phonebox' }; cfg.claude ??= { phoneApprovals: true, timeoutSec: 90, onlyWhenAway: false, shareSessionTitles: false, shareConversation: false, replyOnStop: false, watchWsl: false }; cfg.claude.extraCredentialDirs ??= []; cfg.opencode ??= { phoneApprovals: false, timeoutSec: 90, onlyWhenAway: false, alwaysCountdownSec: 10, watchWsl: false, shareSessionTitles: false, sessions: false };
   cfg.codexBar ??= { providers: ['claude', 'codex', 'antigravity', 'grok'], rotate: true, pageSize: 2, rotateInterval: 8 };
   for (const [k, v] of Object.entries({ language: 'auto', hour12: false, idleReturnSec: 90, switchCountdownSec: 3, touchGraceSec: 20, minDwellSec: 15, holdMaxMin: 30, keepAwake: true, openOnConnect: true,
-    showSeconds: true, weekStart: 'monday', vibrate: true, finishToast: true, finishSound: false, approvalSound: false, notifySound: false, finishSoundVolume: 70, volumeKeys: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
+    showSeconds: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   cfg.steam ??= { enabled: false };
   cfg.slack ??= { enabled: false };
   cfg.klipper ??= { enabled: false, printers: [] };
   cfg.bambu ??= { enabled: false, printers: [] };
   cfg.stocks ??= [];
-  cfg.workBuddy = { sessions: false, phoneApprovals: false, onlyWhenAway: false, timeoutSec: 90, showProgress: false, shareSessionTitles: false, progressDetail: 'off', ...cfg.workBuddy };
+  cfg.workBuddy = { sessions: false, phoneApprovals: false, onlyWhenAway: false, timeoutSec: 90, alwaysAllow: false, alwaysCountdownSec: 10, showProgress: false, shareSessionTitles: false, progressDetail: 'off', showUsage: false, ...cfg.workBuddy };
   // Pi and Gentle Shell ask through the same hook; the switches are what tells the two prompts apart
   cfg.pi = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.pi };
   cfg.gentleShell = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.gentleShell };
@@ -5466,6 +5612,41 @@ for (const name of ['codex', 'claude', 'cursor', 'workbuddy', 'pi']) $(`${name}H
     : toast(j.error || t('s.approvals.hookError'), true);
   loadInfo();
 };
+// ---------------------------------------------------------------- WorkBuddy's Allow always (Settings › General)
+// What the phone's Always allow remembered, workspace and tool, with Forget per row and Forget all. Read and cleared
+// through /api/workbuddy/always, which only this page reaches (never the phone). Shown with the switch off too, so what
+// was remembered can still be forgotten.
+// numbered like the wallpaper refresh: an older reload that answers late never puts a forgotten row back
+let workBuddyAlwaysLoad = 0;
+async function loadWorkBuddyAlways() {
+  const mine = ++workBuddyAlwaysLoad;
+  let entries = [];
+  try {
+    const r = await fetch('/api/workbuddy/always', { cache: 'no-store' });
+    if (!r.ok) throw new Error(String(r.status));
+    entries = (await r.json()).entries || [];
+    if (mine !== workBuddyAlwaysLoad) return;
+  } catch (_) {
+    if (mine !== workBuddyAlwaysLoad) return;
+    // the last list stays, and "Nothing is remembered" is never claimed on a failed read
+    $('workBuddyAlwaysNone').hidden = true;
+    toast(t('s.workbuddy.alwaysError'), true);
+    return;
+  }
+  $('workBuddyAlwaysNone').hidden = entries.length > 0;
+  $('workBuddyAlwaysClear').hidden = entries.length === 0;
+  $('workBuddyAlwaysList').replaceChildren(...entries.map((e) => h('div', { class: 'row wb-always', style: 'margin:2px 0;gap:8px' },
+    h('b', { title: e.path }, e.name || e.path), h('code', {}, e.tool), h('span', { class: 'hint', style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, e.path),
+    h('button', { class: 'btn sm', 'data-i18n': 's.workbuddy.alwaysForget', onclick: () => forgetWorkBuddyAlways(e.key) }, t('s.workbuddy.alwaysForget')))));
+}
+async function forgetWorkBuddyAlways(key) {
+  // no key forgets them all
+  const r = await fetch('/api/workbuddy/always' + (key == null ? '' : '?key=' + encodeURIComponent(key)), { method: 'DELETE' }).catch(() => null);
+  if (!r?.ok) toast(t('s.workbuddy.alwaysError'), true);
+  loadWorkBuddyAlways();
+}
+$('workBuddyAlwaysClear').onclick = () => forgetWorkBuddyAlways(null);
+
 // ---------------------------------------------------------------- wallpaper (Settings › Display)
 // Uploaded and removed on its own, like a shortcut icon: the agent bumps the settings version, which tells the phones.
 // Each refresh is numbered: an older one that answers late (the first load racing an upload) must not undo a newer one.
