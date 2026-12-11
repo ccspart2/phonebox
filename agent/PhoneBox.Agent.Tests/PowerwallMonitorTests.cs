@@ -76,9 +76,11 @@ public sealed class PowerwallMonitorTests : IDisposable
         await m.PollAsync(default);
         var before = View(m).GetProperty("today").GetProperty("homeWh").GetDouble();
 
+        Assert.False(m.RetrySoon);
         _gw.Empty = true;
         _now += TimeSpan.FromSeconds(5);
         await m.PollAsync(default);
+        Assert.True(m.RetrySoon); // the next try comes after 2 s, not 5
         var v = View(m);
         Assert.True(v.GetProperty("connected").GetBoolean()); // not 0 kW everywhere
         Assert.Equal(6400, v.GetProperty("solarW").GetDouble());
@@ -103,6 +105,7 @@ public sealed class PowerwallMonitorTests : IDisposable
         _gw.BadGateway = false;
         await m.PollAsync(default);
         Assert.True(View(m).GetProperty("connected").GetBoolean());
+        Assert.False(m.RetrySoon);
     }
 
     [Fact]

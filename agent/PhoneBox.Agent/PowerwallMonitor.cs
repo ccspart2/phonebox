@@ -69,6 +69,9 @@ public sealed class PowerwallMonitor(ConfigStore config, ILogger<PowerwallMonito
 
     internal static readonly string[] WidgetTypes = ["energy-flow", "energy-today", "powerwall"];
     internal static readonly TimeSpan FastPoll = TimeSpan.FromSeconds(5);
+    /// <summary>After a failed or skipped reading, the next try (while a widget shows the figures): the gateway's
+    /// hiccups come and go within seconds, and one request every 2 s is still light for it.</summary>
+    internal static readonly TimeSpan QuickRetry = TimeSpan.FromSeconds(2);
     internal static readonly TimeSpan SlowPoll = TimeSpan.FromMinutes(1);
     /// <summary>After the gateway refuses the password, the wait before trying again: it locks out repeated failures.</summary>
     internal static readonly TimeSpan LoginBackoff = TimeSpan.FromMinutes(5);
@@ -92,6 +95,8 @@ public sealed class PowerwallMonitor(ConfigStore config, ILogger<PowerwallMonito
     private int _poll;
     private DateTimeOffset _goodAt; // the last reading that made sense
     private int _zeroCharge; // readings in a row that said 0 %
+    private bool _retrySoon; // the last reading failed or was skipped: try again after QuickRetry
+    internal bool RetrySoon => _retrySoon;
     /// <summary>
     /// How long a gateway that answers 502 or with an empty reading keeps its last good one on the widgets: the Backup
     /// Gateway does that now and then (more so while the Tesla app is reading it), and a blink to "offline" helps no one.
@@ -143,7 +148,7 @@ public sealed class PowerwallMonitor(ConfigStore config, ILogger<PowerwallMonito
             try { await PollAsync(ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
             catch (Exception ex) { log.LogDebug("powerwall: {Msg}", ex.Message); }
-            try { await Task.Delay(Configured && WidgetShown() ? FastPoll : SlowPoll, ct); }
+            try { await Task.Delay(!Configured || !WidgetShown() ? SlowPoll : _retrySoon ? QuickRetry : FastPoll, ct); }
             catch (OperationCanceledException) { break; }
         }
         SaveDay();
@@ -190,6 +195,7 @@ public sealed class PowerwallMonitor(ConfigStore config, ILogger<PowerwallMonito
             if (reading.BatteryPct is null && _snapshot?.BatteryPct is { } kept) reading = reading with { BatteryPct = kept };
             _snapshot = reading;
             _goodAt = now;
+            _retrySoon = false;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
         {
@@ -217,6 +223,7 @@ public sealed class PowerwallMonitor(ConfigStore config, ILogger<PowerwallMonito
     /// <summary>A failed or empty reading: the last good one stays for <see cref="KeepLastGood"/>, then the widgets say so.</summary>
     private void Glitch(string error)
     {
+        _retrySoon = true;
         if (_snapshot is { Connected: true } && Now() - _goodAt < KeepLastGood) return;
         Offline(error);
     }

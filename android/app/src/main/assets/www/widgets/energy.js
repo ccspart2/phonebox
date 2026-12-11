@@ -5,7 +5,7 @@
 //    how self-powered the home was; a short list when small.
 //  - powerwall: the charge with the backup reserve, charging or discharging power, the time to full or empty, the mode.
 // They share one request every 5 s while any of them is on a page; the panel paused or offline asks nothing.
-import { D, api, anyNeeds, emit, fmtClock, h, idle, online, tp, tpv } from '../main.js';
+import { D, api, anyNeeds, bridge, emit, fmtClock, h, haptic, idle, online, toast, tp, tpv } from '../main.js';
 import { W } from '../registry.js';
 
 const POLL_MS = 5000;
@@ -26,6 +26,23 @@ function startPolling() {
   if (timer) return;
   timer = setInterval(poll, POLL_MS);
   setTimeout(poll, 0);
+}
+
+// ---------------------------------------------------------------- the widgets' two options
+
+const TESLA_APP = 'com.teslamotors.tesla';
+
+/** "Tesla red background" (a soft red wash, the red of Tesla's logo) and "Tap opens the Tesla app": both on unless off. */
+function dress(box, o) {
+  if (o?.red !== false) { box.classList.add('en-red'); box.style.setProperty('--c', '#ff8a8f'); }
+  if (o?.tap === false || !bridge?.launchApp) return;
+  box.classList.add('en-tap');
+  box.addEventListener('click', () => {
+    haptic();
+    let ok = false;
+    try { ok = bridge.launchApp(TESLA_APP) === true; } catch (_) { ok = false; }
+    if (!ok) toast(tp('Could not open the Tesla app'), 'err');
+  });
 }
 
 // ---------------------------------------------------------------- formatting
@@ -104,9 +121,10 @@ const PATHS = {
 
 W['energy-flow'] = {
   needs: ['energy'],
-  create(box) {
+  create(box, { o } = {}) {
     box.classList.add('en-w', 'en-flow');
     box.style.setProperty('--c', 'var(--accent, #2dd4bf)');
+    dress(box, o);
     startPolling();
     const right = h('span');
     const msg = h('div', 'empty en-msg');
@@ -196,9 +214,10 @@ function drawTiles(tiles, d, nodes) {
 
 W['energy-today'] = {
   needs: ['energy'],
-  create(box) {
+  create(box, { o } = {}) {
     box.classList.add('en-w', 'en-today');
     box.style.setProperty('--c', 'var(--accent, #2dd4bf)');
+    dress(box, o);
     startPolling();
     const right = h('span', 'en-muted');
     const msg = h('div', 'empty en-msg');
@@ -266,9 +285,10 @@ const MODES = { self_consumption: 'Self-powered', autonomous: 'Time-based contro
 
 W.powerwall = {
   needs: ['energy'],
-  create(box) {
+  create(box, { o } = {}) {
     box.classList.add('en-w', 'en-pw');
     box.style.setProperty('--c', 'var(--accent, #2dd4bf)');
+    dress(box, o);
     startPolling();
     const right = h('span', 'en-muted');
     const msg = h('div', 'empty en-msg');
