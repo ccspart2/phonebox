@@ -106,6 +106,8 @@ public sealed class AgentConfig
     public SlackConfig Slack { get; set; } = new();
     /// <summary>Ollama Cloud quotas: the API key is write-only and stays on this computer (OLLAMA_API_KEY is used without one).</summary>
     public OllamaConfig Ollama { get; set; } = new();
+    /// <summary>Tesla Powerwall: the Backup Gateway's address; its password is write-only and stays on this computer.</summary>
+    public PowerwallConfig Powerwall { get; set; } = new();
 
     /// <summary>Z.ai (GLM Coding Plan) quotas: the API key is write-only and stays on this computer (ZAI_API_KEY is used without one).</summary>
     public ZaiConfig Zai { get; set; } = new();
@@ -1248,6 +1250,7 @@ public sealed partial class ConfigStore(string path)
         kept |= BambuConfig.KeepAccessCodes(proposed, current.Bambu);
         kept |= OctoPrintConfig.KeepApiKeys(proposed, current.OctoPrint);
         kept |= TrelloConfig.KeepSecrets(proposed, current.Trello);
+        kept |= PowerwallConfig.KeepPassword(proposed, current.Powerwall);
         return kept;
     }
 

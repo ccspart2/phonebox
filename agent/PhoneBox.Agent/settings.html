@@ -811,6 +811,17 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="row"><button class="btn sm" id="haTest" data-i18n="s.test">Test</button><span class="hint" id="haState"></span></div>
       </div>
 
+      <div class="card" data-area="connections">
+        <h3>Tesla Powerwall</h3>
+        <p class="hint" style="margin:0 0 12px">For the <b>Home energy</b>, <b>Energy today</b> and <b>Powerwall</b> widgets: solar, home, Powerwall and grid power, read from your Tesla Backup Gateway on the home network. Only those numbers reach the phone; the password stays on this computer and nothing goes through Tesla's servers.</p>
+        <div class="grid2">
+          <div class="field"><label for="powerwallHost">Gateway address (empty = off)</label><input id="powerwallHost" type="text" data-bind="powerwall.host" placeholder="192.168.1.50" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label for="powerwallPassword">Customer password</label><input id="powerwallPassword" type="password" autocomplete="new-password" spellcheck="false">
+            <button class="btn sm" id="powerwallPasswordRemove" hidden>Remove the saved password</button></div>
+        </div>
+        <p class="hint" style="margin:8px 0 0">The password is the last 5 characters of the password on the sticker inside the gateway's door, unless you set your own. To check it, sign in as Customer at the gateway's address in a browser.</p>
+      </div>
+
       <div class="card" data-status="mqtt.enabled" data-area="connections" id="mqttCard">
         <h3>MQTT</h3>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="mqtt.enabled" aria-labelledby="mqttEnabledLabel"><span></span></label> <span id="mqttEnabledLabel" data-i18n="s.mqtt.enable">Connect to an MQTT broker</span></div>
@@ -3866,6 +3877,22 @@ $('ollamaKey').oninput = () => {
   changed();
 };
 $('ollamaKeyRemove').onclick = () => { markRemoving(cfg.ollama); cfg.ollama.apiKey = ''; $('ollamaKey').value = ''; renderOllamaKey(); changed(); };
+// Tesla Powerwall: the gateway's password is write-only like the Ollama key ("passwordSet" instead); "Remove" sends an empty one
+function renderPowerwallPassword() {
+  cfg.powerwall ??= {};
+  const saved = !!cfg.powerwall.passwordSet && cfg.powerwall.password !== '';
+  $('powerwallPassword').value = typeof cfg.powerwall.password === 'string' ? cfg.powerwall.password : '';
+  $('powerwallPassword').placeholder = saved ? '••••••••' : '';
+  $('powerwallPasswordRemove').hidden = !saved;
+}
+$('powerwallPassword').oninput = () => {
+  cfg.powerwall ??= {};
+  if ($('powerwallPassword').value) cfg.powerwall.password = $('powerwallPassword').value;
+  else if (cfg.powerwall.passwordSet && cfg.powerwall.removing) cfg.powerwall.password = '';
+  else delete cfg.powerwall.password;
+  changed();
+};
+$('powerwallPasswordRemove').onclick = () => { markRemoving(cfg.powerwall); cfg.powerwall.password = ''; $('powerwallPassword').value = ''; renderPowerwallPassword(); changed(); };
 // Z.ai: the API key is write-only like the Ollama one ("apiKeySet" instead); "Remove" sends an empty one
 function renderZaiKey() {
   const saved = !!cfg.zai.apiKeySet && cfg.zai.apiKey !== '';
@@ -6021,6 +6048,7 @@ function bindForm() {
   renderSlack();
   renderTrello();
   renderOllamaKey();
+  renderPowerwallPassword();
   renderZaiKey();
   renderSlackScopes();
   renderClaudeDirs();

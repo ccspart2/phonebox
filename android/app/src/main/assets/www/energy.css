@@ -1,0 +1,108 @@
+/* The Tesla Powerwall widgets (widgets/energy.js): Home energy, Energy today and Powerwall. Sizes follow each widget's
+   own box (container units), so the same widget reads at 3×2 and at full page. Solar yellow, home blue, Powerwall
+   green, grid grey; the accent for the labels. */
+.en-w { display: flex; flex-direction: column; min-height: 0; padding: 10px 14px; }
+.en-w .en-head { align-items: center; margin-bottom: clamp(4px, 3cqh, 10px); }
+.en-head-r { margin-left: auto; min-width: 0; font-size: clamp(10px, 6.5cqh, 13px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.en-muted { color: var(--muted); }
+.en-msg { display: none; }
+.en-w.en-off .en-msg { display: flex; flex: 1; }
+.en-w.en-off .en-stage, .en-w.en-off .en-foot, .en-w.en-off .en-body { display: none; }
+.en-num { font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.en-num small { font-size: .55em; color: var(--muted); font-weight: 400; }
+
+.en-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: clamp(10px, 4cqh, 12px); font-weight: 500; }
+.en-chip svg { flex: none; }
+.en-chip-ok { background: rgba(52, 211, 153, .13); color: #6ee7b7; }
+.en-chip-bad { background: rgba(248, 113, 113, .15); color: #fca5a5; }
+.en-chip-warn { background: rgba(245, 158, 11, .15); color: #fcd34d; }
+.en-dot { width: 7px; height: 7px; border-radius: 50%; background: #34d399; }
+
+/* ------------------------------------------------ Home energy */
+.en-stage { flex: 1; min-height: 0; display: flex; align-items: stretch; }
+.en-svg { width: 100%; height: 100%; display: block; color: var(--text); overflow: visible; }
+.en-svg .en-val { font-size: 32px; font-weight: 300; fill: var(--text); }
+.en-svg .en-val.dim { fill: var(--muted); }
+.en-svg .en-val.bad { fill: #fca5a5; }
+.en-svg .en-unit { font-size: 18px; fill: var(--muted); }
+.en-svg .en-lbl { font-size: 16px; fill: var(--muted); }
+.en-track { fill: none; stroke: currentColor; stroke-opacity: .12; stroke-width: 3; stroke-linecap: round; }
+.en-track-down { stroke: #f87171; stroke-opacity: .5; stroke-dasharray: 6 8; }
+.en-run { fill: none; stroke-width: 4.5; stroke-linecap: round; stroke-dasharray: .1 13; animation: en-run .9s linear infinite; }
+.en-run.rev { animation-direction: reverse; }
+@keyframes en-run { to { stroke-dashoffset: -13.1; } }
+@media (prefers-reduced-motion: reduce) { .en-run { animation: none; stroke-dasharray: none; stroke-width: 3; } }
+.en-hub { fill: var(--bg); stroke: var(--accent, #2dd4bf); stroke-width: 2; }
+.en-foot { font-size: clamp(10px, 3.4cqh, 13px); color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.en-foot b { color: var(--text); font-weight: 500; }
+
+.en-tiles { display: none; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(4px, 2cqw, 10px); align-content: center; }
+.en-tile { min-width: 0; display: flex; flex-direction: column; gap: clamp(3px, 3cqh, 8px); padding: clamp(6px, 4cqh, 12px) clamp(6px, 2.5cqw, 12px);
+  border-radius: 12px; background: rgba(var(--card-rgb), .04); border: 1px solid var(--line); }
+.en-tile .en-num { font-size: clamp(15px, 13cqh, 26px); }
+.en-tile-l { font-size: clamp(9.5px, 6.5cqh, 12px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a small widget: the four tiles instead of the diagram */
+@container (max-height: 200px) {
+  .en-flow .en-svg { display: none; }
+  .en-flow .en-tiles { display: grid; }
+}
+@container (max-width: 320px) {
+  .en-flow .en-svg { display: none; }
+  .en-flow .en-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ------------------------------------------------ Energy today */
+.en-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.en-full { display: flex; flex-direction: column; gap: clamp(3px, 3.2cqh, 9px); min-height: 0; }
+.en-hero { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.en-hero .en-num { font-size: clamp(17px, 15cqh, 32px); }
+.en-hero > .en-muted { font-size: clamp(10px, 6.5cqh, 13px); white-space: nowrap; }
+.en-bar { display: flex; gap: 2px; height: clamp(5px, 4.5cqh, 10px); border-radius: 99px; overflow: hidden; background: rgba(var(--card-rgb), .08); }
+.en-seg { display: block; min-width: 2px; }
+.en-legend { display: flex; gap: 12px; font-size: clamp(9.5px, 6cqh, 12px); color: var(--muted); white-space: nowrap; overflow: hidden; }
+.en-key { font-style: normal; margin-right: 4px; color: #60a5fa; }
+.en-key.b { color: #34d399; } .en-key.c { color: #c4c4cc; } .en-key.s { color: #facc15; }
+.en-rule { height: 1px; background: var(--line); flex: none; }
+.en-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.en-stat { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.en-stat .en-num { font-size: clamp(13px, 10cqh, 21px); }
+.en-stat-l { font-size: clamp(9px, 6cqh, 12px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.en-net { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: clamp(3px, 3cqh, 8px);
+  border-top: 1px solid var(--line); font-size: clamp(10px, 6.5cqh, 13px); white-space: nowrap; }
+.en-net-v { display: inline-flex; align-items: center; gap: 5px; }
+.en-net-v b { font-weight: 500; font-size: 1.12em; }
+.en-net-v.exp { color: #facc15; } .en-net-v.imp { color: #60a5fa; }
+.en-net-v .en-muted { font-size: .9em; }
+.en-list { display: none; flex-direction: column; gap: clamp(2px, 3cqh, 6px); font-size: clamp(11px, 10cqh, 14px); }
+.en-row { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
+/* shorter: no legend; small: the list instead */
+@container (max-height: 140px) { .en-today .en-legend { display: none; } }
+@container (max-height: 112px) {
+  .en-today .en-full { display: none; }
+  .en-today .en-list { display: flex; }
+}
+@container (max-width: 230px) {
+  .en-today .en-full { display: none; }
+  .en-today .en-list { display: flex; }
+}
+
+/* ------------------------------------------------ Powerwall */
+.en-pw .en-body { flex-direction: row; gap: clamp(10px, 5cqw, 28px); align-items: center; }
+.en-pw-main { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; gap: clamp(4px, 4cqh, 10px); }
+.en-pct .en-num { font-size: clamp(26px, 30cqh, 60px); font-weight: 200; }
+.en-batt { position: relative; height: clamp(8px, 7cqh, 14px); border-radius: 99px; background: rgba(var(--card-rgb), .10); }
+.en-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: #34d399; }
+.en-mark { position: absolute; top: -2px; bottom: -2px; width: 2px; border-radius: 1px; background: var(--text); }
+.en-cap { font-size: clamp(9.5px, 6cqh, 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.en-cap-now { display: none; }
+.en-pw-side { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; gap: clamp(3px, 3.5cqh, 9px); }
+.en-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-bottom: clamp(3px, 3cqh, 8px);
+  border-bottom: 1px solid var(--line); font-size: clamp(11px, 8cqh, 16px); white-space: nowrap; }
+.en-kv:last-child { border-bottom: 0; padding-bottom: 0; }
+.en-kv .en-muted { font-size: .82em; }
+.en-good { color: #34d399; } .en-bad { color: #fca5a5; }
+/* narrow: the figures stack, and the state goes under the bar */
+@container (max-width: 230px) {
+  .en-pw .en-pw-side { display: none; }
+  .en-pw .en-cap-now { display: inline; margin-left: 6px; color: var(--text); }
+}
