@@ -74,6 +74,33 @@ public sealed class ClaudeHookWslTests : IDisposable
     }
 
     [Fact]
+    public void APortMoveRewritesTheDistroItWasInstalledInAlsoWithWslWatchingOff()
+    {
+        var s = Setup();
+        Assert.Null(Install(true, true, s));
+        Assert.All(Commands(s.InDistro), c => Assert.Contains("127.0.0.1:18765/", c));
+
+        // WSL watching turned off since: Install leaves the distro alone, a move to another port (#682) does not
+        Assert.Null(ClaudeHook.ConfigureAll(true, 18766, 30, null, false, s.Native, s.Wsl.List, s.State, restrict: _ => null));
+        Assert.All(Commands(s.InDistro), c => Assert.Contains("127.0.0.1:18765/", c));
+        Assert.Null(ClaudeHook.ConfigureAll(true, 18766, 30, null, false, s.Native, s.Wsl.List, s.State, restrict: _ => null,
+            only: _ => true));
+        Assert.All(Commands(s.InDistro), c => Assert.Contains("127.0.0.1:18766/", c));
+        Assert.All(Commands(s.Native), c => Assert.Contains("127.0.0.1:18766/", c));
+        Assert.Equal([s.InDistro], WslHookInstalls.Remembered(s.State));
+
+        // only the files the filter accepts: those whose hooks post to the old port, not another agent's
+        Assert.Null(ClaudeHook.ConfigureAll(true, 18767, 30, null, false, s.Native, s.Wsl.List, s.State, restrict: _ => null,
+            only: p => p == s.InDistro));
+        Assert.All(Commands(s.InDistro), c => Assert.Contains("127.0.0.1:18767/", c));
+        Assert.All(Commands(s.Native), c => Assert.Contains("127.0.0.1:18766/", c));
+        Assert.Null(ClaudeHook.ConfigureAll(true, 18768, 30, null, false, s.Native, s.Wsl.List, s.State, restrict: _ => null,
+            only: p => p == s.Native));
+        Assert.All(Commands(s.InDistro), c => Assert.Contains("127.0.0.1:18767/", c));
+        Assert.All(Commands(s.Native), c => Assert.Contains("127.0.0.1:18768/", c));
+    }
+
+    [Fact]
     public void ADistroWhereClaudeCodeWasNeverUsedGetsNoHook()
     {
         var s = Setup(claudeUsed: false);

@@ -176,3 +176,47 @@ test('e-ink clears the bars once the frames stop', async ({ page }) => {
   await page.clock.runFor(6000);
   expect(await lit(page)).toBe(0);
 });
+// A frame pushed by a test, as the stream hands it to the panel
+const pushFrame = (page, bands) => page.evaluate((b) => {
+  window.dispatchEvent(new CustomEvent('phonebox-spectrum', { detail: { b } }));
+}, bands);
+// The agent stops answering with bands: what a re-connect looks like from the panel
+const stopFrames = (page) => page.evaluate(() => {
+  const original = window.fetch;
+  window.fetch = (url, ...rest) => String(url).includes('/spectrum') ? Promise.reject(new Error('gone')) : original(url, ...rest);
+});
+test('a Wi-Fi reconnect does not drop the bars', async ({ page }) => {
+  await page.clock.install();
+  await show(page);
+  await page.clock.runFor(1500);
+  await stopFrames(page);
+  // a reply may already be in flight: let it land, and let that one draw, before the level is measured
+  await page.waitForTimeout(150);
+  await page.clock.runFor(50);
+  const before = await lit(page);
+  expect(before).toBeGreaterThan(500);
+  await page.clock.runFor(900);
+  // still nearly all there: a 600 ms grace would have let them fall a third of the way by now
+  expect(await lit(page)).toBeGreaterThan(before * 0.97);
+  // the frames really are gone this time: the bars fall, as before
+  await page.clock.runFor(4000);
+  expect(await lit(page)).toBe(0);
+});
+test('spectrum bars climb to a new frame instead of jumping to it', async ({ page }) => {
+  await page.clock.install();
+  await show(page);
+  await page.clock.runFor(1500);
+  expect(await lit(page)).toBeGreaterThan(500);
+  // no more frames until the bars are at rest, so the climb below starts from nothing
+  await stopFrames(page);
+  await page.clock.runFor(4000);
+  expect(await lit(page)).toBe(0);
+  await pushFrame(page, Array(48).fill(100));
+  await page.clock.runFor(40);
+  const early = await lit(page);
+  await page.clock.runFor(400);
+  const settled = await lit(page);
+  // one frame in, the bars are on their way and not there yet
+  expect(early).toBeGreaterThan(0);
+  expect(settled).toBeGreaterThan(early * 1.5);
+});

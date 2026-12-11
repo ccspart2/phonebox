@@ -77,6 +77,27 @@ public sealed class PiHookTests
     }
 
     [Fact]
+    public void InstallWithAFilterWritesOnlyTheFilesItAccepts()
+    {
+        var dir = TempDir("only");
+        try
+        {
+            var pi = Path.Combine(dir, "pi-agent");
+            var shell = Path.Combine(dir, "gentle-shell-agent");
+            Directory.CreateDirectory(pi);
+            Directory.CreateDirectory(shell);
+            Assert.Null(PiHook.ConfigureAll(true, 18765, 30, pi, shell));
+            var targets = PiHook.Targets(pi, shell);
+
+            // the agent's port changed (#682): only the extension the filter accepts is written
+            Assert.Null(PiHook.ConfigureAll(true, 18766, 30, pi, shell, only: p => p == targets[0].Path));
+            Assert.Contains("127.0.0.1:18766" + PiHook.Endpoint, File.ReadAllText(targets[0].Path));
+            Assert.Contains("127.0.0.1:18765" + PiHook.Endpoint, File.ReadAllText(targets[1].Path));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void TheExtensionStopsWaitingWhenPiAbortsTheCall()
     {
         var dir = TempDir("abort");

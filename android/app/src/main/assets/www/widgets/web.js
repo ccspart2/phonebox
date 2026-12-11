@@ -1,6 +1,6 @@
 import { $, API, I18n, LOCALE, PANEL_HEADERS, ago, api, h, haptic, icon, safeFetch, sizeCanvas, store, t, tick, toast, tp } from '../main.js';
 import { W } from '../registry.js';
-import { cached, every, fmtNum, lines, pctSpan, sparkLine } from './helpers.js';
+import { cached, every, fmtNum, fresh, lines, pctSpan, sparkLine } from './helpers.js';
 
 // ---------------------------------------------------------------- the internet
 W.hackernews = {
@@ -15,7 +15,18 @@ W.hackernews = {
         let data = store.get('nc:' + key, null);
         if (!data || Date.now() - data.at > 15 * 60_000) {
           const ids = (await cached('hn-ids', 'https://hacker-news.firebaseio.com/v0/topstories.json', 15 * 60_000)).slice(0, 15);
-          const items = await Promise.all(ids.map((id) => safeFetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`).then((r) => r.json()).catch(() => null)));
+          const ctl = new AbortController();
+          let timer;
+          let items;
+          try {
+            const deadline = new Promise((_, reject) => {
+              timer = setTimeout(() => { ctl.abort(); reject(new Error('timeout')); }, 10_000);
+            });
+            const requests = ids.map((id) => safeFetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`, { signal: ctl.signal })
+              .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).catch(() => null));
+            items = await Promise.race([Promise.all(requests), deadline]);
+          } finally { clearTimeout(timer); }
+          if (ids.length && !items.some(Boolean)) throw new Error('No stories available');
           data = { at: Date.now(), data: items.filter(Boolean).map((i) => ({ t: i.title, u: i.url, s: i.score, c: i.descendants || 0 })) };
           store.set('nc:' + key, data);
         }
@@ -139,6 +150,7 @@ W.exchange = {
           requestAnimationFrame(() => sparkLine(c, series, last >= series[0] ? '#22c55e' : '#ef4444'));
           return row;
         }));
+        return fresh(d);
       } catch (_) { list.replaceChildren(h('div', 'empty', t('w.ratesUnavailable'))); return false; }
     });
     return { update: load };
@@ -161,6 +173,7 @@ W.crypto = {
           requestAnimationFrame(() => sparkLine(cv, series, (c.price_change_percentage_24h ?? 0) >= 0 ? '#22c55e' : '#ef4444'));
           return h('div', 'fx-i', h('b', null, (c.symbol || '').toUpperCase()), h('span', 'fx-v', fmtNum(c.current_price)), pctSpan(c.price_change_percentage_24h ?? 0), cv);
         }));
+        return fresh(d);
       } catch (_) { list.replaceChildren(h('div', 'empty', t('w.pricesUnavailable'))); return false; }
     });
     return { update: load };
@@ -500,7 +513,9 @@ W.image = {
     img.onerror = () => box.classList.add('err');
     img.onload = () => box.classList.remove('err');
     const mins = Number(o.minutes) || 0;
-    const load = every(mins > 0 ? mins * 60_000 : 1e12, () => { img.src = mins > 0 ? url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now() : url; });
+    // Fragments stay last: a timestamp after # never reaches the image server.
+    const hash = url.indexOf('#'), address = hash < 0 ? url : url.slice(0, hash), fragment = hash < 0 ? '' : url.slice(hash);
+    const load = every(mins > 0 ? mins * 60_000 : 1e12, () => { img.src = mins > 0 ? address + (address.includes('?') ? '&' : '?') + '_t=' + Date.now() + fragment : url; });
     return { update: load };
   },
 };

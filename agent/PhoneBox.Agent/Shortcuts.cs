@@ -52,7 +52,7 @@ public static class Shortcuts
         if (!sc.Toggle) return Execute(sc, log, cfg, depth, push, audio, number);
         if (number is not null) return "an on / off key takes no value";
         var on = State(sc, push, audio) ?? false;
-        var target = on && sc.OffCmd is not null ? new Shortcut { Label = sc.Label, Cmd = sc.OffCmd, Args = sc.OffArgs, Cwd = sc.Cwd } : sc;
+        var target = on && (sc.OffCmd ?? sc.OffArgs) is not null ? new Shortcut { Label = sc.Label, Cmd = sc.OffCmd ?? sc.Cmd, Args = sc.OffArgs, Cwd = sc.Cwd, Steps = sc.OffCmd is null ? sc.Steps : null } : sc;
         var err = Execute(target, log, cfg, depth, push, audio);
         if (err is null && sc.StateKey is null && sc.Cmd is not ("builtin:mute" or PhoneDevices.MicCmd)) Remembered[sc.Id] = !on;
         return err;

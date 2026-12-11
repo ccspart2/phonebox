@@ -168,17 +168,20 @@ public static class CursorHook
     /// Installs the hook in the native profile and, with <paramref name="wsl"/> on, in the running distros where Cursor's
     /// server has been used. Removing takes it from the native profile and from every distro it was installed in (also
     /// with <paramref name="wsl"/> off now), and with <paramref name="wsl"/> on from the other running distros too.
-    /// Returns the first error, or null.
+    /// Returns the first error, or null. With <paramref name="only"/> an install writes only the files it accepts (see
+    /// <see cref="WslHookInstalls.ConfigureAll"/>).
     /// </summary>
-    public static string? ConfigureAll(bool install, int port, int timeoutSec, bool wsl) =>
-        ConfigureAll(install, port, timeoutSec, wsl, (HooksPath, OperatingSystem.IsWindows()), () => WslHomes.Running(), WslInstallsPath);
+    public static string? ConfigureAll(bool install, int port, int timeoutSec, bool wsl, Func<string, bool>? only = null) =>
+        ConfigureAll(install, port, timeoutSec, wsl, (HooksPath, OperatingSystem.IsWindows()), () => WslHomes.Running(), WslInstallsPath,
+            only: only);
 
     internal static string? ConfigureAll(bool install, int port, int timeoutSec, bool wsl, (string Path, bool Windows) native,
-        Func<IReadOnlyList<WslHomes.Entry>> running, string installsPath, Func<IReadOnlyList<string>, string?>? restrict = null) =>
+        Func<IReadOnlyList<WslHomes.Entry>> running, string installsPath, Func<IReadOnlyList<string>, string?>? restrict = null,
+        Func<string, bool>? only = null) =>
         WslHookInstalls.ConfigureAll(install, wsl, running, installsPath, ".cursor", "hooks.json",
-            native: () => ConfigureAll(install, port, timeoutSec, [native]),
+            native: () => ConfigureAll(install, port, timeoutSec, !install || only is null || only(native.Path) ? [native] : []),
             inDistro: (path, home, wrote) => Configure(install, port, timeoutSec, path, windows: false, reachable: home, wrote: wrote),
-            restrict: restrict);
+            restrict: restrict, only: only);
 
     /// <summary>The distros' hooks.json files the hook was installed to, as remembered (see <see cref="WslHookInstalls.Remembered"/>).</summary>
     internal static IReadOnlyList<string> Remembered(string installsPath) => WslHookInstalls.Remembered(installsPath);

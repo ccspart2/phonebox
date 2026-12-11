@@ -49,8 +49,15 @@ const shortcuts = [
   { id: 's', label: 'Small key', icon: '⏯', color: '#9333ea' },
 ];
 
-function config(appearance) {
-  const widgets = [
+// Chromium before 88 (Android System WebView 87) has no aspect-ratio either: it drops the declarations, and
+// `@supports not (aspect-ratio: 1)` applies there. The condition is rewritten to one this Chromium meets too.
+function withoutAspectRatio(css) {
+  return css.replace(/not\s*\(\s*aspect-ratio\s*:\s*1\s*\)/g, 'not (pb-no-aspect-ratio: 1)')
+    .replace(/(?<![-\w])aspect-ratio\s*:[^;}]*;?/g, '');
+}
+
+function config(appearance, only) {
+  const widgets = only || [
     { type: 'clock', x: 0, y: 0, w: 4, h: 4, options: { status: false, weather: false } },
     { type: 'shortcuts', x: 4, y: 0, w: 5, h: 4, options: { ids: shortcuts.map((s) => s.id) } },
     { type: 'pagebuttons', x: 9, y: 0, w: 3, h: 4, options: {} },
@@ -67,8 +74,11 @@ function config(appearance) {
   };
 }
 
-/** The panel on its own page; `old` serves it the way an engine without container units sees it. */
-async function panel(context, { old, appearance, size }) {
+/**
+ * The panel on its own page; `old` serves it the way an engine without container units sees it, `noAspectRatio` the
+ * way one without aspect-ratio does. `widgets` replaces the first page's widgets.
+ */
+async function panel(context, { old, noAspectRatio, appearance, size, widgets }) {
   const page = await context.newPage();
   await page.setViewportSize(size);
   await page.clock.setFixedTime(new Date('2026-11-27T10:42:00'));
@@ -77,18 +87,22 @@ async function panel(context, { old, appearance, size }) {
     localStorage.setItem('pb-demo-config', cfg);
     sessionStorage.setItem('pb-wv-dismissed', '1');
     Math.random = () => 0.5;
-  }, JSON.stringify(config(appearance)));
+  }, JSON.stringify(config(appearance, widgets)));
   if (old) {
     await page.addInitScript((unit) => {
       const supports = CSS.supports.bind(CSS);
       CSS.supports = (...args) => !new RegExp(unit).test(args.join(':')) && supports(...args);
-    }, UNIT.source);
+    }, UNIT.source + (noAspectRatio ? '|aspect-ratio' : ''));
   }
-  // only the <link> loads get the changed sheets; cq-units.js still fetches them as they are
+  // only the <link> loads get the changed sheets; cq-units.js still fetches them as they are (but, like the engine,
+  // without aspect-ratio when that is missing too)
   await page.route('**/*.css', async (route) => {
-    if (route.request().resourceType() !== 'stylesheet') return route.continue();
+    const link = route.request().resourceType() === 'stylesheet';
+    if (!link && !noAspectRatio) return route.continue();
     const response = await route.fetch();
-    await route.fulfill({ response, body: served(await response.text(), !old) });
+    let body = await response.text();
+    if (noAspectRatio) body = withoutAspectRatio(body);
+    await route.fulfill({ response, body: link ? served(body, !old) : body });
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/panel/');
@@ -177,4 +191,40 @@ test('an engine with container units is left alone', async ({ context }) => {
   await native.waitForTimeout(300);
   await expect(native.locator('style[data-cq-units]')).toHaveCount(0);
   expect(await native.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pb-cqw'))).toBe('');
+});
+
+test('an engine without aspect-ratio either (Android System WebView 87) keeps the square boxes square (#1552)', async ({ context }) => {
+  const widgets = [
+    { type: 'media', x: 0, y: 0, w: 6, h: 4, options: {} },
+    { type: 'gauge', x: 6, y: 0, w: 3, h: 4, options: { metric: 'cpu' } },
+    { type: 'pomodoro', x: 9, y: 0, w: 3, h: 4, options: {} },
+    { type: 'breathe', x: 0, y: 4, w: 2, h: 4, options: {} },
+    { type: 'chargecare', x: 2, y: 4, w: 2, h: 4, options: {} },
+    { type: 'analog', x: 4, y: 4, w: 2, h: 4, options: {} },
+    { type: 'moon', x: 6, y: 4, w: 2, h: 4, options: {} },
+    { type: 'steam-library', x: 8, y: 4, w: 4, h: 4, options: { limit: 2 } },
+  ];
+  const size = { width: 1024, height: 600 };
+  const native = await panel(context, { size, widgets });
+  const old = await panel(context, { old: true, noAspectRatio: true, size, widgets });
+  await expect(old.locator('style[data-cq-units]').first()).toBeAttached();
+  const boxes = (page) => page.evaluate(() => ['.art-wrap', '.g-dial', '.br-ball', '.cc-wrap', '.analog', '.mo-disc', '.sl-cover']
+    .flatMap((sel) => [...document.querySelectorAll('#pager .page:not([hidden]) ' + sel)].map((el, i) => {
+      const r = el.getBoundingClientRect();
+      return { box: sel + '#' + i, width: Math.round(r.width), height: Math.round(r.height) };
+    })));
+  await expect(old.locator('.sl-cover').first()).toBeVisible();
+  // the boxes take their sizes from the filled-in units, measured asynchronously
+  await expect(async () => {
+    const expected = await boxes(native), actual = await boxes(old);
+    expect(actual.map((b) => b.box)).toEqual(expected.map((b) => b.box));
+    expect(expected.find((b) => b.box === '.art-wrap#0').width).toBeGreaterThan(40);
+    const off = expected.flatMap((e, i) => {
+      const a = actual[i];
+      // the battery ring's box gets the full width there; the ring inside (a square viewBox) is as large as before
+      const width = e.box.startsWith('.cc-wrap') ? Math.min(a.width, a.height) : a.width;
+      return Math.abs(width - e.width) > 2 || Math.abs(a.height - e.height) > 2 ? [`${e.box} ${a.width}x${a.height} instead of ${e.width}x${e.height}`] : [];
+    });
+    expect(off).toEqual([]);
+  }).toPass({ timeout: 10_000 });
 });

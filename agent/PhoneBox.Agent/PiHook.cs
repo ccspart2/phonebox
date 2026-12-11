@@ -70,8 +70,10 @@ public static class PiHook
     }
 
     /// <summary>Adds (or removes) the hook in each folder that exists, so one failure doesn't leave the others without
-    /// it; the first error is the one reported.</summary>
-    public static string? ConfigureAll(bool install, int port, int timeoutSec, string? piAgentDir = null, string? gentleShellDir = null)
+    /// it; the first error is the one reported. With <paramref name="only"/> an install writes only the files it accepts
+    /// (the agent's port changed, #682: those that post to the old one).</summary>
+    public static string? ConfigureAll(bool install, int port, int timeoutSec, string? piAgentDir = null, string? gentleShellDir = null,
+        Func<string, bool>? only = null)
     {
         var targets = Targets(piAgentDir, gentleShellDir);
         // installing with no agent folder would report success for nothing written: name the folders it looked in.
@@ -82,7 +84,7 @@ public static class PiHook
             return $"No agent folder to install into: looked in {string.Join(" and ", looked)}";
         }
         string? error = null;
-        foreach (var t in targets.Where(t => t.Exists))
+        foreach (var t in targets.Where(t => t.Exists && (!install || only is null || only(t.Path))))
         {
             var e = Configure(install, port, timeoutSec, t.Path, t.Label);
             if (e is not null) error ??= e;

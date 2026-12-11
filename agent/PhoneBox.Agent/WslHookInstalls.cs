@@ -29,18 +29,21 @@ internal static class WslHookInstalls
     /// write failed halfway: a file created through \\wsl.localhost comes out 0644, and settings.json can hold API keys.
     /// On Remove a recorded file is restricted whatever was written, and it leaves the record only once both the
     /// removal and the restriction worked, so a restriction that failed is tried again on the next Remove. Returns the
-    /// first error, or null.
+    /// first error, or null. With <paramref name="only"/> (the agent's port changed, #682) an install writes only the
+    /// distros' files it accepts, among them the running distros it was installed in also with <paramref name="wsl"/>
+    /// off: their hooks post to the old port. <paramref name="native"/> applies it to its own files.
     /// </summary>
     internal static string? ConfigureAll(bool install, bool wsl, Func<IReadOnlyList<WslHomes.Entry>> running, string installsPath,
         string folder, string file, Func<string?> native, Func<string, string?, Action<string>, string?> inDistro,
-        Func<IReadOnlyList<string>, string?>? restrict = null)
+        Func<IReadOnlyList<string>, string?>? restrict = null, Func<string, bool>? only = null)
     {
         restrict ??= RestrictInDistro;
         lock (Gate)
         {
             // an unreadable record stops here, before any hook is written or the record replaced
             if (ReadRecord(installsPath, out var remembered) is { } recordError) return recordError;
-            var (targets, stopped) = install && !wsl ? ([], []) : Targets(wsl, running, remembered, folder, file);
+            var (targets, stopped) = install && !wsl && only is null ? ([], []) : Targets(wsl, running, remembered, folder, file);
+            if (install && only is not null) targets = targets.Where(only).ToList();
             // a remembered file whose tool folder was deleted since is not installed to again: that would make the folder
             // anew. It stays recorded, so Remove still looks there.
             if (install) targets = targets.Where(p => FolderExists(Path.GetDirectoryName(p))).ToList();

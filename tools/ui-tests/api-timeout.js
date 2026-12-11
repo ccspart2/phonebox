@@ -8,8 +8,13 @@ async function bodyTimeout(page, { json = true, mode = 'pending' } = {}) {
   await page.evaluate(async ({ json, mode }) => {
     const m = await import('/panel/main.js');
     const original = window.fetch;
-    const f = { bodyStarted: false, settled: false, aborted: false, result: null, error: null };
+    const originalTimer = window.setTimeout;
+    const f = { bodyStarted: false, settled: false, aborted: false, result: null, error: null, deadlineTimers: 0 };
     window.__apiTimeout = f;
+    window.setTimeout = (callback, delay, ...args) => {
+      if (delay === 1000) f.deadlineTimers++;
+      return originalTimer(callback, delay, ...args);
+    };
     window.fetch = async (url, opts) => {
       if (!String(url).endsWith('/audit-body')) return original(url, opts);
       f.signal = opts.signal;
@@ -26,6 +31,7 @@ async function bodyTimeout(page, { json = true, mode = 'pending' } = {}) {
     };
     f.pending = m.api('/audit-body', 'GET', 1000).then(result => { f.result = result; }, error => { f.error = error.name; })
       .finally(() => { f.settled = true; });
+    window.setTimeout = originalTimer;
     window.fetch = original;
     await Promise.resolve();
     await Promise.resolve();
@@ -33,7 +39,8 @@ async function bodyTimeout(page, { json = true, mode = 'pending' } = {}) {
   await page.clock.runFor(1500);
   return page.evaluate(async () => {
     const f = window.__apiTimeout;
-    const result = { bodyStarted: f.bodyStarted, settled: f.settled, aborted: f.signal.aborted, error: f.error, result: f.result };
+    const result = { bodyStarted: f.bodyStarted, settled: f.settled, aborted: f.signal.aborted, error: f.error,
+      result: f.result, deadlineTimers: f.deadlineTimers };
     f.release?.();
     await f.pending;
     delete window.__apiTimeout;

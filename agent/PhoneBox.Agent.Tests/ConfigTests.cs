@@ -367,6 +367,79 @@ public class ConfigTests
         finally { File.Delete(path); }
     }
 
+    [Theory]
+    [InlineData("0", false)]
+    [InlineData("1", false)]
+    [InlineData("\"yes\"", false)]
+    [InlineData("null", false)]
+    [InlineData("[true]", false)]
+    [InlineData("{\"on\":true}", false)]
+    [InlineData("true", true)]
+    public void VibePhoneApprovalsIsOnOnlyForTrue(string value, bool expected)
+    {
+        var config = Load($$$"""{"vibe":{"phoneApprovals":{{{value}}},"timeoutSec":90}}""");
+        Assert.Equal(expected, config.Vibe.PhoneApprovals);
+        Assert.Equal(90, config.Vibe.TimeoutSec); // the rest of the section still loads
+    }
+
+    [Theory]
+    [InlineData("null", 90)]
+    [InlineData("\"soon\"", 90)]
+    [InlineData("{}", 90)]
+    [InlineData("[90]", 90)]
+    [InlineData("90", 90)]
+    [InlineData("120.4", 120)]
+    [InlineData("5", 10)]     // Normalize still clamps to 10–3600
+    [InlineData("9999", 3600)]
+    public void VibeTimeoutSecReadsAs90ForNonNumbers(string value, int expected)
+    {
+        var config = Load($$$"""{"vibe":{"phoneApprovals":true,"timeoutSec":{{{value}}}}}""");
+        Assert.True(config.Vibe.PhoneApprovals);
+        Assert.Equal(expected, config.Vibe.TimeoutSec);
+    }
+
+    [Theory]
+    [InlineData("""{ "rev": "-42", "normal": 300, "bold": 800 }""", "-42", 300, 800)]
+    [InlineData("""{ "rev": "7", "normal": 0, "bold": 5000 }""", "7", 1, 1000)]       // CSS weights
+    [InlineData("""{ "rev": "7", "normal": 600, "bold": 500 }""", "7", 600, 600)]     // bold is never lighter
+    [InlineData("""{ "rev": "7", "normal": 350.6 }""", "7", 351, null)]
+    [InlineData("""{ "rev": "7", "normal": "heavy", "bold": 700 }""", "7", null, 700)]
+    public void CustomFontWeightsAreKeptWithinCssWeights(string weights, string rev, int? normal, int? bold)
+    {
+        var config = Load($$"""{ "display": { "customFontWeights": {{weights}}, "idleReturnSec": 30 } }""");
+        var w = config.Display.CustomFontWeights!;
+        Assert.Equal(rev, w.Rev);
+        Assert.Equal(normal, w.Normal);
+        Assert.Equal(bold, w.Bold);
+        Assert.Equal(30, config.Display.IdleReturnSec);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"bold\"")]
+    [InlineData("[400, 700]")]
+    [InlineData("""{ "normal": 300, "bold": 800 }""")]                  // for no font
+    [InlineData("""{ "rev": 7, "normal": 300 }""")]                     // a revision is text
+    [InlineData("""{ "rev": "not a revision", "normal": 300 }""")]
+    [InlineData("""{ "rev": "7" }""")]                                  // nothing chosen
+    public void UnusableCustomFontWeightsAreDroppedAndTheRestOfTheFileLoads(string weights)
+    {
+        var config = Load($$"""{ "display": { "customFontWeights": {{weights}}, "idleReturnSec": 30 } }""");
+        Assert.Null(config.Display.CustomFontWeights);
+        Assert.Equal(30, config.Display.IdleReturnSec);
+        Assert.Null(Load("{}").Display.CustomFontWeights);
+    }
+
+    [Fact]
+    public void CustomFontWeightsAreReadWhateverTheCaseOfTheirKeys()
+    {
+        var w = Load("""{ "display": { "customFontWeights": { "Rev": "7", "NORMAL": 500, "Bold": 800, "bold": 850 } } }""").Display.CustomFontWeights;
+        Assert.NotNull(w);
+        Assert.Equal("7", w!.Rev);
+        Assert.Equal(500, w.Normal);
+        Assert.Equal(850, w.Bold); // the last of repeated keys
+    }
+
     [Fact]
     public void DisplayApprovalSoundIsOffUntilTurnedOn()
     {
@@ -455,6 +528,21 @@ public class ConfigTests
             Assert.Equal(("rising", "bell", "beeps", 41), (d.FinishTone, d.ApprovalTone, d.NotifyTone, d.FinishSoundVolume));
         }
         finally { File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData("{}", "default", "default")]
+    [InlineData("""{"display":{"finishVibrationPattern":"single","finishVibrationStrength":"soft"}}""", "single", "soft")]
+    [InlineData("""{"display":{"finishVibrationPattern":"long","finishVibrationStrength":"strong"}}""", "long", "strong")]
+    [InlineData("""{"display":{"finishVibrationPattern":"unknown","finishVibrationStrength":"medium"}}""", "default", "medium")]
+    [InlineData("""{"display":{"finishVibrationPattern":{},"finishVibrationStrength":35,"vibrate":false}}""", "default", "default")]
+    public void FinishVibrationUsesKnownOptionsOrDefaults(string json, string pattern, string strength)
+    {
+        var display = Load(json).Display;
+        Assert.Equal(pattern, display.FinishVibrationPattern);
+        Assert.Equal(strength, display.FinishVibrationStrength);
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+        Assert.Equal(display.Vibrate, JsonSerializer.Deserialize<AgentConfig>(stream, ConfigStore.ReadOpts)!.Display.Vibrate);
     }
 
     // #1164: how long the finished-session message stays; 0 keeps it until it is tapped
@@ -913,10 +1001,16 @@ public class LanTests
     [InlineData("/api/settings/shortcut-icon", false)]
     [InlineData("/api/claude/hook", false)]
     [InlineData("/api/codex/hook", false)]
+    [InlineData("/api/hooks/copilot/permission", true)]
+    [InlineData("/api/hooks/copilot/permission/0a1b", true)]
+    [InlineData("/api/hooks/copilot/permission/history", false)]
     [InlineData("/api/obs-test", false)]
     [InlineData("/api/ha/test", false)]
     [InlineData("/api/phones", false)]
     [InlineData("/api/rules/test", false)]
+    [InlineData("/api/computer-time", true)]
+    [InlineData("/api/computer-time/apps", false)]
+    [InlineData("/api/computer-time/clear", false)]
     [InlineData("/panel/main.js", false)]
     [InlineData("/", false)]
     public void OnlyThePhoneApiIsReachableOverWifi(string path, bool allowed) => Assert.Equal(allowed, Lan.AllowedOverLan(new PathString(path)));
@@ -926,6 +1020,13 @@ public class LanTests
     [InlineData("/api/notify", true)]
     [InlineData("/api/goto/2", true)]
     [InlineData("/api/refresh", true)]
+    [InlineData("/api/hooks/copilot/permission", true)]
+    [InlineData("/api/hooks/copilot/permission/0a1b", true)]
+    [InlineData("/api/hooks/copilot/permission/history", false)]
+    [InlineData("/api/hooks/copilot/permission/History", false)]
+    [InlineData("/api/hooks/copilot/permission/a/b", false)]
+    [InlineData("/api/hooks/claude/permission", false)]
+    [InlineData("/api/approvals/abc", false)]
     [InlineData("/api/state", false)]
     [InlineData("/api/run/x", false)]
     public void TheWebhookKeyOpensOnlyWebhooks(string path, bool webhook) => Assert.Equal(webhook, Lan.IsWebhook(new PathString(path)));
@@ -1236,6 +1337,43 @@ public class ControlsSideConfigTests
     }
 }
 
+public class PixelShiftDistanceConfigTests
+{
+    [Theory]
+    [InlineData("{}", 2)]
+    [InlineData("""{"display":{"pixelShiftDistance":2}}""", 2)]
+    [InlineData("""{"display":{"pixelShiftDistance":4}}""", 4)]
+    [InlineData("""{"display":{"pixelShiftDistance":8}}""", 8)]
+    [InlineData("""{"display":{"pixelShiftDistance":9,"pixelShift":true}}""", 2)]
+    [InlineData("""{"display":{"pixelShiftDistance":4.5,"pixelShift":true}}""", 2)]
+    [InlineData("""{"display":{"pixelShiftDistance":"8","pixelShift":true}}""", 2)]
+    [InlineData("""{"display":{"pixelShiftDistance":{"pixels":8},"pixelShift":true}}""", 2)]
+    [InlineData("""{"display":{"pixelShiftDistance":[8],"pixelShift":true}}""", 2)]
+    [InlineData("""{"display":{"pixelShiftDistance":null,"pixelShift":true}}""", 2)]
+    public void OnlySupportedDistancesAreSaved(string inputJson, int distance)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"phonebox-pixel-shift-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, "{}");
+            var store = new ConfigStore(path);
+            Assert.Null(store.Save(inputJson));
+            var display = new ConfigStore(path).Get().Display;
+            Assert.Equal(distance, display.PixelShiftDistance);
+            Assert.Equal(inputJson.Contains("\"pixelShift\":true"), display.PixelShift);
+            Assert.Equal(distance, display.ForPhone(true, new PhoneConfig { PixelShift = true }).PixelShiftDistance);
+            using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(inputJson));
+            var streamedDisplay = JsonSerializer.Deserialize<AgentConfig>(stream, ConfigStore.ReadOpts)!.Display;
+            Assert.Equal(distance, streamedDisplay.PixelShiftDistance);
+            Assert.Equal(display.PixelShift, streamedDisplay.PixelShift);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+}
+
 public class PageBarConfigTests
 {
     [Theory]
@@ -1285,6 +1423,10 @@ public class DisplayThemeConfigTests
     [Theory]
     [InlineData("""{"display":{"theme":"white"}}""", "white")]
     [InlineData("""{"display":{"theme":"graphite"}}""", "graphite")]
+    [InlineData("""{"display":{"theme":"instrument"}}""", "instrument")]
+    [InlineData("""{"display":{"theme":"terminal"}}""", "terminal")]
+    [InlineData("""{"display":{"theme":"neumorphism"}}""", "neumorphism")]
+    [InlineData("""{"display":{"theme":"depth"}}""", "depth")]
     [InlineData("""{"display":{"theme":"unknown"}}""", "default")]
     public void NormalizesThemeOnSave(string input, string expected) =>
         Assert.Equal(expected, SavedDisplay(input).Theme);
@@ -1323,6 +1465,7 @@ public class SharedProvidersConfigTests
 
     [Theory]
     [InlineData("""["claude","bogus","grok"]""", new[] { "claude", "grok" })] // unknown ids are dropped
+    [InlineData("""["opencode","ollama"]""", new[] { "opencode", "ollama" })] // OpenCode through CodexBar (#1295)
     [InlineData("""["codex","codex","claude","codex"]""", new[] { "codex", "claude" })] // duplicates are removed
     [InlineData("null", new string[0])] // null becomes an empty list
     [InlineData("[]", new string[0])] // an empty list stays empty

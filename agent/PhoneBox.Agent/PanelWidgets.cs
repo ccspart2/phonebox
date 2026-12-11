@@ -9,8 +9,14 @@ public static class PanelWidgets
     /// is no fallback to another widget, so each widget's own options decide.
     /// </summary>
     public static WidgetConfig? Find(AgentConfig c, string? deviceId, string? key, string type) => string.IsNullOrEmpty(key) ? null
-        : c.PagesFor(deviceId).Where(p => p.Enabled).SelectMany(p => (p.Widgets ?? []).SelectMany(w =>
-                new[] { (Key: p.Id + "/" + w.Id, W: w) }.Concat(StackWidgets.Children(w).Where(ch => ch.Enabled)
-                    .Select(ch => (Key: p.Id + "/" + w.Id + ":" + ch.Id, W: new WidgetConfig { Id = ch.Id, Type = ch.Type, Options = ch.Options })))))
-            .FirstOrDefault(x => x.W.Type == type && x.Key == key).W;
+        : Keyed(c.PagesFor(deviceId)).FirstOrDefault(x => x.W.Type == type && x.Key == key).W;
+
+    /// <summary>Every widget of <paramref name="type"/> on an enabled page of any phone (and, in a stack, an enabled card).</summary>
+    public static IEnumerable<WidgetConfig> OnEnabledPages(AgentConfig c, string type) => Keyed(c.Pages).Select(x => x.W).Where(w => w.Type == type);
+
+    // the widgets of the enabled pages among these, Smart Stack cards as widgets of their own, each with its key
+    private static IEnumerable<(string Key, WidgetConfig W)> Keyed(IEnumerable<PageConfig> pages) =>
+        pages.Where(p => p.Enabled).SelectMany(p => (p.Widgets ?? []).SelectMany(w =>
+            new[] { (Key: p.Id + "/" + w.Id, W: w) }.Concat(StackWidgets.Children(w).Where(ch => ch.Enabled)
+                .Select(ch => (Key: p.Id + "/" + w.Id + ":" + ch.Id, W: new WidgetConfig { Id = ch.Id, Type = ch.Type, Options = ch.Options })))));
 }

@@ -199,6 +199,29 @@ public sealed class CursorHookTests : IDisposable
             .Select(p => p.GetProperty("path").GetString()!).ToList();
 
     [Fact]
+    public void APortMoveRewritesTheDistroItWasInstalledInAlsoWithWslWatchingOff()
+    {
+        var (wsl, native, inDistro, state) = WslSetup();
+        Assert.Null(CursorHook.ConfigureAll(true, 18765, 30, true, (native, false), wsl.List, state));
+
+        // WSL watching turned off since: Install leaves the distro alone, a move to another port (#682) does not
+        Assert.Null(CursorHook.ConfigureAll(true, 18766, 30, false, (native, false), wsl.List, state));
+        Assert.Contains("127.0.0.1:18765/", File.ReadAllText(inDistro));
+        Assert.Null(CursorHook.ConfigureAll(true, 18766, 30, false, (native, false), wsl.List, state, only: _ => true));
+        Assert.DoesNotContain("127.0.0.1:18765/", File.ReadAllText(inDistro));
+        Assert.Contains("127.0.0.1:18766/", File.ReadAllText(inDistro));
+        Assert.True(CursorHook.Installed(inDistro));
+
+        // only the files the filter accepts: those whose hook posts to the old port, not another agent's
+        Assert.Null(CursorHook.ConfigureAll(true, 18767, 30, false, (native, false), wsl.List, state, only: p => p == inDistro));
+        Assert.Contains("127.0.0.1:18767/", File.ReadAllText(inDistro));
+        Assert.Contains("127.0.0.1:18766/", File.ReadAllText(native));
+        Assert.Null(CursorHook.ConfigureAll(true, 18768, 30, false, (native, false), wsl.List, state, only: p => p == native));
+        Assert.Contains("127.0.0.1:18767/", File.ReadAllText(inDistro));
+        Assert.Contains("127.0.0.1:18768/", File.ReadAllText(native));
+    }
+
+    [Fact]
     public void WithWslWatchingOffAndNoHookThereWslIsNeverAsked()
     {
         var (wsl, native, inDistro, state) = WslSetup();

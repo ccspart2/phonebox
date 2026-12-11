@@ -15,7 +15,7 @@ namespace PhoneBox.Agent;
 /// (networkingMode=mirrored); otherwise curl fails, the hook ends with exit 0, and Claude Code goes on as usual. The
 /// files the hooks went to are remembered (<see cref="WslInstallsPath"/>, see <see cref="WslHookInstalls"/>).
 /// </summary>
-public static class ClaudeHook
+public static partial class ClaudeHook
 {
     public const string Endpoint = "/api/hooks/claude/permission";
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -209,7 +209,7 @@ public static class ClaudeHook
         SessionMonitor sessions, CancellationToken aborted, string source, string? sessionPrefix, bool allowQuestions,
         int? timeoutSec, WorkBuddyConfig? workBuddy, string? homeDir = null)
     {
-        if (Card(input, cfg, sessions, source, sessionPrefix, allowQuestions, timeoutSec) is not { } a) return null;
+        if (Card(input, cfg, sessions, source, sessionPrefix, allowQuestions, timeoutSec, homeDir: homeDir) is not { } a) return null;
         // the workspace exactly as sent: on Linux and macOS a trailing space is part of a folder's name
         var cwd = Str(input, "cwd") ?? "";
         var tool = Str(input, "tool_name") ?? "";
@@ -321,7 +321,7 @@ public static class ClaudeHook
     /// text either way, so the PostToolUse withdrawal (<see cref="Continued"/>) still finds it.
     /// </summary>
     private static Approval? Card(JsonElement input, ConfigStore cfg, SessionMonitor sessions, string source, string? sessionPrefix,
-        bool allowQuestions, int? timeoutSec, ApprovalOption[]? choices = null, bool typed = false)
+        bool allowQuestions, int? timeoutSec, ApprovalOption[]? choices = null, bool typed = false, string? homeDir = null)
     {
         if (input.ValueKind != JsonValueKind.Object) return null;
         var c = cfg.Get().Claude;
@@ -331,7 +331,11 @@ public static class ClaudeHook
         var cwd = (Str(input, "cwd") ?? "").Trim();
         var sessionId = Str(input, "session_id") ?? "";
         var session = sessionPrefix is null ? null : sessions.Snapshot().FirstOrDefault(s => s.Id == sessionPrefix + sessionId);
-        var project = session?.Name ?? ProjectName(cwd);
+        var project = session?.Name ?? ProjectName(cwd, homeDir);
+        // A WorkBuddy session row holds its workspace name even while its Name is a chat title. Keep that
+        // name on the card: if title sharing is switched off while the card waits, the title cannot be
+        // recovered from Project, so the phone must be given the name to fall back to now.
+        string? untitled = source == "WorkBuddy" ? session?.UntitledName ?? ProjectName(cwd, homeDir) : null;
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         // AskUserQuestion is a question, not a permission: Allow would only open the same question in the terminal.
         var question = allowQuestions && tool == "AskUserQuestion";
@@ -339,7 +343,7 @@ public static class ClaudeHook
         return new Approval(ApprovalStore.NewId(), source, sessionId, project, shownCwd, ToolTitle(tool), question ? QuestionDetail(ti) : Detail(tool, ti),
             ti.ValueKind == JsonValueKind.Object ? Str(ti, "description") : null, now, now + Math.Clamp(timeoutSec ?? c.TimeoutSec, 10, 3600) * 1000L,
             question ? "question" : "permission", HighRisk: !question && IsHighRisk(tool),
-            Options: question ? choices : null, Custom: question && choices is not null && typed);
+            Options: question ? choices : null, Custom: question && choices is not null && typed, UntitledProject: untitled);
     }
 
     /// <summary>
@@ -584,18 +588,22 @@ public static class ClaudeHook
     /// Adds (or, with install = false, removes) the PhoneBox hooks in ~/.claude, in each extra config folder and, with
     /// WSL watching on, in the running distros where Claude Code has been used. Removing also takes them from every
     /// distro they were installed in, with WSL watching off now too. Keeps everything else and a backup; returns the
-    /// first error, or null.
+    /// first error, or null. With <paramref name="only"/> an install writes only the files it accepts (see
+    /// <see cref="WslHookInstalls.ConfigureAll"/>).
     /// </summary>
-    public static string? ConfigureAll(bool install, int port, ClaudeConfig c) =>
-        ConfigureAll(install, port, c.TimeoutSec, c.ExtraCredentialDirs, c.WatchWsl, SettingsPath, () => WslHomes.Running(), WslInstallsPath);
+    public static string? ConfigureAll(bool install, int port, ClaudeConfig c, Func<string, bool>? only = null) =>
+        ConfigureAll(install, port, c.TimeoutSec, c.ExtraCredentialDirs, c.WatchWsl, SettingsPath, () => WslHomes.Running(), WslInstallsPath,
+            only: only);
 
     internal static string? ConfigureAll(bool install, int port, int timeoutSec, IEnumerable<ClaudeCredentialDir>? extra, bool wsl,
-        string main, Func<IReadOnlyList<WslHomes.Entry>> running, string installsPath, Func<IReadOnlyList<string>, string?>? restrict = null) =>
+        string main, Func<IReadOnlyList<WslHomes.Entry>> running, string installsPath, Func<IReadOnlyList<string>, string?>? restrict = null,
+        Func<string, bool>? only = null) =>
         WslHookInstalls.ConfigureAll(install, wsl, running, installsPath, ".claude", "settings.json",
             // every file is tried, so one broken settings.json doesn't leave the others without the hook
-            native: () => SettingsPaths(extra, main).Select(p => Configure(install, port, timeoutSec, p)).ToList().FirstOrDefault(e => e is not null),
+            native: () => SettingsPaths(extra, main).Where(p => !install || only is null || only(p))
+                .Select(p => Configure(install, port, timeoutSec, p)).ToList().FirstOrDefault(e => e is not null),
             inDistro: (path, home, wrote) => Configure(install, port, timeoutSec, path, Endpoint, windows: false, reachable: home, wrote: wrote),
-            restrict: restrict);
+            restrict: restrict, only: only);
 
     internal static string? Configure(bool install, int port, int timeoutSec, string path)
         => Configure(install, port, timeoutSec, path, Endpoint);

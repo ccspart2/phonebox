@@ -1,5 +1,6 @@
 // Safari before 16 (iOS 15) and Android WebViews before Chromium 105 have no container units, and Safari before 16.2
-// and WebViews before Chromium 111 have no color-mix(). style.css carries `@supports not (…)` fallbacks for them. The
+// and WebViews before Chromium 111 have no color-mix(), and WebViews before Chromium 88 (Android System WebView 87) have
+// no aspect-ratio. style.css carries `@supports not (…)` fallbacks for them. The
 // Chromium these tests run in has both, so the tests take the fallback blocks out of style.css and apply them
 // unconditionally, the way such an engine would.
 const { test, expect } = require('@playwright/test');
@@ -8,10 +9,10 @@ const path = require('path');
 
 const CSS = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/assets/www/style.css'), 'utf8');
 
-/** The body of the top-level `@supports not (…)` block whose condition contains `condition`. */
+/** The bodies of the top-level `@supports not (…)` blocks whose condition contains `condition`. */
 function fallback(condition) {
   const re = /@supports\s+not\s*\(/g;
-  let m;
+  let m, out = '';
   while ((m = re.exec(CSS))) {
     const open = CSS.indexOf('{', m.index);
     if (!CSS.slice(m.index, open).includes(condition)) continue;
@@ -20,9 +21,10 @@ function fallback(condition) {
       if (CSS[i] === '{') depth++;
       else if (CSS[i] === '}' && --depth === 0) break;
     }
-    return CSS.slice(open + 1, i);
+    out += CSS.slice(open + 1, i) + '\n';
   }
-  throw new Error(`no @supports not block for ${condition}`);
+  if (!out) throw new Error(`no @supports not block for ${condition}`);
+  return out;
 }
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 10 10"><rect width="10" height="10" fill="#2563eb"/></svg>';
@@ -99,4 +101,37 @@ test('without container units the Now Playing cover keeps a size', async ({ page
   expect(box.height).toBeGreaterThanOrEqual(56);
   expect(box.height).toBeLessThanOrEqual(160);
   expect(box.width).toBeCloseTo(box.height, 0); // still square
+});
+
+test('without aspect-ratio the Now Playing cover keeps its width (#1552)', async ({ page }) => {
+  await open(page, [{ type: 'media', x: 0, y: 0, w: 12, h: 6 }]);
+  const art = page.locator('[data-id="old-engine"] .w-media .art-wrap');
+  await expect(art).toBeVisible();
+  const native = await art.boundingBox();
+
+  // Chromium before 88 drops `aspect-ratio: 1`: the cover has a height but no width, and the picture is positioned absolutely.
+  await page.addStyleTag({ content: '.art-wrap { aspect-ratio: auto; }' });
+  expect((await art.boundingBox()).width).toBe(0);
+
+  await page.addStyleTag({ content: fallback('aspect-ratio') });
+  const box = await art.boundingBox();
+  expect(box.width).toBeCloseTo(native.width, 0);
+  expect(box.height).toBeCloseTo(native.height, 0);
+});
+
+test('without aspect-ratio and container units the Now Playing cover keeps a square size', async ({ page }) => {
+  await open(page, [{ type: 'media', x: 0, y: 0, w: 12, h: 6 }]);
+  const art = page.locator('[data-id="old-engine"] .w-media .art-wrap');
+  await expect(art).toBeVisible();
+
+  // such an engine also drops `height: min(58cqh, 34cqw)` and the width in the aspect-ratio fallback (when cq-units.js
+  // cannot fill the units in): only the fallback for the units is left to size the cover
+  await page.addStyleTag({ content: '.art-wrap { height: auto; aspect-ratio: auto; }' });
+  expect((await art.boundingBox()).width).toBe(0);
+
+  await page.addStyleTag({ content: fallback('cqh') });
+  const box = await art.boundingBox();
+  expect(box.height).toBeGreaterThanOrEqual(56);
+  expect(box.height).toBeLessThanOrEqual(160);
+  expect(box.width).toBeCloseTo(box.height, 0);
 });

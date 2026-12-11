@@ -8,6 +8,6 @@ for (const json of [true, false]) {
 }
 
 test('a completed or rejected body clears its API deadline', async ({ page }) => {
-  expect(await bodyTimeout(page, { mode: 'ok' })).toMatchObject({ settled: true, aborted: false, result: { ok: true } });
+  expect(await bodyTimeout(page, { mode: 'ok' })).toMatchObject({ settled: true, aborted: false, result: { ok: true }, deadlineTimers: 1 });
   expect(await bodyTimeout(page, { mode: 'error' })).toMatchObject({ settled: true, aborted: false, error: 'Error' });
 });

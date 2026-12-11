@@ -439,7 +439,7 @@ test('the page dots and the Allow / Deny buttons can sit at the top (#181)', asy
   await expect(page.locator('body')).toHaveClass(/controls-top/);
   const dots = await page.locator('#dots').boundingBox();
   expect(dots.y).toBeLessThan(40);
-  await page.evaluate(() => window.PhoneBoxDemo.ask());
+  await page.evaluate(() => window.PhoneBoxDemo.ask({ tool: 'Edit a file', project: 'demo', detail: 'README.md' }));
   const prompt = page.locator('#approval');
   await expect(prompt).toBeVisible();
   const allow = await prompt.getByRole('button', { name: 'Allow' }).boundingBox();
@@ -706,7 +706,7 @@ test('clicking a RAM widget navigates to the Processes page sorted by RAM', asyn
   await expect.poll(() => page.locator('#dots i').count()).toBeGreaterThan(10);
   const ramLabel = page.locator('.w .t-label', { hasText: /^RAM/ }).first();
   await expect(ramLabel).toBeVisible();
-  await expect(ramLabel).toContainText('%');
+  await expect(ramLabel).toHaveText('RAM');
   await ramLabel.locator('..').click();
   const procHead = page.locator('.w .p-head');
   await expect(procHead).toBeVisible();

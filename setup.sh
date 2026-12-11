@@ -15,14 +15,19 @@
 #   --no-start          install only; do not start the agent
 #   --no-extras         do not offer the optional helpers (playerctl, xprintidle, rsvg-convert, nowplaying-cli ...)
 #   --version <x.y.z>   install this release instead of the latest
+#   --port <port>       the local port of the settings page and API (1024-65535, not one browsers refuse such as
+#                       6000), saved; phones are not affected
 #   --dry-run           download and check everything, show what would happen, change nothing
 set -euo pipefail
 
 repo="ersinkoc/phonebox"
 package="net.oxog.phonebox.deskpanel"
-settings_url="http://127.0.0.1:8765"
+default_port=8765
+# browsers open no page on these (the Fetch Standard's bad ports), so the settings page could not be reached there
+browser_blocked_ports=" 1719 1720 1723 2049 3659 4045 4190 5060 5061 6000 6566 6665 6666 6667 6668 6669 6679 6697 10080 "
+settings_url="http://127.0.0.1:$default_port"
 
-yes=0; phone=1; serial=""; autostart=1; start=1; extras=1; version=""; dry=0
+yes=0; phone=1; serial=""; autostart=1; start=1; extras=1; version=""; dry=0; port=""
 tmp=""
 
 if [ -t 1 ]; then c_step=$'\033[36m'; c_ok=$'\033[32m'; c_warn=$'\033[33m'; c_err=$'\033[31m'; c_off=$'\033[0m'
@@ -79,9 +84,48 @@ download_text() { # download_text url -> stdout
   else wget -q --https-only -U phonebox-setup -O - "$1"; fi
 }
 
-local_up() { # is the agent answering on this computer?
-  if have curl; then curl -fsS --max-time 2 "$settings_url/api/info" >/dev/null 2>&1
-  else wget -q -T 2 -O /dev/null "$settings_url/api/info" 2>/dev/null; fi
+local_up() { # local_up [url] -> is the agent answering on this computer (at its settings address by default)?
+  local url="${1:-$settings_url}"
+  if have curl; then curl -fsS --max-time 2 "$url/api/info" >/dev/null 2>&1
+  else wget -q -T 2 -O /dev/null "$url/api/info" 2>/dev/null; fi
+}
+
+phonebox_on() { # phonebox_on port -> is every program listening on this TCP port the PhoneBox agent?
+  # Another program could answer /api/info too, so the listener is named: lsof (macOS, most Linux) or ss (iproute2);
+  # without either, a running PhoneBox agent that answers there. A listener of another user is not shown: not ours.
+  local port="$1" names
+  if have lsof; then
+    names="$(lsof -nP +c 0 -iTCP:"$port" -sTCP:LISTEN -Fc 2>/dev/null | sed -n 's/^c//p')"
+  elif have ss; then
+    # one name a listener, ? for one whose program is not shown
+    names="$(ss -Hltnp "sport = :$port" 2>/dev/null | sed -e 's/.*users:(("\([^"]*\)".*/\1/' -e 't' -e 's/.*/?/')"
+  else
+    pgrep -x PhoneBoxAgent >/dev/null 2>&1 && local_up "http://127.0.0.1:$port"
+    return
+  fi
+  [ -n "$names" ] && ! grep -qvx PhoneBoxAgent <<< "$names"
+}
+
+port_info() { # port_info agent file [port] -> what the agent says about its local port (#682), in port_saved,
+  # port_now (the saved one, or the one given), port_problem and port_free; 1 from an agent from before the port
+  # setting, which uses 8765; 2 when the agent failed, with its message in port_error
+  local key value out
+  local args=(--print-install-dir --write-port "$2")
+  if [ -n "${3:-}" ]; then args+=(--wanted-port "$3"); fi
+  if ! out="$("$1" "${args[@]}" 2>&1)"; then
+    port_error="$(printf '%s\n' "$out" | tail -n1)"
+    return 2
+  fi
+  [ -f "$2" ] || return 1
+  port_saved=""; port_now=""; port_problem=""; port_free=""
+  while IFS='=' read -r key value; do
+    case "$key" in
+      saved) port_saved="$value" ;;
+      port) port_now="$value" ;;
+      problem) port_problem="$value" ;;
+      free) port_free="$value" ;;
+    esac
+  done < "$2"
 }
 
 sha256_of() {
@@ -489,8 +533,15 @@ main() {
       --no-start) start=0 ;;
       --no-extras) extras=0 ;;
       --version) [[ $# -ge 2 && -n $2 && $2 != -* ]] || die "--version needs a value"; version="$2"; shift ;;
+      --port)
+        [[ $# -ge 2 && $2 =~ ^[0-9]{4,5}$ ]] || die "--port needs a port between 1024 and 65535"
+        port="$((10#$2))"
+        (( port >= 1024 && port <= 65535 )) || die "--port needs a port between 1024 and 65535"
+        [[ $browser_blocked_ports != *" $port "* ]] \
+          || die "--port $port is a port browsers refuse to open, so the settings page could not be reached there; choose another one"
+        shift ;;
       --dry-run) dry=1 ;;
-      -h|--help) sed -n '2,19p' "$0" 2>/dev/null || echo "See https://github.com/$repo#quick-start"; exit 0 ;;
+      -h|--help) sed -n '2,20p' "$0" 2>/dev/null || echo "See https://github.com/$repo#quick-start"; exit 0 ;;
       *) die "unknown option: $1 (see --help)" ;;
     esac
     shift
@@ -578,6 +629,43 @@ main() {
     fi
   fi
 
+  # The local port (#682): the saved one, or --port. The running agent, stopped below for the update, does not count.
+  local local_port="$default_port" new_port="" why answer=0
+  port_info "$tmp/agent/PhoneBoxAgent" "$tmp/port" "$port" || answer=$?
+  if [ "$answer" = 2 ]; then
+    caution "The new agent did not say which port it uses ($port_error); setup assumes $default_port."
+    if [ -n "$port" ] && [ "$port" != "$default_port" ]; then
+      caution "--port $port is not saved: choose it later under Settings > System > Local port."
+    fi
+  elif [ "$answer" = 0 ]; then
+    local_port="$port_now"
+    [ "$local_port" = "$port_saved" ] || new_port="$local_port"
+    # only the PhoneBox agent, which stop_agent stops before the install, frees the port; any other program keeps it
+    if [ "$port_problem" = in-use ] && phonebox_on "$local_port"; then port_problem=""; fi
+    if [ -n "$port_problem" ]; then
+      step 'Local port'
+      case "$port_problem" in
+        in-use) why="is used by another program (lsof -nP -iTCP:$local_port -sTCP:LISTEN shows which)" ;;
+        reserved) why="cannot be opened (access denied)" ;;
+        wifi) why="is the Wi-Fi port (Settings > Wi-Fi)" ;;
+        *) why="cannot be opened" ;;
+      esac
+      if [ "$port_problem" = wifi ] && [ -n "$port" ]; then die "port $port $why; choose another one with --port."; fi
+      caution "Port $local_port $why."
+      if [ -n "$port" ]; then caution "PhoneBox will not start until it is free (--port $port)."
+      elif [ -z "$port_free" ]; then caution "No free port was found near $default_port: free this one, or run setup again with --port <port>."
+      elif [ "$dry" = 1 ]; then info "Would offer port $port_free instead."
+      elif ask "Use port $port_free for PhoneBox instead?" y; then local_port="$port_free"; new_port="$local_port"
+      elif [ "$port_problem" = wifi ]; then caution 'PhoneBox starts, but Wi-Fi stays off until one of the two ports changes.'
+      else caution 'PhoneBox will not start until it is free. Run setup again to choose another port.'
+      fi
+    fi
+  elif [ -n "$port" ] && [ "$port" != "$default_port" ]; then
+    # a release from before the port setting starts on 8765, whatever it is told
+    die "PhoneBox $ver always uses port $default_port; --port needs a newer release."
+  fi
+  settings_url="http://127.0.0.1:$local_port"
+
   step 'Checking adb (needed for the USB connection to the phone)'
   adb="$(find_adb)"
   if [ -n "$adb" ]; then ok "$adb"
@@ -599,6 +687,7 @@ main() {
 
   if [ "$dry" = 1 ]; then
     step 'Dry run finished'
+    [ -z "$new_port" ] || info "Would save port $new_port for the settings page and the local API."
     info "Would stop the running agent and install PhoneBox $ver to $app (settings stay)."
     [ "$autostart" = 0 ] || info 'Would ask to start PhoneBox at login.'
     [ "$phone" = 0 ] || info 'Would offer to install the app on a phone connected over USB.'
@@ -618,6 +707,23 @@ main() {
   fi
   rm -rf "$app.old"
   ok "PhoneBox $ver installed"
+  if [ -n "$new_port" ]; then
+    # saved by the new agent, now that the old one is stopped and cannot write its settings over it
+    local saved_out
+    if saved_out="$("$app/PhoneBoxAgent" --print-install-dir --save-port "$new_port" 2>&1)"; then
+      ok "Port $new_port saved for the settings page and the local API (Settings > System > Local port)"
+      info 'Phones are not affected.'
+      if [ -n "$installed" ]; then
+        info "Installed AI agent hooks follow the port when PhoneBox starts. Spotify's redirect address contains"
+        info 'the port: if you use Spotify, change it in your Spotify app too.'
+        info 'The GitHub Copilot CLI bridge does not follow: set its PHONEBOX_URL yourself (docs/COPILOT-CLI.md).'
+      fi
+    else
+      local_port="$port_saved"
+      settings_url="http://127.0.0.1:$local_port"
+      caution "Port $new_port was not saved: $(printf '%s\n' "$saved_out" | tail -n1). PhoneBox stays on port $local_port."
+    fi
+  fi
 
   if [ "$autostart" = 1 ]; then
     step 'Start at login'
@@ -659,7 +765,7 @@ main() {
     local i=0 up=0
     while [ "$i" -lt 30 ]; do
       sleep 0.7
-      if local_up; then up=1; break; fi
+      if local_up && phonebox_on "$local_port"; then up=1; break; fi
       i=$((i + 1))
     done
     if [ "$up" = 1 ]; then

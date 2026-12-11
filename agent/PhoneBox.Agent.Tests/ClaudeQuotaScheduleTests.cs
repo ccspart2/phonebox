@@ -143,10 +143,11 @@ public sealed class ClaudeQuotaScheduleTests : IDisposable
         var card = Claude(agent);
         Assert.Null(card.Error);
         var spend = Assert.Single(card.Limits);
+        // upstream reads the spend itself now: the reply's own percent and the amounts under the limit
         Assert.Equal("Monthly spend", spend.Label);
-        Assert.Equal(17.2, spend.Percent);
+        Assert.Equal(17, spend.Percent);
         Assert.Null(spend.ResetsAt);
-        Assert.Equal("$103.09 of $600.00", card.Extra);
+        Assert.Equal("$103.09 / $600.00", spend.ResetDescription);
     }
 
     [Fact]

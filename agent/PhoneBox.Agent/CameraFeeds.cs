@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace PhoneBox.Agent;
@@ -10,6 +11,15 @@ public sealed class CameraConfig
     /// <summary>Full path of ffmpeg; empty = look for it in PATH.</summary>
     public string Ffmpeg { get; set; } = "";
     public List<CameraSource> Sources { get; set; } = [];
+    /// <summary>
+    /// This computer's screen may be shown as a camera (#1131, Windows). Off by default and apart from the cameras
+    /// themselves: everything on the screen (messages, passwords, notifications) reaches the phone.
+    /// </summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Desktop { get; set; }
+    /// <summary>The screen also goes to a phone on the paired Wi-Fi link; without it, only over USB.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool DesktopOverWifi { get; set; }
 }
 
 public sealed class CameraSource
@@ -17,7 +27,10 @@ public sealed class CameraSource
     /// <summary>Random, not derived from the name: widgets point at it, and a renamed camera must keep its widgets.</summary>
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
-    /// <summary>rtsp:// or rtsps:// only, usually with user:password@ in it.</summary>
+    /// <summary>"rtsp" (an IP camera at <see cref="Url"/>), "desktop" (this computer's screen, no address; see
+    /// <see cref="CameraConfig.Desktop"/>) or "tab" (a browser tab this computer shares from the /cast page, no address).</summary>
+    public string Kind { get; set; } = CameraFeeds.RtspKind;
+    /// <summary>rtsp:// or rtsps:// only, usually with user:password@ in it; empty for the screen and a tab.</summary>
     public string Url { get; set; } = "";
     /// <summary>"tcp" (default, works through most networks) or "udp" (for cameras that only stream over UDP).</summary>
     public string Transport { get; set; } = "tcp";
@@ -31,12 +44,34 @@ public sealed class CameraSource
 /// a few seconds after the last request. ffmpeg's own messages can contain the address (and with it the password), so
 /// they never reach the phone: it gets one of a few fixed states, and the log gets a masked line.
 /// </summary>
+/// <summary>How a picture request reached the agent, for the screen's Wi-Fi switch (#1131).</summary>
+public enum CameraRoute
+{
+    /// <summary>From this computer itself (the settings page's preview, a browser here).</summary>
+    Local,
+    /// <summary>On the adb tunnel from a phone on a cable (see <see cref="CameraFeeds.RouteOf"/>).</summary>
+    Usb,
+    /// <summary>On the paired Wi-Fi link (an iPhone's cable link arrives here too), or on the adb tunnel from a phone
+    /// reached by Wireless debugging.</summary>
+    Wifi,
+}
+
 public sealed partial class CameraFeeds : IDisposable
 {
     public const string WidgetType = "camera";
+    public const string RtspKind = "rtsp", DesktopKind = "desktop", TabKind = "tab";
+    /// <summary>The screen and a shared tab show what is on this computer: both need the screen switch (and its Wi-Fi
+    /// switch), and the panel marks both with the "Screen" sign.</summary>
+    public static bool ShowsComputer(string? kind) => kind is DesktopKind or TabKind;
+    /// <summary>The largest picture a shared tab may send (the same cap as one ffmpeg frame).</summary>
+    public const int MaxTabFrame = JpegSplitter.DefaultMax;
     public const int MaxCameras = 8;
-    /// <summary>At most this many cameras are pulled at the same time (each one is a decoder running on this computer).</summary>
+    /// <summary>At most this many cameras are pulled at the same time (each one is a decoder running on this computer).
+    /// Shared tabs start no decoder, so they don't count here: they have their own limit, <see cref="MaxRunningTabs"/>.</summary>
     public const int MaxRunning = 4;
+    /// <summary>At most this many shared tabs are shown at the same time (each one holds a picture of up to
+    /// <see cref="MaxTabFrame"/> bytes).</summary>
+    public const int MaxRunningTabs = 4;
     /// <summary>Pictures a second ffmpeg produces for a camera unless its settings say otherwise, and the most it may ask for.</summary>
     public const int DefaultFps = 5, MaxFps = 10;
     internal const long KeepMs = 10_000;      // a camera stops this long after the last request
@@ -52,6 +87,7 @@ public sealed partial class CameraFeeds : IDisposable
     private readonly Launcher _launch;
     private readonly Func<long> _now;
     private readonly Func<string?> _findFfmpeg;
+    private readonly bool _desktopSupported;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Feed> _feeds = new(StringComparer.Ordinal);
     private readonly System.Threading.Timer _timer;
@@ -59,9 +95,12 @@ public sealed partial class CameraFeeds : IDisposable
 
     public CameraFeeds(ConfigStore config, ILogger<CameraFeeds> log) : this(config, log, null, null, null) { }
 
-    internal CameraFeeds(ConfigStore config, ILogger<CameraFeeds> log, Launcher? launch, Func<long>? now, Func<string?>? findFfmpeg, bool timer = true)
+    internal CameraFeeds(ConfigStore config, ILogger<CameraFeeds> log, Launcher? launch, Func<long>? now, Func<string?>? findFfmpeg, bool timer = true,
+        bool? desktopSupported = null)
     {
         _config = config;
+        // ffmpeg's gdigrab is Windows only; the tests pick either way
+        _desktopSupported = desktopSupported ?? OperatingSystem.IsWindows();
         _log = log;
         _launch = launch ?? ((ffmpeg, source, onFrame) => FfmpegRun.Start(ffmpeg, source, onFrame));
         _now = now ?? (() => Environment.TickCount64);
@@ -89,50 +128,158 @@ public sealed partial class CameraFeeds : IDisposable
     /// <summary>
     /// The latest picture for the Camera widget the phone names ("pageId/widgetId"). 200 with a JPEG, or a status with one
     /// of the states the panel shows: "unknown" (no such widget on an enabled page), "pick" (no camera chosen, or it was
-    /// removed), "starting", "no-ffmpeg", "unreachable", "login", "no-picture", "busy" (too many cameras at once).
+    /// removed), "starting", "no-ffmpeg", "unreachable", "login", "no-picture", "busy" (too many cameras at once), and for
+    /// this computer's screen or a shared tab "screen-off" (the switch is off, or the screen on a system other than
+    /// Windows), "screen-wifi" (asked over Wi-Fi without that being allowed) and "tab-waiting" (no tab is being shared
+    /// for it on this computer right now).
     /// </summary>
     /// <param name="fresh">The widget shows no picture (it was hidden, or a download failed): send the latest one even if
     /// this widget was sent it before.</param>
-    public (int Status, byte[]? Jpeg, string State) Frame(string? deviceId, string? widgetKey, bool fresh = false)
+    /// <param name="route">How the request came (<see cref="RouteOf"/>).</param>
+    /// <param name="screenSign">Whether the asker shows the "Screen" sign over this camera's pictures (the panel says so
+    /// from its copy of the settings; null for a caller that doesn't say). When it disagrees with what the camera is now,
+    /// in either direction, the answer is "screen-changed" and the panel reads the settings again: the screen never goes
+    /// to a widget that won't mark it, and a widget never marks a camera that isn't the screen. A panel without the sign
+    /// never gets the screen at all.</param>
+    public (int Status, byte[]? Jpeg, string State) Frame(string? deviceId, string? widgetKey, bool fresh = false, CameraRoute route = CameraRoute.Local,
+        bool? screenSign = null)
+    {
+        var now = _now();
+        ICameraRun? stale = null;
+        try
+        {
+            lock (_gate)
+            {
+                var cfg = _config.Get();
+                if (PanelWidgets.Find(cfg, deviceId, widgetKey, WidgetType) is not { } widget) return (404, null, "unknown");
+                var id = widget.Str("camera");
+                if (string.IsNullOrEmpty(id) || cfg.Cameras.Sources.FirstOrDefault(s => s.Id == id) is not { } source) return (404, null, "pick");
+                // checked on every picture, before a feed is touched: turning the switch off (or Wi-Fi off) stops the screen
+                // for this asker at once, and the feed itself a few seconds later at the latest
+                if (ShowsComputer(source.Kind))
+                {
+                    if (!cfg.Cameras.Desktop || (source.Kind == DesktopKind && !_desktopSupported)) return (403, null, "screen-off");
+                    if (route == CameraRoute.Wifi && !cfg.Cameras.DesktopOverWifi) return (403, null, "screen-wifi");
+                }
+                if (screenSign is { } sign && sign != ShowsComputer(source.Kind)) return (409, null, "screen-changed");
+                if (_disposed) return (503, null, "starting");
+                // a feed started for other capture settings (the config file edited by hand, before SettingsSaved ran) is
+                // never served under this source's rules: it starts over
+                if (_feeds.TryGetValue(id, out var old) && !SameCapture(old.Source, source))
+                {
+                    stale = old.Run;
+                    _feeds.Remove(id);
+                }
+                if (!_feeds.TryGetValue(id, out var feed))
+                {
+                    // a tab runs no ffmpeg: tabs and decoders are counted apart, so a shared tab never makes an RTSP camera "busy"
+                    var tab = source.Kind == TabKind;
+                    if (_feeds.Values.Count(f => (f.Source.Kind == TabKind) == tab) >= (tab ? MaxRunningTabs : MaxRunning))
+                        return (503, null, "busy");
+                    _feeds[id] = feed = new Feed(source);
+                }
+                feed.WantedUntil = now + KeepMs;
+                // a tab's pictures come from the /cast page (PushTab), never from an ffmpeg
+                if (source.Kind == TabKind) { if (!feed.GotFrame || now - feed.FrameAt > FreshMs) feed.State = "tab-waiting"; }
+                else if (feed.Run is null && now >= feed.RetryAt) StartLocked(feed, now);
+                if (feed.Frame is { } jpeg && now - feed.FrameAt <= FreshMs)
+                {
+                    // this phone's widget already has this picture: 204, nothing to download or decode again
+                    var asker = (deviceId ?? "") + "\n" + widgetKey;
+                    if (!fresh && feed.Served.TryGetValue(asker, out var had) && had == feed.FrameSeq) return (204, null, "live");
+                    if (feed.Served.Count > 64) feed.Served.Clear(); // a few phones and widgets at most; never grows without bound
+                    feed.Served[asker] = feed.FrameSeq;
+                    return (200, jpeg, "live");
+                }
+                return (503, null, feed.State);
+            }
+        }
+        finally { stale?.Dispose(); }
+    }
+
+    /// <summary>
+    /// The route of a picture request, from the port it reached and, on the adb tunnel, the serials whose key it carries
+    /// (<see cref="UsbLink.SerialsOf"/>). The tunnel is USB only when every such serial is a cable's: a phone on Wireless
+    /// debugging (<see cref="AgentConfig.IsNetworkSerial"/>), a key no phone has, or one phone under both kinds of serial
+    /// counts as Wi-Fi, the stricter side.
+    /// </summary>
+    internal static CameraRoute RouteOf(int port, int usbPort, int localPort, IReadOnlyCollection<string> tunnelSerials) =>
+        port == localPort ? CameraRoute.Local
+        : port == usbPort && tunnelSerials.Count > 0 && !tunnelSerials.Any(AgentConfig.IsNetworkSerial) ? CameraRoute.Usb
+        : CameraRoute.Wifi;
+
+    /// <summary>
+    /// A picture of a browser tab, from the /cast page on this computer (the browser asked the user which tab to share).
+    /// The answer says whether a Camera widget wants this tab now: the page sends pictures only then, and otherwise just
+    /// asks again (with no picture) about once a second. A picture nobody asked for is dropped, so a tab shared while no
+    /// widget shows it never reaches a phone. 404: no such tab source; 403: the screen switch is off; 400: not a JPEG.
+    /// </summary>
+    public (int Status, bool Wanted) PushTab(string? id, byte[]? jpeg)
     {
         var now = _now();
         lock (_gate)
         {
             var cfg = _config.Get();
-            if (PanelWidgets.Find(cfg, deviceId, widgetKey, WidgetType) is not { } widget) return (404, null, "unknown");
-            var id = widget.Str("camera");
-            if (string.IsNullOrEmpty(id) || cfg.Cameras.Sources.FirstOrDefault(s => s.Id == id) is not { } source) return (404, null, "pick");
-            if (_disposed) return (503, null, "starting");
-            if (!_feeds.TryGetValue(id, out var feed))
+            if (string.IsNullOrEmpty(id) || cfg.Cameras.Sources.FirstOrDefault(s => s.Id == id) is not { Kind: TabKind } source) return (404, false);
+            if (!cfg.Cameras.Desktop) return (403, false);
+            if (jpeg is not null && !IsJpeg(jpeg)) return (400, false);
+            // only a widget's request for this tab as it is set now counts (not one for an earlier RTSP camera with the same id)
+            if (_disposed || !_feeds.TryGetValue(id, out var feed) || !SameCapture(feed.Source, source) || now >= feed.WantedUntil) return (200, false);
+            if (jpeg is not null)
             {
-                if (_feeds.Count >= MaxRunning) return (503, null, "busy");
-                _feeds[id] = feed = new Feed(source);
+                feed.Frame = jpeg; feed.FrameAt = now; feed.FrameSeq++; feed.GotFrame = true; feed.State = "live";
             }
-            feed.WantedUntil = now + KeepMs;
-            if (feed.Run is null && now >= feed.RetryAt) StartLocked(feed, now);
-            if (feed.Frame is { } jpeg && now - feed.FrameAt <= FreshMs)
-            {
-                // this phone's widget already has this picture: 204, nothing to download or decode again
-                var asker = (deviceId ?? "") + "\n" + widgetKey;
-                if (!fresh && feed.Served.TryGetValue(asker, out var had) && had == feed.FrameSeq) return (204, null, "live");
-                if (feed.Served.Count > 64) feed.Served.Clear(); // a few phones and widgets at most; never grows without bound
-                feed.Served[asker] = feed.FrameSeq;
-                return (200, jpeg, "live");
-            }
-            return (503, null, feed.State);
+            return (200, true);
         }
     }
 
-    /// <summary>The settings were saved: a camera whose address changed starts again, a removed one stops.</summary>
+    /// <summary>
+    /// A whole JPEG within the size cap: SOI, then well-formed header segments with a frame header (SOF) of a non-empty
+    /// size, then a scan header followed by image data, and EOI at the end. Only the headers are walked, never the data.
+    /// </summary>
+    internal static bool IsJpeg(byte[] b)
+    {
+        if (b.Length is < 4 or > MaxTabFrame || b[0] != 0xFF || b[1] != 0xD8 || b[^2] != 0xFF || b[^1] != 0xD9) return false;
+        var end = b.Length - 2; // where EOI starts
+        var frame = false;
+        for (var i = 2; i + 4 <= end;)
+        {
+            if (b[i] != 0xFF) return false;
+            var marker = b[i + 1];
+            if (marker == 0xFF) { i++; continue; } // a fill byte before the marker
+            var length = (b[i + 2] << 8) | b[i + 3]; // counts its own two bytes
+            if (length < 2 || i + 2 + length > end) return false;
+            // SOF0-SOF15 (C4 DHT, C8 JPG and CC DAC aren't frames): height and width must not be 0
+            if (marker is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC))
+                frame = length >= 8 && ((b[i + 5] << 8) | b[i + 6]) > 0 && ((b[i + 7] << 8) | b[i + 8]) > 0;
+            if (marker == 0xDA) return frame && i + 2 + length < end; // SOS: some image data before EOI
+            i += 2 + length;
+        }
+        return false;
+    }
+
+    /// <summary>Whether a running feed still captures what this source asks for.</summary>
+    private static bool SameCapture(CameraSource a, CameraSource b) =>
+        a.Kind == b.Kind && a.Url == b.Url && a.Transport == b.Transport && a.Fps == b.Fps;
+
+    /// <summary>
+    /// The settings were saved: a camera whose address changed starts again, a removed one stops, the screen stops at
+    /// once when its switch goes off, and so does a camera no Camera widget on an enabled page shows any more (a browser
+    /// tab is then told at once that no picture is wanted, instead of a few seconds later).
+    /// </summary>
     public void SettingsSaved()
     {
-        var sources = _config.Get().Cameras.Sources.ToDictionary(s => s.Id, StringComparer.Ordinal);
+        var cfg = _config.Get();
+        var cameras = cfg.Cameras;
+        var shown = PanelWidgets.OnEnabledPages(cfg, WidgetType).Select(w => w.Str("camera")).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var sources = cameras.Sources.Where(s => (!ShowsComputer(s.Kind) || cameras.Desktop) && shown.Contains(s.Id))
+            .ToDictionary(s => s.Id, StringComparer.Ordinal);
         List<ICameraRun> stop = [];
         lock (_gate)
         {
             foreach (var (id, feed) in _feeds.ToList())
             {
-                if (sources.TryGetValue(id, out var now) && now.Url == feed.Source.Url && now.Transport == feed.Source.Transport && now.Fps == feed.Source.Fps) { feed.Source = now; continue; }
+                if (sources.TryGetValue(id, out var now) && SameCapture(now, feed.Source)) { feed.Source = now; continue; }
                 if (feed.Run is not null) stop.Add(feed.Run);
                 _feeds.Remove(id);
             }
@@ -140,21 +287,33 @@ public sealed partial class CameraFeeds : IDisposable
         foreach (var run in stop) run.Dispose();
     }
 
-    /// <summary>Once a second: stops cameras nobody asks for, restarts a stalled or ended ffmpeg (with a growing pause).</summary>
+    /// <summary>
+    /// Once a second: stops cameras nobody asks for, and the screen once its switch is off (the config file edited by
+    /// hand, which no save announces); restarts a stalled or ended ffmpeg (with a growing pause).
+    /// </summary>
     internal void Tick()
     {
         var now = _now();
+        var switchOff = !_config.Get().Cameras.Desktop;
+        var screenOff = !_desktopSupported || switchOff;
         List<ICameraRun> stop = [];
         lock (_gate)
         {
             foreach (var (id, feed) in _feeds.ToList())
             {
+                if ((screenOff && feed.Source.Kind == DesktopKind) || (switchOff && feed.Source.Kind == TabKind))
+                {
+                    if (feed.Run is not null) { stop.Add(feed.Run); _log.LogInformation("camera {Name}: stopped (screen turned off)", feed.Source.Name); }
+                    _feeds.Remove(id);
+                    continue;
+                }
                 if (now >= feed.WantedUntil)
                 {
                     if (feed.Run is not null) { stop.Add(feed.Run); _log.LogInformation("camera {Name}: stopped (not on screen)", feed.Source.Name); }
                     _feeds.Remove(id);
                     continue;
                 }
+                if (feed.Source.Kind == TabKind) continue; // fed by the /cast page: nothing to start or restart
                 if (feed.Run is { } run)
                 {
                     var ended = run.HasEnded;
@@ -248,6 +407,23 @@ public sealed partial class CameraFeeds : IDisposable
         return ToolProcess.Find("ffmpeg");
     }
 
+    /// <summary>
+    /// What ffmpeg is told: one JPEG after another on its output, at the camera's pictures a second, at most 1280 wide.
+    /// The input is the camera's RTSP address, or for this computer's screen gdigrab's whole desktop: a fixed name, so
+    /// nothing from the settings reaches ffmpeg as an input there.
+    /// </summary>
+    internal static string[] Arguments(CameraSource source)
+    {
+        var fps = Math.Clamp(source.Fps, 1, MaxFps);
+        string[] input = source.Kind == DesktopKind
+            // gdigrab grabs at its own rate (30 by default): asking for the pictures the phone gets keeps it light
+            ? ["-f", "gdigrab", "-framerate", fps.ToString(System.Globalization.CultureInfo.InvariantCulture), "-i", "desktop"]
+            // rtsps is TLS, which needs TCP
+            : ["-rtsp_transport", source.Transport == "udp" && !source.Url.StartsWith("rtsps:", StringComparison.OrdinalIgnoreCase) ? "udp" : "tcp", "-i", source.Url];
+        return ["-hide_banner", "-nostdin", "-loglevel", "error", .. input, "-an", "-sn", "-dn",
+            "-vf", $"fps={fps},scale='min(1280,iw)':-2", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "6", "pipe:1"];
+    }
+
     /// <summary>Whether an address may be handed to ffmpeg: only RTSP, so a pasted file:, concat: or http: input is refused.</summary>
     internal static bool ValidUrl(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == "rtsp" || u.Scheme == "rtsps") && !string.IsNullOrEmpty(u.Host);
@@ -337,12 +513,7 @@ internal sealed class FfmpegRun : ICameraRun
             RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = false,
             UseShellExecute = false, CreateNoWindow = true,
         };
-        // rtsps is TLS, which needs TCP
-        var transport = source.Transport == "udp" && !source.Url.StartsWith("rtsps:", StringComparison.OrdinalIgnoreCase) ? "udp" : "tcp";
-        foreach (var a in new[] { "-hide_banner", "-nostdin", "-loglevel", "error", "-rtsp_transport", transport,
-                     "-i", source.Url, "-an", "-sn", "-dn", "-vf", $"fps={Math.Clamp(source.Fps, 1, CameraFeeds.MaxFps)},scale='min(1280,iw)':-2",
-                     "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "6", "pipe:1" })
-            psi.ArgumentList.Add(a);
+        foreach (var a in CameraFeeds.Arguments(source)) psi.ArgumentList.Add(a);
         var p = Process.Start(psi) ?? throw new InvalidOperationException("ffmpeg did not start");
         if (OperatingSystem.IsWindows()) JobObject.Track(p); // ends with the agent, even if the agent is killed
         var run = new FfmpegRun(p);

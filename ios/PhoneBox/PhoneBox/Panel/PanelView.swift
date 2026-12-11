@@ -15,9 +15,10 @@ struct PanelView: UIViewRepresentable {
     let preferred: PairedComputer?
     let usb: USBLink
     let onSwitch: @MainActor (_ from: String, _ to: PairedComputer) -> Void
+    let onSelect: @MainActor (_ id: String) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(computer: computer, others: others, preferred: preferred, usb: usb, onSwitch: onSwitch)
+        Coordinator(computer: computer, others: others, preferred: preferred, usb: usb, onSwitch: onSwitch, onSelect: onSelect)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -35,6 +36,9 @@ struct PanelView: UIViewRepresentable {
         private let usb: USBLink
         private let schemeHandler: PanelSchemeHandler
         private let proxyHandler: PanelProxyHandler
+        private let nativeBridge: PanelNativeBridge
+        private let battery = PhoneBattery()
+        private let pairedComputers: [PairedComputer]
         private let bridgeKey: String
         private var webView: WKWebView?
         private var loaded = false
@@ -45,7 +49,8 @@ struct PanelView: UIViewRepresentable {
             others: [PairedComputer],
             preferred: PairedComputer?,
             usb: USBLink,
-            onSwitch: @escaping @MainActor (_ from: String, _ to: PairedComputer) -> Void
+            onSwitch: @escaping @MainActor (_ from: String, _ to: PairedComputer) -> Void,
+            onSelect: @escaping @MainActor (_ id: String) -> Void
         ) {
             let client = AgentClient(computer: computer, others: others, preferred: preferred, onSwitch: onSwitch)
             let key = UUID().uuidString
@@ -53,6 +58,8 @@ struct PanelView: UIViewRepresentable {
             self.usb = usb
             self.schemeHandler = PanelSchemeHandler(client: client)
             self.proxyHandler = PanelProxyHandler(client: client, bridgeKey: key)
+            self.pairedComputers = [computer] + others
+            self.nativeBridge = PanelNativeBridge(bridgeKey: key, computers: [computer] + others, onSelect: onSelect)
             self.bridgeKey = key
             super.init()
             // iOS suspends the app in the background: failures before and after that are not one outage
@@ -71,8 +78,12 @@ struct PanelView: UIViewRepresentable {
             configuration.mediaTypesRequiringUserActionForPlayback = []
             configuration.defaultWebpagePreferences.allowsContentJavaScript = true
 
+            // Android.battery() answers synchronously from the shim's state, so native code keeps it current. Started
+            // before the shim is built, which reads the first level.
+            battery.start { [weak self] in self?.pushBattery() }
+
             let controller = configuration.userContentController
-            let shim = Self.panelShim(bridgeKey: bridgeKey)
+            let shim = Self.panelShim(bridgeKey: bridgeKey, computers: pairedComputers)
             controller.addUserScript(WKUserScript(source: shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             let languages = Self.languagesJSON()
             controller.addUserScript(WKUserScript(
@@ -81,6 +92,7 @@ struct PanelView: UIViewRepresentable {
                 forMainFrameOnly: true
             ))
             controller.addScriptMessageHandler(proxyHandler, contentWorld: .page, name: PanelProxyHandler.messageName)
+            controller.addScriptMessageHandler(nativeBridge, contentWorld: .page, name: PanelNativeBridge.messageName)
 
             let webView = WKWebView(frame: .zero, configuration: configuration)
             webView.navigationDelegate = self
@@ -109,16 +121,18 @@ struct PanelView: UIViewRepresentable {
         func shutdown() {
             if let resumeObserver { NotificationCenter.default.removeObserver(resumeObserver) }
             resumeObserver = nil
+            battery.stop()
             usb.stop()
             client.invalidate()
             webView?.stopLoading()
             webView?.configuration.userContentController.removeScriptMessageHandler(forName: PanelProxyHandler.messageName)
+            webView?.configuration.userContentController.removeScriptMessageHandler(forName: PanelNativeBridge.messageName)
             webView?.navigationDelegate = nil
             webView?.uiDelegate = nil
             webView = nil
         }
 
-        private static func panelShim(bridgeKey: String) -> String {
+        private static func panelShim(bridgeKey: String, computers: [PairedComputer]) -> String {
             let source: String
             if let url = Bundle.main.url(forResource: "PanelShim", withExtension: "js"),
                let text = try? String(contentsOf: url, encoding: .utf8) {
@@ -127,12 +141,42 @@ struct PanelView: UIViewRepresentable {
                 source = ""
             }
             let quotedKey = bridgeKey.replacingOccurrences(of: "'", with: "")
-            return "window.__phoneboxBridgeKey = '\(quotedKey)';\n" + source
+            let paired = computers.map { ["id": $0.id, "name": $0.name, "active": $0.id == computers.first?.id] as [String: Any] }
+            let state: String
+            if let data = try? JSONSerialization.data(withJSONObject: [
+                "pcs": paired,
+                "version": DeviceIdentity.appVersion,
+                "is24Hour": Self.is24HourClock,
+                "battery": PhoneBattery.snapshot(),
+            ], options: [.sortedKeys]),
+               let json = String(data: data, encoding: .utf8) {
+                state = json
+            } else {
+                state = "{}"
+            }
+            return "window.__phoneboxBridgeKey = '\(quotedKey)'; window.__phoneboxKey = '\(quotedKey)'; window.__phoneboxIOS = true; window.__phoneboxBridgeState = \(state);\n" + source
+        }
+
+        private static var is24HourClock: Bool {
+            let format = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? ""
+            return !format.contains("a")
         }
 
         private static func languagesJSON() -> String {
             let data = (try? JSONSerialization.data(withJSONObject: Locale.preferredLanguages)) ?? Data("[]".utf8)
             return String(data: data, encoding: .utf8) ?? "[]"
+        }
+
+        private func pushBattery() {
+            webView?.evaluateJavaScript(
+                "if (window.__phoneboxBridgeState) window.__phoneboxBridgeState.battery = \(PhoneBattery.json());"
+            )
+        }
+
+        // A reload (the agent's "reload" event) runs the document-start shim again, with the level from when the
+        // panel was built: bring each new document up to date.
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            pushBattery()
         }
 
         func webView(

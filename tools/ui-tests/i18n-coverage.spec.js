@@ -26,7 +26,7 @@ const DEMO_NAMES = [
   '0.9.16 (up to date)',
   // deck controls, radio slots and shortcut sample data the demo config carries
   'AI quotas', 'Deep work', 'Audio deck', 'Streaming deck', 'Meeting deck', 'Development deck',
-  'Music deck', 'Computer controls', 'Hacker News', 'Smart Stack', 'Workflow GitHub',
+  'Music deck', 'Music visualizer', 'Computer controls', 'Hacker News', 'Smart Stack', 'Workflow GitHub',
   'Radio internet', 'Mixer OBS', 'Screen Off', 'Run tests', 'Web dev server', 'API dev server',
   'Mute in meeting', 'Raise hand',
   // placeholder paths shown as example values inside inputs
@@ -105,7 +105,7 @@ test('the settings page shows no English left in Vietnamese, with every section 
   // Product names and platform names that are not translated on purpose, and demo/sample data the config carries.
   const leftoversKept = englishLeftovers(texts, [
     'Control Deck', 'PhoneBox', 'Spotify', 'Claude', 'Claude Code', 'Codex', 'GitHub', 'OBS Studio', 'Home Assistant',
-    'Discord', 'Antigravity', 'Tailscale', 'Windows', 'macOS', 'Linux', 'Android', 'WebView',
+    'Discord', 'Antigravity', 'Mistral Vibe', 'Tailscale', 'Windows', 'macOS', 'Linux', 'Android', 'WebView',
     'Windows Terminal', 'File Explorer (args: folder)', 'Task Manager', 'AppID', 'PowerShell',
     'JSON', 'HTTPS', 'USB', 'Wi-Fi', 'MIDI', 'OSC', 'SPA', 'CodexBar', 'radio-browser.info',
     'SoundVolumeView', 'xdotool', 'wtype', 'soffice', 'POWERPNT', 'VS Code', 'Strip[0].Gain',
@@ -204,7 +204,7 @@ test('settings.html keeps no English literal in a position that reaches the scre
     'OBS is recording or streaming', 'the CPU is busy', 'the CPU temperature is above',
     'the phone battery temperature is above', 'I am away from the PC', 'it is between',
     'a pushed value', 'an AI quota is above', 'a GitHub review is requested', 'CI fails on my pull request',
-    'a device battery is below', 'the network is slow', 'always (use the days and hours below)',
+    'a device battery is below', 'the network is slow', 'a website is down', 'a Trello card is due (today or overdue)', 'always (use the days and hours below)',
     'show the page', 'show a notification', 'push a value', 'run a shortcut',
     'Control Deck',
   ]);

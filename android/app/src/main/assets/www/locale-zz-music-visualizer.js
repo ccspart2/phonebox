@@ -1,0 +1,27 @@
+// Music visualizer page template labels.
+window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
+  "en": { "catalog": { "Music visualizer": "Music visualizer", "Now playing, spectrum bars and synced lyrics.": "Now playing, spectrum bars and synced lyrics." } },
+  "tr": { "catalog": { "Music visualizer": "Müzik görselleştirici", "Now playing, spectrum bars and synced lyrics.": "Çalan parça, spektrum çubukları ve eşzamanlı şarkı sözleri." } },
+  "de": { "catalog": { "Music visualizer": "Musikvisualisierung", "Now playing, spectrum bars and synced lyrics.": "Aktueller Titel, Spektrumbalken und synchronisierte Liedtexte." } },
+  "fr": { "catalog": { "Music visualizer": "Visualiseur musical", "Now playing, spectrum bars and synced lyrics.": "Lecture en cours, barres de spectre et paroles synchronisées." } },
+  "es": { "catalog": { "Music visualizer": "Visualizador musical", "Now playing, spectrum bars and synced lyrics.": "Reproducción en curso, barras de espectro y letras sincronizadas." } },
+  "it": { "catalog": { "Music visualizer": "Visualizzatore musicale", "Now playing, spectrum bars and synced lyrics.": "Brano in riproduzione, barre dello spettro e testi sincronizzati." } },
+  "pt": { "catalog": { "Music visualizer": "Visualizador de música", "Now playing, spectrum bars and synced lyrics.": "Reprodução atual, barras do espectro e letras sincronizadas." } },
+  "pt-BR": { "catalog": { "Music visualizer": "Visualizador de música", "Now playing, spectrum bars and synced lyrics.": "Faixa em reprodução, barras do espectro e letras sincronizadas." } },
+  "ro": { "catalog": { "Music visualizer": "Vizualizator muzical", "Now playing, spectrum bars and synced lyrics.": "Piesa redată, bare de spectru și versuri sincronizate." } },
+  "nl": { "catalog": { "Music visualizer": "Muziekvisualisatie", "Now playing, spectrum bars and synced lyrics.": "Huidig nummer, spectrumbalken en gesynchroniseerde songteksten." } },
+  "pl": { "catalog": { "Music visualizer": "Wizualizacja muzyki", "Now playing, spectrum bars and synced lyrics.": "Odtwarzany utwór, słupki widma i zsynchronizowany tekst." } },
+  "ru": { "catalog": { "Music visualizer": "Музыкальный визуализатор", "Now playing, spectrum bars and synced lyrics.": "Текущий трек, полосы спектра и синхронизированный текст песни." } },
+  "el": { "catalog": { "Music visualizer": "Οπτικοποίηση μουσικής", "Now playing, spectrum bars and synced lyrics.": "Τρέχον κομμάτι, μπάρες φάσματος και συγχρονισμένοι στίχοι." } },
+  "vi": { "catalog": { "Music visualizer": "Trình trực quan hóa nhạc", "Now playing, spectrum bars and synced lyrics.": "Bài đang phát, thanh phổ âm thanh và lời bài hát đồng bộ." } },
+  "zh": { "catalog": { "Music visualizer": "音乐可视化", "Now playing, spectrum bars and synced lyrics.": "正在播放、频谱条和同步歌词。" } },
+  "ja": { "catalog": { "Music visualizer": "音楽ビジュアライザー", "Now playing, spectrum bars and synced lyrics.": "再生中の曲、スペクトラムバー、同期歌詞。" } },
+  "ko": { "catalog": { "Music visualizer": "음악 시각화", "Now playing, spectrum bars and synced lyrics.": "재생 중인 곡, 스펙트럼 막대, 동기화된 가사." } },
+  "id": { "catalog": { "Music visualizer": "Visualisator musik", "Now playing, spectrum bars and synced lyrics.": "Lagu yang sedang diputar, batang spektrum, dan lirik tersinkronisasi." } },
+  "th": { "catalog": { "Music visualizer": "การแสดงภาพเพลง", "Now playing, spectrum bars and synced lyrics.": "เพลงที่กำลังเล่น แถบสเปกตรัม และเนื้อเพลงตามจังหวะ" } },
+  "uk": { "catalog": { "Music visualizer": "Візуалізація музики", "Now playing, spectrum bars and synced lyrics.": "Поточна композиція, смуги спектра й синхронізований текст пісні." } },
+  "hi": { "catalog": { "Music visualizer": "संगीत विज़ुअलाइज़र", "Now playing, spectrum bars and synced lyrics.": "चल रहा गाना, स्पेक्ट्रम बार और समय से मेल खाते बोल।" } },
+  "cs": { "catalog": { "Music visualizer": "Vizualizace hudby", "Now playing, spectrum bars and synced lyrics.": "Přehrávaná skladba, sloupce spektra a synchronizované texty písní." } },
+  "ar": { "catalog": { "Music visualizer": "عرض طيف الموسيقى", "Now playing, spectrum bars and synced lyrics.": "المقطع قيد التشغيل وأعمدة الطيف وكلمات الأغاني المتزامنة." } },
+  "zh-Hant": { "catalog": { "Music visualizer": "音樂視覺化", "Now playing, spectrum bars and synced lyrics.": "播放中的曲目、頻譜條和同步歌詞。" } }
+}));

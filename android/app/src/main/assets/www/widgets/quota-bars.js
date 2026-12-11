@@ -25,7 +25,8 @@ export function quotaBars(limits) {
       tick.style.left = (pace.elapsed * 100).toFixed(1) + '%'; // how far through its window the limit is, as on the ring
       track.append(tick);
     }
-    const reset = fmtReset(l.resetsAt);
+    // a monthly spend has no reset time: the amount ("$103.09 / $600.00") goes there instead, as on the ring
+    const reset = fmtReset(l.resetsAt) || quotaText(l.resetDescription) || null;
     bars.append(h('span', 'q-bar-label', quotaText(l.label)), track, h('span', 'q-bar-pct', String(Math.round(l.percent)), h('small', null, '%')));
     // the second line only when there is something to say (a monthly spend has neither a reset nor a pace);
     // append() would write a null as the text "null"

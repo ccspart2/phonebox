@@ -4,7 +4,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using PhoneBox.Agent;
 
-var endpoint = AgentEndpoint.FromArgs(args);
+// absolute from here on: a bare file name ("--config profile.json") has no folder, and the files kept next to the
+// config (the Spotify login, backups) need one
+var configPath = Path.GetFullPath(args.SkipWhile(a => a != "--config").Skip(1).FirstOrDefault() ?? AppPaths.ConfigPath);
+var configDir = Path.GetDirectoryName(configPath) ?? AppPaths.ConfigDir;
+// the saved port (#682); --port wins over it
+var endpoint = AgentEndpoint.FromArgs(args, () => AgentEndpoint.SavedPort(configPath));
 var Port = endpoint.Port;
 string[] SameOrigins = [$"http://127.0.0.1:{Port}", $"http://localhost:{Port}"];
 
@@ -14,6 +19,13 @@ if (args.Contains("--print-install-dir"))
     var ignoreAt = Array.IndexOf(args, "--write-ignored-usb");
     if (ignoreAt >= 0 && (ignoreAt + 1 >= args.Length || !AppPaths.TryWriteIgnoredUsb(args[ignoreAt + 1])))
     {
+        Environment.ExitCode = 1;
+        return;
+    }
+    // the local port for setup (#682): --write-port and --save-port (see InstallerPort.cs)
+    if (InstallerPort.Run(args, configPath, defaultConfig: !args.Contains("--config")) is { } portError)
+    {
+        Console.Error.WriteLine(portError);
         Environment.ExitCode = 1;
         return;
     }
@@ -30,7 +42,10 @@ try { firstInstance = single.WaitOne(waitMs); }
 catch (AbandonedMutexException) { firstInstance = true; }
 if (!firstInstance)
 {
-    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($"http://127.0.0.1:{Port}/") { UseShellExecute = true }); } catch { }
+    // the installed agent listens on the port it started on: a port saved since then waits for its restart (#682)
+    var running = endpoint.FromArgument ? endpoint
+        : endpoint with { Port = HookPorts.ReadPort(Path.Combine(configDir, HookPorts.RunningPortFile)) ?? endpoint.Port };
+    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(running.SettingsUrl) { UseShellExecute = true }); } catch { }
     return;
 }
 
@@ -39,12 +54,8 @@ if (!firstInstance)
 using var hangupGuard = OperatingSystem.IsWindows() ? null : HangupGuard.Install(HangupGuard.HasTerminal());
 
 if (!args.Contains("--config")) AppPaths.EnsureConfig();
-// absolute from here on: a bare file name ("--config profile.json") has no folder, and the files kept next to the
-// config (the Spotify login, backups) need one
-var configPath = Path.GetFullPath(args.SkipWhile(a => a != "--config").Skip(1).FirstOrDefault() ?? AppPaths.ConfigPath);
-var configDir = Path.GetDirectoryName(configPath) ?? AppPaths.ConfigDir;
 AppPaths.RestrictConfig(configPath);
-var configStore = new ConfigStore(configPath);
+var configStore = new ConfigStore(configPath, ConfigStore.DefaultStatInterval);
 configStore.PersistGenerated(); // keep the Wi-Fi token stable across restarts
 var lanCfg = configStore.Get().Lan;
 // a port Windows reserves or another program holds would stop the whole agent when it starts listening: Wi-Fi stays off
@@ -54,7 +65,10 @@ var lanCert = lanCfg.Enabled && lanCfg.Port != Port && lanPortProblem is null ? 
 var activeLanPort = lanCert is not null ? lanCfg.Port : (int?)null;
 // USB uses the same certificate as Wi-Fi; the agent hands its fingerprint to the app over adb (see UsbLink.cs)
 var usbCert = lanCert ?? Lan.Certificate(configDir);
-var usb = new UsbLink(UsbLink.FreeLoopbackPort(), Lan.Fingerprint(usbCert));
+var usbPort = UsbLink.FreeLoopbackPort();
+// a saved port in the system's ephemeral range could come back here once in a long while (it is not bound yet)
+while (usbPort == Port) usbPort = UsbLink.FreeLoopbackPort();
+var usb = new UsbLink(usbPort, Lan.Fingerprint(usbCert));
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -84,7 +98,10 @@ builder.Services.AddSingleton(usb);
 builder.Services.AddSingleton<AudioControl>();
 builder.Services.AddSingleton<AppCatalog>();
 builder.Services.AddSingleton(_ => new ShortcutIconUploads(Path.Combine(configDir, "icons")));
+builder.Services.AddSingleton(_ => new SoundUploads(Path.Combine(configDir, "sounds")));
 builder.Services.AddSingleton(_ => new WallpaperStore(configDir));
+builder.Services.AddSingleton(_ => new FontStore(configDir));
+builder.Services.AddSingleton(_ => new PagePictures(Path.Combine(configDir, "page-pictures")));
 builder.Services.AddSingleton<PairingCodes>();
 // The iOS app's cable link: usbmuxd reaches the app's loopback relay, and each authenticated pipe carries the
 // panel's TLS to the Wi-Fi listener above (see IosUsbBridge). It starts on its own and is quiet without an iPhone.
@@ -126,6 +143,7 @@ if (OperatingSystem.IsLinux()) builder.Services.AddHostedService<SessionEnvironm
 #endif
 builder.Services.AddSingleton<CommandRunner>();
 builder.Services.AddSingleton<ApprovalStore>();
+builder.Services.AddSingleton<CopilotApprovals>();
 builder.Services.AddSingleton<HomeAssistant>();
 builder.Services.AddSingleton<AppConsole>();
 builder.Services.AddSingleton<Dictation>();
@@ -137,6 +155,7 @@ AddMonitor<LlamaSwapMonitor>(builder.Services);
 AddMonitor<ProcessMonitor>(builder.Services);
 AddMonitor<SessionMonitor>(builder.Services);
 AddMonitor<OpenCodeApprovals>(builder.Services);
+AddMonitor<VibeApprovals>(builder.Services);
 AddMonitor<FeedMonitor>(builder.Services);
 builder.Services.AddSingleton<PhotoFrame>();
 builder.Services.AddSingleton<CameraFeeds>();
@@ -157,6 +176,10 @@ AddMonitor<MqttConnection>(builder.Services);
 AddMonitor<KlipperMonitor>(builder.Services);
 AddMonitor<GitHubStars>(builder.Services);
 AddMonitor<BambuMonitor>(builder.Services);
+AddMonitor<OctoPrintMonitor>(builder.Services);
+AddMonitor<WebsiteMonitor>(builder.Services);
+AddMonitor<TrelloMonitor>(builder.Services);
+AddMonitor<ComputerTime>(builder.Services);
 builder.Services.AddSingleton<SteamLibrary>();
 // covers from the Steam store for the games found outside Steam: asked only while a widget's option is on (checked per request)
 builder.Services.AddSingleton(sp => new GameCovers(sp.GetRequiredService<ILogger<GameCovers>>(),
@@ -174,6 +197,13 @@ builder.Services.AddSingleton(sp => new HostFailure(() => sp.GetServices<IHosted
 builder.Services.AddHostedService(sp => sp.GetRequiredService<HostFailure>());
 
 var app = builder.Build();
+
+// Spectrum bars in Now playing mode follow the shown player's own sound (ControlDeck maps it to its processes)
+{
+    var spectrumDeck = app.Services.GetRequiredService<ControlDeck>();
+    var spectrumMedia = app.Services.GetRequiredService<MediaMonitor>();
+    app.Services.GetRequiredService<SpectrumAnalyzer>().PlayerPids = () => spectrumDeck.ShownPlayerPids(spectrumMedia.Peek());
+}
 // #710: a local port another program holds, or one Windows reserves, stopped the agent as it started, silently, and the
 // background services' cancellations buried the reason in the log. Checked before anything starts, so the reason is the only line.
 var portProblem = Lan.PortProblem(Port, IPAddress.Loopback);
@@ -213,6 +243,7 @@ Shortcuts.OnLocked = cfgNow =>
 
 ControlDeck.MapState(app);
 ControlDeck.MapLevels(app);
+app.Services.GetRequiredService<ControlDeck>().RestoreEqualizer();
 app.MapPost("/api/controls/command/{kind}", async (string kind, string? id, string? op, int? value, bool? muted,
     string? lease, ControlDeck deck, CancellationToken ct) => Results.Json(await deck.Act(kind, id, op, value, muted, lease, ct)));
 app.MapGet("/api/controls/listen", async (HttpRequest req, HttpResponse response, string? widget, ControlDeck deck, CancellationToken ct) =>
@@ -230,13 +261,17 @@ app.MapGet("/api/controls/radio-logo", async (string? id, ControlDeck deck, Http
     return Results.Bytes(logo.Value.Bytes, logo.Value.Mime);
 });
 app.MapGet("/api/controls/spotify/state", async (SpotifyControl spotify, CancellationToken ct) => Results.Json(await spotify.Snapshot(ct)));
-app.MapPost("/api/controls/spotify/action/{action}", async (string action, string? id, SpotifyControl spotify, ControlDeck deck, CancellationToken ct) =>
+app.MapGet("/api/controls/spotify/library", async (string? view, string? id, int? page, SpotifyControl spotify, CancellationToken ct) =>
+    Results.Json(await spotify.Library(view, id, page ?? 0, ct)));
+app.MapPost("/api/controls/spotify/action/{action}", async (string action, string? id, string? playlist, SpotifyControl spotify, ControlDeck deck, CancellationToken ct) =>
 {
-    var res = action is "play-queued" or "playlist"
+    var focus = action is "play-queued" or "playlist" or "play-playlist" or "play-track" or "play" or "next" or "prev";
+    // pause waits behind a play that's still running, so the last tap wins; it doesn't stop the radios
+    var res = focus || action == "pause"
         ? await deck.RunWithMediaFocusAsync(async token =>
         {
-            var result = await spotify.Act(action, id, token);
-            if (result.Ok) deck.StopAllRadios();
+            var result = await spotify.Act(action, id, token, playlist);
+            if (result.Ok && focus) deck.StopAllRadios();
             return result;
         }, ct)
         : await spotify.Act(action, id, ct);
@@ -400,6 +435,9 @@ app.MapGet("/api/lan", (ConfigStore cfg) => Results.Json(new
     portProblem = lanPortProblem,
     hosts = Lan.Addresses(),
     fingerprint = lanCert is null ? null : Lan.Fingerprint(lanCert),
+    // a new saved local port applies at the next start too (the page then waits for it there); a development agent
+    // keeps its --port
+    localPortRestart = endpoint.FromArgument || cfg.Get().Port == Port ? (int?)null : cfg.Get().Port,
 }));
 
 app.MapGet("/api/update", (UpdateService upd, ConfigStore cfg, HttpRequest req) =>
@@ -417,6 +455,8 @@ app.MapGet("/api/update/changelog", async (UpdateService upd, HttpRequest req, C
         ? Results.Json(changelog)
         : Results.Json(new { error = "Could not read the release notes from GitHub." }, statusCode: StatusCodes.Status502BadGateway));
 app.MapPost("/api/update/apply", (UpdateService upd) => { _ = Task.Run(() => upd.ApplyAsync()); return Results.Accepted(); });
+// The phone app updating itself over the paired link (#1274); see UpdateService.PhoneApkResult.
+app.MapGet("/api/app/apk", (HttpRequest req, UpdateService upd) => UpdateService.PhoneApkResult(req, upd));
 
 app.MapPost("/api/restart", (IHostApplicationLifetime life) =>
 {
@@ -437,57 +477,78 @@ app.MapGet("/panel/{*file}", (string? file, HttpRequest req) =>
 {
     if (string.IsNullOrEmpty(file) && !req.Path.Value!.EndsWith('/')) return Results.Redirect("/panel/" + req.QueryString);
     file = string.IsNullOrEmpty(file) ? "index.html" : file;
-    // index.html, main.js, style.css… and the widget modules in widgets/
-    if (!System.Text.RegularExpressions.Regex.IsMatch(file, @"^(widgets/)?[A-Za-z0-9_.-]+$") || file.Contains("..")) return Results.NotFound();
-    var type = Path.GetExtension(file) switch
-    {
-        ".html" => "text/html; charset=utf-8",
-        ".js" => "text/javascript; charset=utf-8",
-        ".css" => "text/css; charset=utf-8",
-        _ => "application/octet-stream",
-    };
+    // index.html, main.js, style.css…, the widget modules in widgets/ and the font files in fonts/ (PanelFiles)
+    if (PanelFiles.ContentType(file) is not { } type) return Results.NotFound();
     return AppPaths.Resource("www/" + file) is { } s ? Results.Stream(s, type) : Results.NotFound();
+});
+// The page that shares a browser tab with a Camera widget (Settings › General › Cameras › Share a tab); local port only
+app.MapGet("/cast", (HttpRequest req) =>
+{
+    if (req.HttpContext.Connection.LocalPort != Port) return Results.NotFound();
+    using var s = AppPaths.Resource("cast.html")!;
+    using var r = new StreamReader(s);
+    return Results.Content(r.ReadToEnd(), "text/html; charset=utf-8");
 });
 app.MapGet("/favicon.ico", () => AppPaths.Resource("phonebox.ico") is { } s ? Results.Stream(s, "image/x-icon") : Results.NotFound());
 
 // The version lets the settings page save only over what it loaded (X-Config-Version, see ConfigStore.Save).
 app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res) =>
 {
-    var config = cfg.Get();
+    var (config, version) = cfg.GetLive();
     var settings = JsonSerializer.SerializeToNode(config, ConfigStore.WriteOpts)!.AsObject();
     // Only a same-origin browser fetch from the desktop settings page gets the keys and tokens (see SettingsSecrets).
     if (!SettingsSecrets.IsSettingsPage(req.HttpContext.Connection.LocalPort == Port, req.Headers)) SettingsSecrets.Redact(settings);
     // the MQTT password is write-only for everyone, the desktop settings page included: it gets "passwordSet" instead
     MqttConfig.Redact(settings);
     SlackConfig.Redact(settings); // the Slack token too: "tokenSet" instead
+    OllamaConfig.Redact(settings); // and the Ollama API key: "apiKeySet" instead
+    ZaiConfig.Redact(settings); // and the Z.ai API key: "apiKeySet" instead
     KlipperConfig.Redact(settings); // and each Klipper printer's API key: "apiKeySet" instead
     BambuConfig.Redact(settings); // and each Bambu printer's access code: "accessCodeSet" instead
-    res.Headers["X-Config-Version"] = cfg.Version.ToString();
+    OctoPrintConfig.Redact(settings); // and each OctoPrint printer's API key: "apiKeySet" instead
+    TrelloConfig.Redact(settings); // and the Trello key and token: "keySet" and "tokenSet" instead
+    res.Headers["X-Config-Version"] = version.ToString(CultureInfo.InvariantCulture);
     return Results.Text(settings.ToJsonString(ConfigStore.WriteOpts), "application/json; charset=utf-8");
 });
 
-app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck deck, PhotoFrame photos, CameraFeeds cameras, ShortcutIconUploads icons, ILogger<Program> log, CancellationToken ct) =>
+app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck deck, PhotoFrame photos, CameraFeeds cameras, ShortcutIconUploads icons, PagePictures pagePictures, ILogger<Program> log, CancellationToken ct) =>
 {
     if (req.ContentType?.StartsWith("application/json") != true) return Results.StatusCode(415);
     using var r = new StreamReader(req.Body);
     long? expected = long.TryParse(req.Headers["X-Config-Version"], out var v) ? v : null; // scripts may leave it out
     var body = await r.ReadToEndAsync();
-    if (LanPortCollidesWithLocal(body, Port))
-        return Results.BadRequest(new { error = $"Wi-Fi port cannot be the same as the local port ({Port})" });
     AgentConfig? proposed = null;
     try { proposed = JsonSerializer.Deserialize<AgentConfig>(body, ConfigStore.ReadOpts); }
     catch (JsonException) { }
+    var current = cfg.GetLive().Config;
+    // a bad port would otherwise turn into 8765 without a word, a taken one would stop the agent at its restart, and one
+    // equal to the Wi-Fi port would leave Wi-Fi off. The agent's own listeners are not checked: the Wi-Fi port, which the
+    // same save may move, is checked against the new local port below
+    List<int> ours = [Port, current.Port, usb.Port];
+    if (activeLanPort is { } lanPort) ours.Add(lanPort);
+    if (AgentEndpoint.SaveError(body, ours, p => Lan.PortProblem(p, IPAddress.Loopback),
+            p => ListeningPorts.ProgramOn(IPAddress.Loopback, p)) is { } portError)
+        return Results.BadRequest(new { error = portError });
+    // both apply at the next start: a save that moves the local port may give its old one to Wi-Fi
+    var nextLocalPort = endpoint.PortAfterRestart(body);
+    if (LanPortCollidesWithLocal(body, nextLocalPort))
+        return Results.BadRequest(new { error = $"Wi-Fi port cannot be the same as the local port ({nextLocalPort})" });
     // /api/settings redacts the keys and tokens for callers that are not the same-origin desktop page.
     // Keep the configured ones if that redacted (or older) client sends them back as missing/null.
-    if (SettingsSecrets.Keep(proposed, cfg.Get(), body))
+    if (SettingsSecrets.Keep(proposed, current, body))
         body = JsonSerializer.Serialize(proposed, ConfigStore.WriteOpts);
     // after the stored keys are back in: a webhook key equal to a Wi-Fi key that was left out counts too
     if (LanKeysShared(body))
         return Results.BadRequest(new { error = "The Wi-Fi key and the webhook key must be different: make a new key for one of them" });
-    // the page never has the MQTT password, the Slack token or the printers' keys and codes: a save without one keeps it
+    // the page never has the MQTT password, the Slack token, the Ollama key or the printers' keys and codes: a save without one keeps it
     // (a printer's only for the printer at the address it was saved for), an empty one removes it
-    if (ConfigStore.KeepWriteOnly(proposed, cfg.Get()))
+    if (ConfigStore.KeepWriteOnly(proposed, current))
         body = JsonSerializer.Serialize(proposed, ConfigStore.WriteOpts);
+    // a typed site that cannot be used must not be dropped on save: report it while the user can still fix it
+    if (WebsiteConfig.Invalid(proposed?.Websites) is { } siteError)
+        return Results.BadRequest(new { error = siteError });
+    if (ComputerTimeConfig.Invalid(proposed?.ComputerTime) is { } timeError)
+        return Results.BadRequest(new { error = timeError });
     if (proposed?.Steam is { } steam)
     {
         steam.SteamId = string.IsNullOrWhiteSpace(steam.SteamId) ? null : steam.SteamId.Trim();
@@ -508,7 +569,16 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
     }
     string? err;
     long savedVersion;
-    lock (IconCommit) err = cfg.Save(body, expected, out savedVersion);
+    lock (IconCommit)
+    {
+        var pagesBefore = cfg.Get().Pages.Select(p => p.Id).ToList();
+        err = cfg.Save(body, expected, out savedVersion);
+        // a removed page's picture goes with it, even when a new page in the same save is given its freed id
+        if (err is null)
+            pagePictures.SettingsSaved(pagesBefore,
+                (proposed?.Pages ?? []).Where(p => p is not null).Select(p => ConfigStore.ExplicitPageId(p.Id)).Where(id => id != ""),
+                () => cfg.Get().Pages.Select(p => p.Id));
+    }
     if (err == ConfigStore.Conflict) return Results.Json(new { error = err }, statusCode: StatusCodes.Status409Conflict);
     if (err is not null) return Results.BadRequest(new { error = err });
     deck.StopDisabledControls();
@@ -521,7 +591,8 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
     return Results.Ok(new { version = savedVersion.ToString(CultureInfo.InvariantCulture) });
 });
 
-// Narrow write path for the phone: only the text of a Note widget may be changed.
+// Narrow write paths for the phone. This one changes only the text of a Note widget (NoteEdit); the two below change
+// only a Discord widget's favourites and a Checklist widget's items.
 // The text travels in the query string: the Android proxy forwards no request body.
 app.MapPost("/api/widget/{pageId}/{widgetId}/note", (string pageId, string widgetId, string? text, string? version, ConfigStore cfg) =>
 {
@@ -539,7 +610,7 @@ app.MapPost("/api/widget/{pageId}/{widgetId}/note", (string pageId, string widge
     };
 });
 
-// The phone's other narrow write: a Discord widget's favourite servers and voice channels. Only an id the agent itself
+// Another narrow write: a Discord widget's favourite servers and voice channels. Only an id the agent itself
 // reported, only into that widget's two lists (DiscordFavorites). Query string only, like the note above.
 app.MapPost("/api/widget/{pageId}/{widgetId}/discord-favorite", (string pageId, string widgetId, string? kind, string? id, bool? on, string? version, ConfigStore cfg, DiscordMonitor dc) =>
 {
@@ -550,6 +621,23 @@ app.MapPost("/api/widget/{pageId}/{widgetId}/discord-favorite", (string pageId, 
     return r.Status switch
     {
         200 => Results.Ok(new { version = r.Version }),
+        404 => Results.NotFound(new { error = r.Error }),
+        409 => Results.Json(new { error = r.Error }, statusCode: StatusCodes.Status409Conflict),
+        _ => Results.BadRequest(new { error = r.Error }),
+    };
+});
+
+// The last narrow write: one item of a Checklist widget added, renamed or removed (ChecklistEdit), only into that
+// widget's items. Query string only, like the note above; a rename or remove names the item by its index and its text.
+app.MapPost("/api/widget/{pageId}/{widgetId}/checklist", (string pageId, string widgetId, string? op, string? index, string? text, string? expect, string? version, ConfigStore cfg) =>
+{
+    // always over the settings the phone has loaded, never over whatever is current: no version is refused (ChecklistEdit)
+    long? expected = long.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
+    ChecklistEdit.Result r;
+    lock (IconCommit) r = ChecklistEdit.Apply(cfg, pageId, widgetId, op, index, text, expect, expected);
+    return r.Status switch
+    {
+        200 => Results.Ok(new { version = r.Version, items = r.Items }),
         404 => Results.NotFound(new { error = r.Error }),
         409 => Results.Json(new { error = r.Error }, statusCode: StatusCodes.Status409Conflict),
         _ => Results.BadRequest(new { error = r.Error }),
@@ -663,9 +751,16 @@ app.MapPost("/api/notify", async (HttpRequest req, PushStore push) =>
     return Results.Json(push.Emit("notify", payload));
 });
 
-// ?countdown=0 switches at once; otherwise the phone counts down like for a rule.
-app.MapPost("/api/goto/{page}", (string page, int? countdown, PushStore push) =>
-    Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { page, countdown = countdown is { } c ? Math.Clamp(c, 0, 30) : (int?)null }))));
+// ?countdown=0 switches at once; otherwise the phone counts down like for a rule. ?device=<id>, once per phone, switches
+// only those phones (Open on phone in the settings, #1320); without it every phone switches.
+app.MapPost("/api/goto/{page}", (string page, int? countdown, HttpRequest req, PushStore push) =>
+{
+    var count = countdown is { } c ? Math.Clamp(c, 0, 30) : (int?)null;
+    var devices = PanelEvent.DeviceIds(req.Query["device"]);
+    return Results.Json(push.Emit("goto", devices is null
+        ? JsonSerializer.SerializeToElement(new { page, countdown = count })
+        : JsonSerializer.SerializeToElement(new { page, countdown = count, devices })));
+});
 
 // "next" and "prev" are relative: only the phone knows which page it shows, and it clamps at the edges (#616).
 // The payload carries a "step" field, not a "page": a page id called "next" must keep meaning that page.
@@ -679,24 +774,26 @@ app.MapPost("/api/refresh", (bool? reload, PushStore push) =>
 });
 
 // ---------------------------------------------------------------- phone panel API
-object State(IServiceProvider sp, long? ev, bool includeAndroid = true)
+object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? device = null)
 {
     var upd = sp.GetRequiredService<UpdateService>();
     var push = sp.GetRequiredService<PushStore>();
     return new
     {
-        update = upd.Status(includeAndroid) is { } u && (u.AppUpdate || u.AgentUpdate) ? new { latest = u.Latest, app = u.AppUpdate, agent = u.AgentUpdate } : null,
+        update = upd.Status(includeAndroid) is { } u && (u.AppUpdate || u.AgentUpdate) ? new { latest = u.Latest, app = u.AppUpdate, agent = u.AgentUpdate, wifiApk = includeAndroid && upd.WifiApk } : null,
         ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
         host = Environment.MachineName,
         os = AppPaths.Os, // the Trackpad's gesture vibration is only for the computers that act on a gesture (macOS)
         cfgVersion = sp.GetRequiredService<ConfigStore>().Version.ToString(),
         pushVersion = push.Version,
         evSeq = push.Seq,
-        events = ev is { } since ? push.Since(since) : [],
-        pc = sp.GetRequiredService<SystemMonitor>().Snapshot(),
+        events = ev is { } since ? push.Since(since).Where(e => e.Reaches(device)).ToList() : [],
+        pc = sp.GetRequiredService<SystemMonitor>().Read(), // a panel reads it: GPU data is wanted (#1474)
         // the last reading only: a widget that shows the media asks for fresh ones through GET /api/media (#523)
         media = sp.GetRequiredService<ControlDeck>().EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek()),
         audio = sp.GetRequiredService<AudioControl>().Snapshot(),
+        // the playing app's own volume for Now Playing (null: no mixer session of its own, the row shows `audio`)
+        mediaAudio = sp.GetRequiredService<ControlDeck>().MediaAppAudio(sp.GetRequiredService<ControlDeck>().EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek())),
         ping = sp.GetRequiredService<PingMonitor>().Snapshot(),
         rules = sp.GetRequiredService<RuleEngine>().Active(),
         rulesPaused = sp.GetRequiredService<RuleEngine>().PausedUntil(),
@@ -740,13 +837,42 @@ app.MapGet("/api/photos/{id}/name", (string id, string? widget, HttpRequest req,
 // Camera widget: the latest picture of the camera a widget shows, as a JPEG. Pulling a camera starts with these requests
 // and stops a few seconds after the last one; without a fresh picture the answer is a state, never an older picture.
 // "fresh" is read as text, not bound as a bool: a value the bool binder can't parse ("1") would answer 400 instead
-app.MapGet("/api/camera", (string? widget, string? fresh, HttpRequest req, HttpResponse res, CameraFeeds cameras) =>
+app.MapGet("/api/camera", (string? widget, string? fresh, string? screen, HttpRequest req, HttpResponse res, CameraFeeds cameras) =>
 {
-    var (status, jpeg, state) = cameras.Frame(req.Headers["X-PhoneBox-Device"].ToString(), widget, fresh is "true" or "1");
+    // the screen goes over Wi-Fi only when allowed (#1131): the port says the route, and on the adb tunnel the phone's own
+    // key says whether it is on a cable or on Wireless debugging. An iPhone's USB link arrives on the Wi-Fi port
+    // (IosUsbBridge), so it counts as Wi-Fi here, the stricter side
+    var port = req.HttpContext.Connection.LocalPort;
+    var route = CameraFeeds.RouteOf(port, usb.Port, Port, port == usb.Port ? usb.SerialsOf(req.Headers.Authorization) : []);
+    // "screen=1": the panel shows the Screen sign over this camera's pictures, so it may be sent the screen (and only then)
+    var (status, jpeg, state) = cameras.Frame(req.Headers["X-PhoneBox-Device"].ToString(), widget, fresh is "true" or "1", route, screenSign: screen is "1");
     res.Headers.CacheControl = "no-store";
     res.Headers["X-Content-Type-Options"] = "nosniff";
     if (status == 204) return Results.NoContent(); // no newer picture than the one this widget has
     return jpeg is null ? Results.Json(new { state }, statusCode: status) : Results.Bytes(jpeg, "image/jpeg");
+});
+// A browser tab shared as a camera: the /cast page on this computer sends its pictures here (a JPEG body), or an empty
+// body to ask whether a Camera widget wants that tab now. Local port only (not in Lan.AllowedOverLan): the pictures
+// come from this computer's own browser, where the user picked the tab in the browser's own sharing prompt
+app.MapPost("/api/camera/tab", async (string? id, HttpRequest req, CameraFeeds cameras, CancellationToken ct) =>
+{
+    if (req.HttpContext.Connection.LocalPort != Port) return Results.NotFound();
+    if (req.ContentLength > CameraFeeds.MaxTabFrame) return Results.StatusCode(413);
+    byte[]? jpeg = null;
+    if (req.ContentLength is null or > 0)
+    {
+        using var buf = new MemoryStream();
+        var chunk = new byte[64 * 1024];
+        int n;
+        while ((n = await req.Body.ReadAsync(chunk, ct)) > 0)
+        {
+            if (buf.Length + n > CameraFeeds.MaxTabFrame) return Results.StatusCode(413);
+            buf.Write(chunk, 0, n);
+        }
+        if (buf.Length > 0) jpeg = buf.ToArray();
+    }
+    var (status, wanted) = cameras.PushTab(id, jpeg);
+    return Results.Json(new { wanted }, statusCode: status);
 });
 app.MapPost("/api/feeds/open", (string? id, FeedMonitor feeds) =>
     feeds.Open(id) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
@@ -801,6 +927,46 @@ app.MapGet("/api/bambu", (BambuMonitor bambu, ConfigStore cfg) =>
     Results.Json(new { enabled = cfg.Get().Bambu.Enabled, printers = bambu.Snapshot() }));
 app.MapPost("/api/bambu/test", async (BambuPrinter body, ConfigStore cfg, CancellationToken ct) =>
     Results.Json(await BambuMonitor.TestAsync(BambuConfig.ForTest(body, cfg.Get().Bambu), ct)));
+// OctoPrint printers: each printer's name, the connection's state and its last state, for the OctoPrint printer widget
+// (never the address or the API key). The test, which asks the address typed in Settings, stays local.
+app.MapGet("/api/octoprint", (OctoPrintMonitor octo, ConfigStore cfg) =>
+{
+    var o = cfg.Get().OctoPrint; // one read: the switch and the printers come from the same save
+    return Results.Json(new { enabled = o.Enabled, printers = octo.Snapshot(o) });
+});
+app.MapPost("/api/octoprint/test", async (OctoPrintPrinter body, ConfigStore cfg, CancellationToken ct) =>
+    Results.Json(await OctoPrintMonitor.TestTypedAsync(body, cfg.Get().OctoPrint, ct)));
+// Website status: each site's id, name and last result, for the Website status widget (never the address, which can carry
+// a token). The test, which checks the address typed in Settings, stays local.
+app.MapGet("/api/websites", (WebsiteMonitor sites, ConfigStore cfg) =>
+{
+    var w = cfg.Get().Websites; // one read: the switch and the sites come from the same save
+    return Results.Json(new { enabled = w.Enabled, sites = sites.Snapshot(w) });
+});
+// Task board: the cached Trello cards only (a phone request never calls Trello). The key and token stay on the computer.
+app.MapGet("/api/trello", (TrelloMonitor trello, ConfigStore cfg, HttpResponse res) =>
+{
+    res.Headers.CacheControl = "no-store";
+    var current = cfg.Get();
+    return Results.Json(new { enabled = current.Trello.Enabled, canOpen = TrelloMonitor.OpenAllowed(current), snapshot = trello.Snapshot() });
+});
+// Opens a card on this computer by its id, with the link the agent read for it (only with the asking widget's own option on).
+app.MapPost("/api/trello/open", (string? id, string? page, string? widget, TrelloMonitor trello) =>
+    trello.Open(id, page, widget) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
+app.MapPost("/api/websites/test", async (WebsiteSite body, CancellationToken ct) =>
+    Results.Json(await WebsiteMonitor.TestAsync(body, ct)));
+// Computer time: the totals and top apps one widget shows. The whole list of recorded apps and Clear are for Settings and stay local.
+app.MapGet("/api/computer-time", (string? widget, HttpRequest req, ComputerTime time) =>
+{
+    var (status, body) = time.State(req.Headers["X-PhoneBox-Device"].ToString(), widget);
+    return Results.Json(body, statusCode: status);
+});
+app.MapGet("/api/computer-time/apps", (ComputerTime time) => time.Recorded() is { } apps
+    ? Results.Json(new { apps })
+    : Results.Json(new { error = "The recorded times can't be read yet" }, statusCode: 503));
+app.MapPost("/api/computer-time/clear", (ComputerTime time) => time.Clear()
+    ? Results.Json(new { ok = true })
+    : Results.Json(new { error = "The recorded times could not be deleted from the disk yet; it tries again" }, statusCode: 503));
 app.MapPost("/api/mqtt/test", async (MqttConfig body, ConfigStore cfg, CancellationToken ct) =>
     Results.Json(await MqttConnection.TestAsync(MqttConfig.ForTest(body, cfg.Get().Mqtt), ct)));
 
@@ -815,9 +981,13 @@ app.MapPost("/api/immich/albums", async (ImmichAlbumsRequest body, PhotoFrame ph
 // Dictation (widget): text the phone recognized, typed into the app in front (only if that widget allows it).
 // The text is in the query: the phone's WebView sees no request bodies, so its transport (USB and Wi-Fi) sends POSTs
 // without one, like every other panel request. Kestrel's request line (16 KB) bounds it; request URLs aren't logged.
-app.MapPost("/api/dictate", async (string? widget, string? text, HttpRequest req, Dictation dictation, CancellationToken ct) =>
+// With key= (and mods=) instead of text=, it presses one key of the widget's key row (Dictation.Keys, Dictation.Mods).
+app.MapPost("/api/dictate", async (string? widget, string? text, string? key, string? mods, HttpRequest req, Dictation dictation, CancellationToken ct) =>
 {
-    var (status, error) = await dictation.TypeAsync(req.Headers["X-PhoneBox-Device"].ToString(), widget, text, ct);
+    var device = req.Headers["X-PhoneBox-Device"].ToString();
+    var (status, error) = key is null
+        ? await dictation.TypeAsync(device, widget, text, ct)
+        : await dictation.PressAsync(device, widget, key, mods, ct);
     return error is null ? Results.Ok(new { ok = true }) : Results.Json(new { error }, statusCode: status);
 });
 
@@ -876,10 +1046,20 @@ app.MapPost("/api/discord/chat/choose", (string? channel, DiscordMonitor dc) =>
     dc.ChatChoose(channel) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
 app.MapPost("/api/discord/chat/open", async (DiscordMonitor dc) =>
     await dc.ChatOpenAsync() is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
+// Soundboard (the Side by side layout's tab): the sounds you can play, read only while you are in a voice channel; a
+// sound plays only from that list and with the same Control as mute and deafen. code: why not, for the panel's language.
+app.MapGet("/api/discord/sounds", async (DiscordMonitor dc, CancellationToken ct) => Results.Json(await dc.SoundsAsync(ct)));
+app.MapPost("/api/discord/sound", async (string? id, string? guild, DiscordMonitor dc) =>
+    await dc.PlaySoundAsync(id, guild) is { } e ? Results.BadRequest(new { error = e.Error, code = e.Code }) : Results.Ok(new { ok = true }));
 // Ids go in the query string: the Android app lets image requests through by exact path (READ_ONLY_IMAGES).
 app.MapGet("/api/discord/img", async (string kind, string id, string hash, DiscordMonitor dc, CancellationToken ct) =>
     await dc.ImageAsync(kind, id, hash, ct) is { } img
         ? Results.File(img.Data, img.Type, lastModified: null, entityTag: null, enableRangeProcessing: false) : Results.NotFound());
+// The servers a phone has open in a Discord widget (comma-separated ids the agent listed), renewed while they stay open:
+// how many are in their voice channels is read too. Ids only, checked and capped before anything else; read-only and
+// bounded, so no Control option; ignored unless a widget on an enabled page shows channels.
+app.MapPost("/api/discord/watch", (string? guilds, DiscordMonitor dc) =>
+    Results.Json(new { watched = dc.Watch(DiscordFavorites.WatchIds(guilds, DiscordMonitor.MaxWatched)) }));
 app.MapPost("/api/discord/{action}", async (string action, string? channel, DiscordMonitor dc) =>
     await dc.ActAsync(action, channel) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
 
@@ -1041,7 +1221,7 @@ app.MapPost("/api/rules/pause", (int? minutes, RuleEngine rules) =>
 });
 
 app.MapGet("/api/state", (long? ev, HttpContext ctx) =>
-    Results.Json(State(ctx.RequestServices, ev, !RequestGate.IsIosApp(ctx.Request.Headers))));
+    Results.Json(State(ctx.RequestServices, ev, !RequestGate.IsIosApp(ctx.Request.Headers), ctx.Request.Headers["X-PhoneBox-Device"].ToString())));
 
 // Live stream (server-sent events) for the phone: "state" every second, "event" as soon as one happens, "work" when it
 // changes. The Android shell keeps one connection open instead of polling; the panel falls back to polling without it.
@@ -1057,6 +1237,7 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
     using var linked = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, life.ApplicationStopping);
     var ct = linked.Token;
     var isPhone = ctx.Request.Headers.ContainsKey("X-PhoneBox-App");
+    var device = ctx.Request.Headers["X-PhoneBox-Device"].ToString();
     var frames = RequestGate.IsIosApp(ctx.Request.Headers) ? iosStateFrames : stateFrames;
     var via = ctx.Connection.LocalPort == usb.Port ? "USB" : ctx.Connection.LocalPort == Port ? "local" : "Wi-Fi";
     log.LogInformation("live stream opened ({Who}, {Via})", isPhone ? "phone" : "other client", via);
@@ -1085,7 +1266,7 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
         var tick = 0;
         while (!ct.IsCancellationRequested)
         {
-            foreach (var e in push.Since(seq)) { await Send("event", e); seq = e.Seq; }
+            foreach (var e in push.Since(seq)) { if (e.Reaches(device)) await Send("event", e); seq = e.Seq; }
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             var tickDue = now >= next;
             var pokeDue = Volatile.Read(ref poked) == 1 && now - lastState >= 100;
@@ -1163,6 +1344,8 @@ app.MapPost(ClaudeHook.ContinuedEndpoint, async (HttpRequest req, ApprovalStore 
     catch (JsonException) { }
     return Results.Text("");
 });
+app.MapAiActivity(Port); // Claude Code's tool calls, for the Pet widget (its own hook, off until installed)
+app.MapPetSprites(configDir); // the Pet widget's characters from PNG frames
 app.MapGet("/api/claude/hook", (ConfigStore cfg) =>
 {
     // full paths are fine here: this endpoint answers the settings page on this computer only
@@ -1223,6 +1406,18 @@ app.MapPost(WorkBuddyHook.Endpoint, async (HttpRequest req, ConfigStore cfg, App
     var output = await ClaudeHook.HandleWorkBuddyAsync(input, cfg, approvals, sessions, req.HttpContext.RequestAborted);
     return output is null ? Results.Text("") : Results.Json(output);
 });
+// WorkBuddy's Elicitation hook (local only): a form or question while the user is away, which
+// otherwise just hangs the chat. Only the question text and the option labels are shown on the
+// phone; no answer in time leaves the form to WorkBuddy's own UI. The hook entry in the
+// settings file is set up by hand (see docs/WORKBUDDY.md).
+app.MapPost(WorkBuddyHook.ElicitationEndpoint, async (HttpRequest req, ConfigStore cfg, ApprovalStore approvals, SessionMonitor sessions) =>
+{
+    JsonElement input;
+    try { using var doc = await JsonDocument.ParseAsync(req.Body, cancellationToken: req.HttpContext.RequestAborted); input = doc.RootElement.Clone(); }
+    catch (JsonException) { return Results.Text(""); }
+    var output = await WorkBuddyElicitation.HandleAsync(input, cfg, approvals, sessions, req.HttpContext.RequestAborted);
+    return output is null ? Results.Text("") : Results.Json(output);
+});
 // The phone-safe facts (installed flag, approval switch) reach the phone inside the "work"
 // feed instead: this read would need the settings path in it (the local page names the file),
 // and that path carries the user's home folder — it never goes out, so the endpoint stays local.
@@ -1236,6 +1431,19 @@ app.MapGet("/api/workbuddy/always", () => WorkBuddyAlways.ForSettings() is { } l
 app.MapDelete("/api/workbuddy/always", (string? key) => WorkBuddyAlways.ForgetFromSettings(key)
     ? Results.Ok() : Results.StatusCode(StatusCodes.Status500InternalServerError));
 
+// GitHub Copilot CLI remote approval: the bridge registers a permissionRequest, polls it and may cancel it. These are webhook
+// paths (the webhook key reaches them over the Wi-Fi port); the decision itself only comes from the phone, below.
+app.MapPost(CopilotApprovals.Endpoint, async (HttpRequest req, CopilotApprovals copilot) =>
+{
+    if (await CopilotApprovals.ReadBody(req) is not { } body) return Results.BadRequest(new { error = "the body must be JSON of at most 64 KB" });
+    var (status, result) = copilot.Create(body);
+    return Results.Json(result, statusCode: status);
+});
+app.MapGet(CopilotApprovals.Endpoint + "/history", (CopilotApprovals copilot) => Results.Json(new { items = copilot.History() }));
+app.MapGet(CopilotApprovals.Endpoint + "/{id}", (string id, string? session, CopilotApprovals copilot) =>
+    copilot.Get(id, session) is { } state ? Results.Json(state) : Results.NotFound());
+app.MapDelete(CopilotApprovals.Endpoint + "/{id}", (string id, string? session, CopilotApprovals copilot) =>
+    copilot.Cancel(id, session) ? Results.Ok() : Results.NotFound());
 // Pi and Gentle Shell approve through a Pi extension PhoneBox writes into the agent's extensions folder: a tool call
 // that changes something waits for the phone, and only a Deny blocks it (no phone, no answer or PhoneBox closed leaves
 // the call alone, so the extension can stop a tool but never run one).
@@ -1283,57 +1491,59 @@ app.MapGet("/api/spectrum", (SpectrumAnalyzer spectrum) =>
 app.MapGet("/api/widget/{page}/{widget}", (string page, string widget, bool? force, CommandRunner runner) =>
     runner.Get(page, widget, force == true) is { } r ? Results.Json(r) : Results.NotFound());
 
-app.MapGet("/api/config", (ConfigStore cfg, HttpRequest req, ShortcutIconUploads icons, WallpaperStore wallpaper) =>
+app.MapGet("/api/config", (ConfigStore cfg, HttpRequest req, ShortcutIconUploads icons, SoundUploads sounds, WallpaperStore wallpaper, PagePictures pagePictures, FontStore font) =>
 {
-    var settings = cfg.Get();
+    var (settings, version) = cfg.GetLive();
     var standby = req.HttpContext.Connection.LocalPort == usb.Port && usb.MatchesPhone(settings.DeviceSerial, req.Headers.Authorization);
     return Results.Json(new
     {
-        version = cfg.Version.ToString(),
+        version = version.ToString(CultureInfo.InvariantCulture),
         config = settings.ToPublic(req.Headers["X-PhoneBox-Device"].ToString(),
-            s => icons.Revision(s.Id) is { } up ? (up, true) : (ShortcutIcons.Revision(s), false), wallpaper.Revision(), standby)
+            s => icons.Revision(s.Id) is { } up ? (up, true) : (ShortcutIcons.Revision(s), false), wallpaper.Revision(), standby,
+            pagePicture: pagePictures.Revision, soundRev: sounds.Revision, customFont: font.Info())
     });
 });
 
-// The panel's wallpaper (Settings › Display). The panel asks with ?v=<revision>, so the picture may be kept for good.
-app.MapGet("/api/wallpaper", (WallpaperStore wallpaper, HttpResponse res, string? v) =>
+// The custom font (Appearance › Font › Custom font), for widgets whose appearance font is "custom". The panel asks with
+// ?v=<revision>, so the file may be kept for good, like the wallpaper.
+app.MapGet("/api/font", (FontStore font, HttpResponse res, string? v) =>
 {
-    if (wallpaper.Read() is not { } found) return Results.NotFound();
-    // kept for good only when these very bytes are the revision asked for (the revision is their hash): an upload
-    // between the config and this request must not leave the new picture cached under the old revision's address
-    res.Headers.CacheControl = v == WallpaperStore.ContentRevision(found.Bytes).ToString(System.Globalization.CultureInfo.InvariantCulture)
-        ? "private, max-age=31536000, immutable" : "no-store";
+    if (font.Read(v) is not { } found) return Results.NotFound();
+    res.Headers.CacheControl = v is null ? "no-store" : "private, max-age=31536000, immutable";
     res.Headers.XContentTypeOptions = "nosniff";
     return Results.File(found.Bytes, found.ContentType);
 });
-// Uploading and removing it: under /api/settings, so local only like the rest of the settings API. The version bump
-// tells connected phones to load the config, and with it the new revision.
-app.MapPost("/api/settings/wallpaper", async (HttpRequest req, ConfigStore cfg, WallpaperStore wallpaper) =>
-{
-    var configVersion = req.Headers["X-Config-Version"].ToString();
-    if (cfg.VersionConflict(configVersion)) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
-    var bytes = await WallpaperStore.ReadBounded(req.Body);
-    lock (IconCommit)
-    {
-        if (cfg.VersionConflict(configVersion)) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
-        var before = wallpaper.Revision();
-        if (wallpaper.Save(bytes) is { } err)
-        {
-            // a save that failed halfway can still have changed the picture served: the panels must hear of it
-            if (wallpaper.Revision() == before) return Results.BadRequest(new { error = err });
-            cfg.Touch();
-            return Results.Json(new { error = err, version = cfg.VersionText }, statusCode: StatusCodes.Status409Conflict);
-        }
-        cfg.Touch();
-        return Results.Ok(new { version = cfg.VersionText });
-    }
-});
-app.MapDelete("/api/settings/wallpaper", (HttpRequest req, ConfigStore cfg, WallpaperStore wallpaper) =>
+// What the settings page shows and hands to its live preview; uploading and removing are local only like the
+// wallpaper's, and bump the settings version so connected phones load the new font.
+app.MapGet("/api/settings/font", (FontStore font) => Results.Json(new { font = PublicFont(font.Info()) }));
+app.MapPost("/api/settings/font", (HttpRequest req, ConfigStore cfg, FontStore font) => UploadFontAsync(req, cfg, font));
+app.MapDelete("/api/settings/font", (HttpRequest req, ConfigStore cfg, FontStore font) =>
 {
     lock (IconCommit)
     {
         if (cfg.VersionConflict(req.Headers["X-Config-Version"])) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
-        var error = wallpaper.Remove();
+        var error = font.Remove();
+        cfg.Touch(); // also when a file stayed: the panel must load whatever is there now
+        return error is null ? Results.Ok(new { version = cfg.VersionText })
+            : Results.Json(new { error, version = cfg.VersionText }, statusCode: StatusCodes.Status409Conflict);
+    }
+});
+
+// The panel's wallpaper (Settings › Display), or with ?page=<id> that page's own picture (its photo background's "A
+// picture for this page", Settings › Pages). The panel asks with ?v=<revision>, so the picture may be kept for good.
+app.MapGet("/api/wallpaper", (WallpaperStore wallpaper, PagePictures pagePictures, ConfigStore cfg, HttpResponse res, string? v, string? page) =>
+    WallpaperFile(wallpaper, pagePictures, cfg, res, v, page));
+// Uploading and removing it: under /api/settings, so local only like the rest of the settings API. The version bump
+// tells connected phones to load the config, and with it the new revision. A page picture needs a saved page.
+app.MapPost("/api/settings/wallpaper", (HttpRequest req, ConfigStore cfg, WallpaperStore wallpaper, PagePictures pagePictures, string? page) =>
+    UploadWallpaperAsync(req, cfg, wallpaper, pagePictures, page));
+app.MapDelete("/api/settings/wallpaper", (HttpRequest req, ConfigStore cfg, WallpaperStore wallpaper, PagePictures pagePictures, string? page) =>
+{
+    lock (IconCommit)
+    {
+        if (page is not null && !cfg.GetLive().Config.Pages.Any(p => p.Id == page)) return Results.NotFound(new { error = UnknownPage });
+        if (cfg.VersionConflict(req.Headers["X-Config-Version"])) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+        var error = page is null ? wallpaper.Remove() : pagePictures.Remove(page);
         cfg.Touch(); // also when a file stayed: the panel must load whatever is there now
         return error is null ? Results.Ok(new { version = cfg.VersionText })
             : Results.Json(new { error, version = cfg.VersionText }, statusCode: StatusCodes.Status409Conflict);
@@ -1354,7 +1564,8 @@ app.MapGet("/api/phones", (ConfigStore cfg) =>
         via = s?.Via,
         webView = s?.WebView,
         viewport = s?.Viewport,
-        webviewProblem = s is null ? null : WebViewDoctor.Diagnose(s.WebView, s.Model),
+        chromium = s?.Engine,
+        webviewProblem = s is null ? null : WebViewDoctor.Diagnose(s.WebView, s.Model, s.Engine),
         name = c.Phones.FirstOrDefault(p => p.Id == id)?.Name,
         pages = c.Phones.FirstOrDefault(p => p.Id == id)?.Pages,
     }).OrderByDescending(p => p.lastSeen ?? 0));
@@ -1380,6 +1591,44 @@ app.MapPost("/api/media/{action}", async (string action, long? ms, MediaMonitor 
     }, ct);
     StateSignal.Poke();
     return outcome.Ok ? Results.Json(new { ok = true, media = outcome.Media }) : Results.BadRequest();
+});
+
+// Now Playing swipes between the players that have a media session (Windows)
+app.MapPost("/api/media/select", async (int? step, MediaMonitor media, ControlDeck deck, ConfigStore cfg) =>
+{
+    // the same opt-in as the volume row: only while an enabled Now Playing widget allows controlling the player
+    if (!ControlDeck.MediaVolumeAllowed(cfg.Get())) return Results.NotFound();
+    var ok = await media.Select(step ?? 1);
+    if (ok) StateSignal.Poke();
+    return ok ? Results.Json(new { ok = true, media = deck.EffectiveMedia(media.Snapshot()) }) : Results.BadRequest();
+});
+
+// Now Playing's volume row: the playing app's own volume in the mixer (Chrome for a YouTube video, Spotify for
+// Spotify), not the whole computer's. A player without its own mixer session falls back to the master volume.
+app.MapPost("/api/media/volume", (int? level, string? op, MediaMonitor media, ControlDeck deck, AudioControl audio, ConfigStore cfg) =>
+{
+    // only while an enabled Now Playing widget allows the volume row to control the playing app
+    if (!ControlDeck.MediaVolumeAllowed(cfg.Get())) return Results.NotFound();
+    var result = deck.SetMediaAppVolume(deck.EffectiveMedia(media.Peek()), level, op);
+    if (result.Outcome == MediaVolumeOutcome.Applied && result.Audio is { } app)
+    {
+        StateSignal.Poke();
+        return Results.Json(new { volume = app.Volume, muted = app.Muted, canControl = true, perApp = true });
+    }
+    // it has a mixer session but the write failed: do not change the master volume instead
+    if (result.Outcome == MediaVolumeOutcome.Failed)
+        return Results.Json(new { error = "The playing app's volume could not be changed." }, statusCode: 500);
+    // no session of its own: the master volume, as before
+    var ok = op switch
+    {
+        "mute" => audio.ToggleMute(),
+        "up" => audio.Step(+5),
+        "down" => audio.Step(-5),
+        _ when level is { } l => audio.SetVolume(l),
+        _ => false,
+    };
+    if (ok) StateSignal.Poke();
+    return ok && audio.Current() is { } a ? Results.Json(new { volume = a.Volume, muted = a.Muted, canControl = a.CanControl, perApp = false }) : Results.BadRequest();
 });
 
 app.MapPost("/api/volume", (int? level, string? op, AudioControl audio) =>
@@ -1433,7 +1682,11 @@ app.MapGet("/api/proxy", (string? url, CancellationToken ct) => WidgetFeedProxy.
 app.MapGet("/api/procs", (ProcessMonitor procs, int? top) =>
 {
     var all = procs.Snapshot();
-    return Results.Json(new { total = all.Sum(g => g.Count), groupCount = all.Count, groups = all.Take(Math.Clamp(top ?? 40, 1, 200)) });
+    var limit = Math.Clamp(top ?? 40, 1, 200);
+    var groups = all.Count <= limit
+        ? all
+        : all.Take(limit).Concat(all.OrderByDescending(g => g.MemMb).Take(Math.Min(limit, 50))).DistinctBy(g => g.Name).ToList();
+    return Results.Json(new { total = all.Sum(g => g.Count), groupCount = all.Count, groups });
 });
 
 app.MapGet("/api/procs/icon", (string name, ProcessMonitor procs) =>
@@ -1496,7 +1749,30 @@ app.MapDelete("/api/settings/shortcut-icon", (string id, HttpRequest req, Config
     {
         if (!cfg.Get().Shortcuts.Any(s => s.Id == id)) return Results.NotFound();
         if (cfg.VersionConflict(req.Headers["X-Config-Version"])) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
-        icons.Remove(id);
+        if (!icons.Remove(id))
+            return Results.Json(new { error = "Could not remove the custom icon. Check that the file is writable and try again." }, statusCode: StatusCodes.Status409Conflict);
+        cfg.Touch();
+        return Results.Ok(new { version = cfg.VersionText });
+    }
+});
+
+// Custom notification sound for a fixed kind (finish | approval | notify), served to the phone with ?v=<revision>.
+app.MapGet("/api/sound/{kind}", (string kind, string? v, SoundUploads sounds, HttpResponse res) =>
+    SoundFile(sounds, res, kind, v));
+
+// Uploads a custom notification sound (MP3, WAV or OGG, 512 KB max); local-only under /api/settings.
+app.MapPost("/api/settings/sound", (string kind, HttpRequest req, ConfigStore cfg, SoundUploads sounds) =>
+    UploadSoundAsync(kind, req.Headers["X-Config-Version"], req.Body, req.ContentType, cfg, sounds));
+
+// Removes a custom notification sound so the panel reverts to the selected built-in tone.
+app.MapDelete("/api/settings/sound", (string kind, HttpRequest req, ConfigStore cfg, SoundUploads sounds) =>
+{
+    if (!SoundUploads.IsValidKind(kind)) return Results.NotFound();
+    lock (IconCommit)
+    {
+        if (cfg.VersionConflict(req.Headers["X-Config-Version"])) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+        if (!sounds.Remove(kind))
+            return Results.Json(new { error = "Could not remove the custom sound. Check that the file is writable and try again." }, statusCode: StatusCodes.Status409Conflict);
         cfg.Touch();
         return Results.Ok(new { version = cfg.VersionText });
     }
@@ -1505,6 +1781,14 @@ app.MapDelete("/api/settings/shortcut-icon", (string id, HttpRequest req, Config
 app.Lifetime.ApplicationStarted.Register(() =>
     app.Logger.LogInformation("PhoneBox agent {Version} ready on http://127.0.0.1:{Port}, phone USB port {UsbPort} (config: {Path})",
         AppPaths.Version, Port, usb.Port, configPath));
+// a second launch opens the installed agent's port; after a port change the AI agents' hooks still post to the old one:
+// move them (#682). A development agent does neither.
+if (!endpoint.FromArgument)
+{
+    app.Lifetime.ApplicationStarted.Register(() => HookPorts.NoteRunningPort(configDir, Port, app.Logger));
+    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() =>
+        HookPorts.Move(configDir, Port, HookPorts.Kinds(configStore.Get()), app.Logger)));
+}
 if (lanPortProblem is not null)
     app.Lifetime.ApplicationStarted.Register(() => app.Logger.LogWarning(
         "Wi-Fi is off: port {LanPort} could not be opened ({Problem}). Choose another port in Settings › Wi-Fi{Hint}",
@@ -1629,6 +1913,116 @@ public partial class Program
                 return cfg.VersionConflict(configVersion)
                     ? Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict)
                     : Results.NotFound(new { error = "Unknown shortcut (save it once first)" });
+            }
+            cfg.Touch();
+            return Results.Ok(new { version = cfg.VersionText });
+        }
+    }
+
+    internal static IResult SoundFile(SoundUploads sounds, HttpResponse res, string kind, string? v)
+    {
+        if (!SoundUploads.IsValidKind(kind)) return Results.NotFound();
+        if (sounds.Read(kind) is not { } found) return Results.NotFound();
+        res.Headers.CacheControl = v == SoundUploads.ContentRevision(found.Bytes).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            ? "private, max-age=31536000, immutable" : "no-store";
+        res.Headers.XContentTypeOptions = "nosniff";
+        return Results.File(found.Bytes, found.ContentType);
+    }
+
+    internal static async Task<IResult> UploadSoundAsync(
+        string kind, string? configVersion, Stream body, string? contentType, ConfigStore cfg, SoundUploads sounds)
+    {
+        if (!SoundUploads.IsValidKind(kind)) return Results.NotFound(new { error = "Unknown notification sound" });
+        if (cfg.VersionConflict(configVersion)) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+        var bytes = await SoundUploads.ReadBounded(body);
+        lock (IconCommit)
+        {
+            if (cfg.VersionConflict(configVersion)) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+            var err = sounds.Save(kind, contentType, bytes);
+            if (err is not null) return Results.BadRequest(new { error = err });
+            cfg.Touch();
+            return Results.Ok(new { version = cfg.VersionText, rev = sounds.Revision(kind)?.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+        }
+    }
+
+    internal const string UnknownPage = "Unknown page (save it once first)";
+
+    /// <summary>GET /api/wallpaper: the wallpaper, or a saved page's own picture; 404 when there is none, 503 when there is
+    /// one that can't be read now (the settings page must not take it for none: Revert would delete it).</summary>
+    internal static IResult WallpaperFile(WallpaperStore wallpaper, PagePictures pagePictures, ConfigStore cfg,
+        HttpResponse res, string? v, string? page)
+    {
+        if (page is not null && !cfg.Get().Pages.Any(p => p.Id == page)) return Results.NotFound();
+        var found = page is null ? wallpaper.Read() : pagePictures.Read(page);
+        if (found is null)
+            return (page is null ? wallpaper.Exists() : pagePictures.Exists(page))
+                ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable) : Results.NotFound();
+        // kept for good only when these very bytes are the revision asked for (the revision is their hash): an upload
+        // between the config and this request must not leave the new picture cached under the old revision's address
+        res.Headers.CacheControl = v == WallpaperStore.ContentRevision(found.Value.Bytes).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            ? "private, max-age=31536000, immutable" : "no-store";
+        res.Headers.XContentTypeOptions = "nosniff";
+        return Results.File(found.Value.Bytes, found.Value.ContentType);
+    }
+
+    /// <summary>
+    /// The wallpaper upload (Settings › Display), or with <paramref name="page"/> that page's own picture. The body is
+    /// read outside the lock; the checks, the write and the version bump are one step, like a shortcut icon's.
+    /// </summary>
+    internal static async Task<IResult> UploadWallpaperAsync(HttpRequest req, ConfigStore cfg, WallpaperStore wallpaper,
+        PagePictures pagePictures, string? page)
+    {
+        bool PageGone() => page is not null && !cfg.Get().Pages.Any(p => p.Id == page);
+        if (PageGone()) return Results.NotFound(new { error = UnknownPage });
+        var configVersion = req.Headers["X-Config-Version"].ToString();
+        if (cfg.VersionConflict(configVersion)) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+        var bytes = await WallpaperStore.ReadBounded(req.Body);
+        lock (IconCommit)
+        {
+            if (cfg.VersionConflict(configVersion)) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+            if (PageGone()) return Results.NotFound(new { error = UnknownPage });
+            long? Revision() => page is null ? wallpaper.Revision() : pagePictures.Revision(page);
+            var before = Revision();
+            if ((page is null ? wallpaper.Save(bytes) : pagePictures.Save(page, bytes)) is { } err)
+            {
+                // a save that failed halfway can still have changed the picture served: the panels must hear of it
+                if (Revision() == before) return Results.BadRequest(new { error = err });
+                cfg.Touch();
+                return Results.Json(new { error = err, version = cfg.VersionText }, statusCode: StatusCodes.Status409Conflict);
+            }
+            cfg.Touch();
+            return Results.Ok(new { version = cfg.VersionText });
+        }
+    }
+
+    /// <summary>The custom font as the panel gets it; the revision is text, like the wallpaper's.</summary>
+    /// <remarks>"weight" is the font's weight axis (null without one): the weights the settings page can map the
+    /// panel's normal and bold text to.</remarks>
+    internal static object? PublicFont(FontInfo? font) => font is { } f
+        ? new
+        {
+            rev = f.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            variable = f.Variable,
+            weight = f.Weight is { } w ? new { min = w.Min, @default = w.Default, max = w.Max } : null,
+        }
+        : null;
+
+    /// <summary>The custom font upload (Appearance › Font): the body is the font file, checked by its own bytes.</summary>
+    internal static async Task<IResult> UploadFontAsync(HttpRequest req, ConfigStore cfg, FontStore font)
+    {
+        var configVersion = req.Headers["X-Config-Version"].ToString();
+        if (cfg.VersionConflict(configVersion)) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+        var bytes = await WallpaperStore.ReadBounded(req.Body);
+        lock (IconCommit)
+        {
+            if (cfg.VersionConflict(configVersion)) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+            var before = font.Info();
+            if (font.Save(bytes) is { } err)
+            {
+                // a save that failed halfway can still have changed the font served: the panels must hear of it
+                if (font.Info() == before) return Results.BadRequest(new { error = err });
+                cfg.Touch();
+                return Results.Json(new { error = err, version = cfg.VersionText }, statusCode: StatusCodes.Status409Conflict);
             }
             cfg.Touch();
             return Results.Ok(new { version = cfg.VersionText });

@@ -79,6 +79,18 @@ if ($Autostart) {
     $lnk.Save()
 }
 
+# Its port: the one saved in its settings (#682), 8765 unless changed under Settings > System > Local port.
+$settingsUrl = 'http://127.0.0.1:8765'
+$portFile = Join-Path ([IO.Path]::GetTempPath()) ('phonebox-port-' + [guid]::NewGuid().ToString('N'))
+try {
+    # read to the end, so PowerShell waits for the agent (a Windows program) to exit; stderr lines are not errors here
+    $null = & { $ErrorActionPreference = 'Continue'; & $exe --print-install-dir --write-port $portFile 2>&1 }
+    $saved = @(Get-Content -LiteralPath $portFile -ErrorAction Stop) -match '^saved=\d+$'
+    if ($saved) { $settingsUrl = 'http://127.0.0.1:' + ($saved[0] -replace '^saved=') }
+} catch {
+    Write-Warning "Could not read the agent's saved port, so 8765 is assumed: $($_.Exception.Message)"
+} finally { Remove-Item -LiteralPath $portFile -ErrorAction SilentlyContinue }
+
 Write-Host '==> Starting agent'
 # A failed start must not skip the phone app below, but it is still a failure: it is raised once that step ran.
 # A slow answer from a started agent is only a warning.
@@ -86,7 +98,7 @@ $launchError = $null
 try { Start-Process $exe -WorkingDirectory $app } catch { $launchError = $_ }
 if (-not $launchError) {
     Start-Sleep 2
-    try { Invoke-RestMethod http://127.0.0.1:8765/api/info -TimeoutSec 5 | Out-Null; Write-Host 'PhoneBox is running. Settings: http://127.0.0.1:8765  (or the tray icon)' }
+    try { Invoke-RestMethod "$settingsUrl/api/info" -TimeoutSec 5 | Out-Null; Write-Host "PhoneBox is running. Settings: $settingsUrl  (or the tray icon)" }
     catch { Write-Warning "The agent did not respond; see $env:LOCALAPPDATA\PhoneBox\agent.log" }
 }
 

@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhoneBox · Share a tab</title>
+<link rel="icon" href="/favicon.ico">
+<!--
+  Shares one browser tab with a Camera widget (a "tab" camera in Settings › General › Cameras). The browser's own
+  sharing prompt picks the tab; this page then sends the agent a JPEG of it at the camera's pictures a second, only while
+  a Camera widget asks for it (POST /api/camera/tab answers whether one does), and otherwise just asks about once a
+  second. The tab itself keeps playing on this computer, with its sound: no audio is captured.
+
+  The page usually sits in the background, where Chrome slows timers down to once a minute after a while. The beat comes
+  from a small worker instead, whose timers keep running, and each picture is grabbed from the shared track itself.
+-->
+<style>
+:root {
+  --bg: #f4f5f7; --panel: #ffffff; --line: #e3e6eb; --text: #14171c; --muted: #6b7280;
+  --accent: #0f9d8a; --accent-ink: #ffffff; --danger: #dc2626; --ok: #16a34a;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0c0e12; --panel: #14171d; --line: #262b34; --text: #e8ecf1; --muted: #8a94a3;
+    --accent: #2dd4bf; --accent-ink: #062b26; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 32px 16px; }
+h1 { font-size: 20px; margin: 0 0 8px; font-weight: 650; }
+p { margin: 0 0 16px; color: var(--muted); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+button { font: inherit; border-radius: 8px; padding: 8px 14px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+#status { margin: 0 0 12px; color: var(--text); }
+#status.live::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--danger); vertical-align: middle; }
+#status.problem { color: var(--danger); }
+#stage { position: relative; overflow: hidden; border-radius: 8px; cursor: crosshair; user-select: none; touch-action: none; }
+#stage[hidden], #crop[hidden], #cropRow[hidden] { display: none; }
+video { width: 100%; background: #000; display: block; pointer-events: none; }
+#crop { position: absolute; border: 2px solid var(--accent); box-shadow: 0 0 0 9999px rgba(0,0,0,.55); pointer-events: none; }
+#cropRow { align-items: center; margin: 12px 0 0; }
+#cropRow span { flex: 1 1 240px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-i18n="cast.title">Share a tab with PhoneBox</h1>
+  <p data-i18n="cast.lead">Pick the tab to show in the Camera widget. Keep this page open; it can stay in the background. The tab keeps playing on this computer, with its sound.</p>
+  <div class="card">
+    <div class="row">
+      <button class="primary" id="choose" data-i18n="cast.choose">Choose a tab…</button>
+      <button id="stop" data-i18n="cast.stop" disabled>Stop sharing</button>
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div id="stage" hidden><video id="preview" muted playsinline></video><div id="crop" hidden></div></div>
+    <div class="row" id="cropRow" hidden>
+      <span data-i18n="cast.cropHint">Drag over the preview to send only part of the tab, such as the video.</span>
+      <button id="cropReset" data-i18n="cast.cropReset" disabled>Use the whole tab</button>
+    </div>
+  </div>
+</main>
+
+<script src="../panel/locale-zz-tab-camera.js"></script>
+<script src="../panel/i18n.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const I18n = window.PhoneBoxI18n;
+const t = (k, v) => (I18n ? I18n.t(k, v) : k);
+if (I18n) I18n.applyDom(); // the language the settings page chose (kept by i18n.js for this address)
+document.title = t('cast.title');
+
+const id = new URLSearchParams(location.search).get('id') || '';
+const ASK_MS = 1000;      // how often to ask while no widget wants the tab
+const MAX_WIDTH = 1280;   // the same cap as a camera's pictures (CameraFeeds.Arguments)
+const SEND_MS = 5000;     // a request to the agent that takes longer is given up, so the next one can go
+let fps = 5, stream = null, track = null, grabber = null, label = '';
+let wanted = false, busy = false, lastAsk = 0, problem = '';
+// one number per share: a picture or an answer that belongs to an earlier share (stopped meanwhile) is dropped
+let session = 0;
+let pending = null; // the request on its way, cancelled by Stop
+// The part of the tab that is sent, as fractions of its width and height (null = all of it), kept for this camera
+const CROP_KEY = 'pb-cast-crop:' + id;
+const fits = (c) => !!c && [c.x, c.y, c.w, c.h].every(Number.isFinite) && c.x >= 0 && c.y >= 0 && c.w >= 0.02 && c.h >= 0.02
+  && c.x + c.w <= 1.0001 && c.y + c.h <= 1.0001;
+let crop = null;
+// the part being dragged right now: drawn on the preview only, never sent until the drag ends and is kept
+let draft = null;
+try { crop = JSON.parse(localStorage.getItem(CROP_KEY)); } catch (_) {}
+if (!fits(crop)) crop = null;
+const canvas = document.createElement('canvas');
+const ctx = canvas.getContext('2d');
+
+function say() {
+  const s = $('status');
+  s.className = problem ? 'problem' : track && wanted ? 'live' : '';
+  s.textContent = problem ? t(problem)
+    : !track ? t('cast.idle')
+    : t(wanted ? 'cast.live' : 'cast.paused', { name: label });
+}
+
+// this camera's pictures a second, from the panel's own view of the settings
+async function readRate() {
+  try {
+    const r = await fetch('/api/config', { cache: 'no-store' });
+    const cam = ((await r.json()).config?.cameras || []).find((c) => c.id === id);
+    if (cam?.fps) fps = Math.min(10, Math.max(1, cam.fps));
+  } catch (_) {}
+}
+
+// One request to the agent: a picture (when one is wanted), or none just to ask whether one is. Gives the problem to
+// show, or null when the share ended while it was on its way.
+async function send(blob, mine) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), SEND_MS);
+  pending = abort;
+  let r, answer;
+  try {
+    r = await fetch('/api/camera/tab?id=' + encodeURIComponent(id), {
+      method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'image/jpeg' }, body: blob || new Blob([]),
+      signal: abort.signal,
+    });
+    answer = r.ok ? await r.json().catch(() => ({})) : {};
+  } finally {
+    clearTimeout(timer);
+    if (pending === abort) pending = null;
+  }
+  if (mine !== session) return null;
+  wanted = !!answer.wanted; // false on a refusal: then only ask once a second, no pictures
+  return r.status === 404 ? 'cast.missing' : r.status === 403 ? 'cast.off' : '';
+}
+
+// The current picture of the shared tab, at most MAX_WIDTH wide, as a JPEG.
+async function picture() {
+  let frame;
+  if (grabber) {
+    try { frame = await grabber.grabFrame(); } catch (_) { frame = null; }
+  }
+  const src = frame || $('preview');
+  const w = frame ? frame.width : src.videoWidth, h = frame ? frame.height : src.videoHeight;
+  if (!w || !h) { frame?.close?.(); return null; }
+  const c = crop || { x: 0, y: 0, w: 1, h: 1 };
+  const sx = Math.round(c.x * w), sy = Math.round(c.y * h), sw = Math.max(1, Math.round(c.w * w)), sh = Math.max(1, Math.round(c.h * h));
+  const scale = Math.min(1, MAX_WIDTH / sw);
+  canvas.width = Math.round(sw * scale); canvas.height = Math.round(sh * scale);
+  ctx.drawImage(src, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  frame?.close?.();
+  return new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.75));
+}
+
+async function beat() {
+  if (!track || busy) return;
+  const now = Date.now();
+  if (!wanted && now - lastAsk < ASK_MS) return;
+  const mine = session;
+  busy = true; lastAsk = now;
+  try {
+    const blob = wanted ? await picture() : null;
+    if (mine !== session) return; // stopped while the picture was taken: it isn't sent
+    const next = await send(blob, mine);
+    if (next !== null) problem = next;
+  } catch (_) {
+    // no answer (a timeout too): a picture is sent again only once the agent says a widget still wants one
+    if (mine === session) { problem = 'cast.agent'; wanted = false; }
+  } finally {
+    if (mine === session) { busy = false; say(); } // Stop already cleared it, and a new share may be busy now
+  }
+}
+
+// a worker's timer keeps its pace in a background tab, where the page's own timers are slowed down
+const ticker = new Worker(URL.createObjectURL(new Blob(
+  ['let h=0;onmessage=(e)=>{clearInterval(h);if(e.data>0)h=setInterval(()=>postMessage(0),e.data);};'],
+  { type: 'text/javascript' })));
+ticker.onmessage = () => { beat(); };
+
+function stop() {
+  session++;
+  ticker.postMessage(0);
+  pending?.abort(); pending = null; busy = false; // a request still on its way must not hold up the next share
+  stream?.getTracks().forEach((x) => x.stop());
+  stream = track = grabber = null; wanted = false; label = '';
+  $('preview').srcObject = null; $('stage').hidden = $('cropRow').hidden = true;
+  $('stop').disabled = true;
+  say();
+}
+
+$('choose').onclick = async () => {
+  if (!navigator.mediaDevices?.getDisplayMedia) { problem = 'cast.unsupported'; say(); return; }
+  // straight from the click, with no wait before it: the browser opens its picker only right after a click
+  let next;
+  try {
+    next = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: 'browser', frameRate: { ideal: fps, max: 10 } },
+      audio: false, // the tab's sound keeps playing on this computer
+      preferCurrentTab: false, selfBrowserSurface: 'exclude', surfaceSwitching: 'include', monitorTypeSurfaces: 'exclude',
+    });
+  } catch (_) {
+    problem = track ? '' : 'cast.denied'; say(); return;
+  }
+  // the picker can still offer a window: this camera shows a tab only (the whole screen has its own camera)
+  const surface = next.getVideoTracks()[0]?.getSettings?.().displaySurface;
+  if (surface !== 'browser') { // missing too: then it can't be told to be a tab
+    next.getTracks().forEach((x) => x.stop());
+    problem = 'cast.notTab'; say(); return;
+  }
+  stop();
+  problem = '';
+  stream = next; track = next.getVideoTracks()[0];
+  // Chrome names a shared tab by an internal address, not its title: then the camera's own word for it
+  label = track.label && !/^[a-z-]+:\/\//.test(track.label) ? track.label : t('s.camera.tabName');
+  grabber = typeof ImageCapture === 'function' ? new ImageCapture(track) : null;
+  track.addEventListener('ended', stop); // "Stop sharing" in the browser's own bar
+  $('preview').srcObject = next; $('stage').hidden = $('cropRow').hidden = false;
+  showCrop();
+  $('preview').play().catch(() => {});
+  $('stop').disabled = false;
+  ticker.postMessage(Math.round(1000 / fps));
+  say();
+  beat();
+  const mine = session; // the rate may have changed in the settings since this page opened
+  readRate().then(() => { if (mine === session && track) ticker.postMessage(Math.round(1000 / fps)); });
+};
+readRate();
+$('stop').onclick = stop;
+
+function showCrop() {
+  const b = $('crop'), shown = draft || crop;
+  b.hidden = !shown;
+  if (shown) Object.assign(b.style, { left: shown.x * 100 + '%', top: shown.y * 100 + '%', width: shown.w * 100 + '%', height: shown.h * 100 + '%' });
+  $('cropReset').disabled = !crop;
+}
+function keepCrop(next) {
+  crop = next;
+  try { if (crop) localStorage.setItem(CROP_KEY, JSON.stringify(crop)); else localStorage.removeItem(CROP_KEY); } catch (_) {}
+  showCrop();
+}
+// dragging over the preview draws the part to send; a click without a drag keeps the one there was
+let from = null;
+const at = (e) => {
+  const r = $('stage').getBoundingClientRect();
+  return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+};
+const box = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+$('stage').addEventListener('pointerdown', (e) => {
+  from = at(e); draft = null;
+  $('stage').setPointerCapture(e.pointerId);
+});
+$('stage').addEventListener('pointermove', (e) => {
+  if (!from) return;
+  draft = box(from, at(e));
+  showCrop();
+});
+const done = (e) => {
+  if (!from) return;
+  const next = box(from, at(e));
+  from = null; draft = null;
+  if (fits(next)) keepCrop(next); else showCrop();
+};
+$('stage').addEventListener('pointerup', done);
+$('stage').addEventListener('pointercancel', () => { from = null; draft = null; showCrop(); });
+$('cropReset').onclick = () => keepCrop(null);
+
+if (!id) problem = 'cast.missing';
+say();
+</script>
+</body>
+</html>

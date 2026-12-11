@@ -93,8 +93,14 @@ Then open <http://127.0.0.1:8765> in a browser on your computer, and close the S
 local port 8765: the agent refuses changes from any other address, so with another port the page loads but cannot
 save. If PhoneBox also runs on your computer it holds that port; quit it while the tunnel is open.
 
-Do not publish port 8765 or put a proxy in front of it (an nginx container, for example). That gives every device on
-the network the settings page, and with it a command widget that runs any command on the NAS
+If another program on the NAS has port 8765, setup saves a free port instead on the first start and the container's log
+says which. Use that port, or another one you saved under *Settings › System › Local port*, in all three places: for
+8770, `ssh -L 8770:127.0.0.1:8770 <nas-user>@<nas-ip>` and <http://127.0.0.1:8770>. After **Restart to apply** the open
+tunnel still leads to the old port, so close it and open one to the new port. A port of its own for the NAS also lets
+the tunnel stay open while PhoneBox runs on your computer on 8765. Phones are not affected: they use 8766.
+
+Do not publish port 8765 (or the one you saved) or put a proxy in front of it (an nginx container, for example). That
+gives every device on the network the settings page, and with it a command widget that runs any command on the NAS
 ([SECURITY.md](../SECURITY.md)).
 
 ## 3. Pair the phone over Wi-Fi

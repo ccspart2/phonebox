@@ -1,0 +1,27 @@
+// Uses the catalog merge from locale-zz-night.js.
+window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
+  "en": {"catalog": {"Show only large Mute and Deafen buttons": "Show only large Mute and Deafen buttons"}},
+  "tr": {"catalog": {"Show only large Mute and Deafen buttons": "Yalnızca büyük mikrofon ve kulaklık susturma düğmelerini göster"}},
+  "de": {"catalog": {"Show only large Mute and Deafen buttons": "Nur große Tasten zum Stummschalten von Mikrofon und Ton anzeigen"}},
+  "fr": {"catalog": {"Show only large Mute and Deafen buttons": "Afficher uniquement de grands boutons pour couper le micro et le son"}},
+  "es": {"catalog": {"Show only large Mute and Deafen buttons": "Mostrar solo los botones grandes para silenciar el micrófono y el sonido"}},
+  "it": {"catalog": {"Show only large Mute and Deafen buttons": "Mostra solo i pulsanti grandi per disattivare microfono e audio"}},
+  "pt": {"catalog": {"Show only large Mute and Deafen buttons": "Mostrar apenas botões grandes para silenciar o microfone e o som"}},
+  "pt-BR": {"catalog": {"Show only large Mute and Deafen buttons": "Mostrar apenas botões grandes para silenciar o microfone e o áudio"}},
+  "ro": {"catalog": {"Show only large Mute and Deafen buttons": "Afișează doar butoanele mari pentru oprirea microfonului și a sunetului"}},
+  "nl": {"catalog": {"Show only large Mute and Deafen buttons": "Alleen grote knoppen voor het dempen van microfoon en geluid tonen"}},
+  "pl": {"catalog": {"Show only large Mute and Deafen buttons": "Pokaż tylko duże przyciski wyciszania mikrofonu i dźwięku"}},
+  "ru": {"catalog": {"Show only large Mute and Deafen buttons": "Показывать только большие кнопки отключения микрофона и звука"}},
+  "el": {"catalog": {"Show only large Mute and Deafen buttons": "Εμφάνιση μόνο μεγάλων κουμπιών σίγασης μικροφώνου και ήχου"}},
+  "vi": {"catalog": {"Show only large Mute and Deafen buttons": "Chỉ hiển thị các nút lớn để tắt micrô và âm thanh"}},
+  "zh": {"catalog": {"Show only large Mute and Deafen buttons": "仅显示大型麦克风静音和耳机静音按钮"}},
+  "ja": {"catalog": {"Show only large Mute and Deafen buttons": "マイクミュートとスピーカーミュートの大きなボタンのみ表示"}},
+  "ko": {"catalog": {"Show only large Mute and Deafen buttons": "마이크 및 소리 음소거용 큰 버튼만 표시"}},
+  "id": {"catalog": {"Show only large Mute and Deafen buttons": "Hanya tampilkan tombol besar untuk membisukan mikrofon dan suara"}},
+  "th": {"catalog": {"Show only large Mute and Deafen buttons": "แสดงเฉพาะปุ่มขนาดใหญ่สำหรับปิดไมค์และปิดเสียง"}},
+  "uk": {"catalog": {"Show only large Mute and Deafen buttons": "Показувати лише великі кнопки вимкнення мікрофона й звуку"}},
+  "hi": {"catalog": {"Show only large Mute and Deafen buttons": "केवल माइक्रोफ़ोन और आवाज़ बंद करने के बड़े बटन दिखाएँ"}},
+  "cs": {"catalog": {"Show only large Mute and Deafen buttons": "Zobrazit pouze velká tlačítka pro ztlumení mikrofonu a zvuku"}},
+  "ar": {"catalog": {"Show only large Mute and Deafen buttons": "عرض الزرّين الكبيرين لكتم الميكروفون والصوت فقط"}},
+  "zh-Hant": {"catalog": {"Show only large Mute and Deafen buttons": "僅顯示大型麥克風靜音和耳機靜音按鈕"}}
+}));
