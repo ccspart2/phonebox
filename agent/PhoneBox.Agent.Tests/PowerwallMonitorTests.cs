@@ -70,6 +70,55 @@ public sealed class PowerwallMonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task AnEmptyReadingOrA502KeepsTheLastGoodOneForAMinute()
+    {
+        var m = Monitor();
+        await m.PollAsync(default);
+        var before = View(m).GetProperty("today").GetProperty("homeWh").GetDouble();
+
+        _gw.Empty = true;
+        _now += TimeSpan.FromSeconds(5);
+        await m.PollAsync(default);
+        var v = View(m);
+        Assert.True(v.GetProperty("connected").GetBoolean()); // not 0 kW everywhere
+        Assert.Equal(6400, v.GetProperty("solarW").GetDouble());
+        Assert.Equal(before, v.GetProperty("today").GetProperty("homeWh").GetDouble()); // the day's totals untouched
+
+        _gw.Empty = false; _gw.NotReady = true; // counters there, but no meter has reported: the same
+        _now += TimeSpan.FromSeconds(5);
+        await m.PollAsync(default);
+        Assert.Equal(1900, View(m).GetProperty("homeW").GetDouble());
+
+        _gw.NotReady = false; _gw.BadGateway = true;
+        _now += TimeSpan.FromSeconds(30);
+        await m.PollAsync(default);
+        Assert.True(View(m).GetProperty("connected").GetBoolean());
+
+        _now += PowerwallMonitor.KeepLastGood; // still failing a minute after the last good reading: now the widgets say so
+        await m.PollAsync(default);
+        v = View(m);
+        Assert.False(v.GetProperty("connected").GetBoolean());
+        Assert.Contains("502", v.GetProperty("error").GetString());
+
+        _gw.BadGateway = false;
+        await m.PollAsync(default);
+        Assert.True(View(m).GetProperty("connected").GetBoolean());
+    }
+
+    [Fact]
+    public async Task ASuddenZeroChargeIsBelievedOnlyWhenRepeated()
+    {
+        var m = Monitor();
+        await m.PollAsync(default);
+        _gw.Charge = 0;
+        await m.PollAsync(default);
+        await m.PollAsync(default);
+        Assert.Equal(80.4, View(m).GetProperty("batteryPct").GetDouble());
+        await m.PollAsync(default); // the third time in a row
+        Assert.Equal(0, View(m).GetProperty("batteryPct").GetDouble());
+    }
+
+    [Fact]
     public async Task AnExpiredSessionSignsInAgain()
     {
         var m = Monitor();
@@ -189,6 +238,10 @@ public sealed class PowerwallMonitorTests : IDisposable
         public int Logins;
         public bool SignedIn;
         public string GridStatus = "SystemGridConnected";
+        public bool Empty; // the gateway's empty replies: every figure and counter at zero
+        public bool NotReady; // or the counters there, every power at 0 and the meters last heard from in the year 0001
+        public bool BadGateway; // its 502s
+        public double Charge = 81.4;
         private double _solar = 47_884_000, _home = 56_272_000, _import = 32_795_000, _export = 23_323_000, _charge = 7_186_000, _discharge = 6_123_000;
 
         public void Add(double solar, double home, double import, double export, double charge, double discharge)
@@ -211,6 +264,11 @@ public sealed class PowerwallMonitorTests : IDisposable
                 return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("""{"code":401,"error":"bad credentials"}""") };
             }
             if (!SignedIn) return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            if (BadGateway) return new HttpResponseMessage(HttpStatusCode.BadGateway);
+            if (NotReady && path == "/api/meters/aggregates")
+                return Json("""{"site":{"instant_power":0,"energy_imported":32795000,"energy_exported":23323000,"last_communication_time":"0001-01-01T00:00:00Z"},"battery":{"instant_power":0,"energy_imported":7186000,"energy_exported":6123000,"last_communication_time":"0001-01-01T00:00:00Z"},"load":{"instant_power":0,"energy_imported":56272000,"energy_exported":0,"last_communication_time":"0001-01-01T00:00:00Z"},"solar":{"instant_power":0,"energy_imported":20700,"energy_exported":47884000,"last_communication_time":"0001-01-01T00:00:00Z"}}""");
+            if (Empty && path == "/api/meters/aggregates")
+                return Json("""{"site":{"instant_power":0,"energy_imported":0,"energy_exported":0},"battery":{"instant_power":0,"energy_imported":0,"energy_exported":0},"load":{"instant_power":0,"energy_imported":0,"energy_exported":0},"solar":{"instant_power":0,"energy_imported":0,"energy_exported":0}}""");
             return path switch
             {
                 "/api/meters/aggregates" => Json($$$"""
@@ -219,7 +277,7 @@ public sealed class PowerwallMonitorTests : IDisposable
                      "load":{"instant_power":1900,"energy_imported":{{{_home}}},"energy_exported":0},
                      "solar":{"instant_power":6400,"energy_imported":20700,"energy_exported":{{{_solar}}}}}
                     """),
-                "/api/system_status/soe" => Json("""{"percentage":81.4}"""),
+                "/api/system_status/soe" => Json("{\"percentage\":" + Charge.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}"),
                 "/api/system_status/grid_status" => Json($$"""{"grid_status":"{{GridStatus}}","grid_services_active":false}"""),
                 "/api/system_status" => Json("""{"nominal_full_pack_energy":42625,"nominal_energy_remaining":34300,"available_blocks":3,"battery_blocks":[{},{},{}]}"""),
                 "/api/operation" => Json("""{"real_mode":"self_consumption","backup_reserve_percent":100}"""),

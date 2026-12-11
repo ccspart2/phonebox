@@ -90,6 +90,13 @@ public sealed class PowerwallMonitor(ConfigStore config, ILogger<PowerwallMonito
     private DateTimeOffset _loginBlockedUntil;
     private string? _loginError;
     private int _poll;
+    private DateTimeOffset _goodAt; // the last reading that made sense
+    private int _zeroCharge; // readings in a row that said 0 %
+    /// <summary>
+    /// How long a gateway that answers 502 or with an empty reading keeps its last good one on the widgets: the Backup
+    /// Gateway does that now and then (more so while the Tesla app is reading it), and a blink to "offline" helps no one.
+    /// </summary>
+    internal static readonly TimeSpan KeepLastGood = TimeSpan.FromMinutes(1);
     private JsonElement? _systemStatus, _operation;
     private DayState? _day;
     private bool _dayLoaded;
@@ -163,19 +170,55 @@ public sealed class PowerwallMonitor(ConfigStore config, ILogger<PowerwallMonito
         {
             var aggregates = await GetAsync("meters/aggregates", ct);
             if (aggregates is null) return; // signed out: the next poll signs in again
+            // a reply with every lifetime counter at zero is the gateway between two states, not the house: taken as
+            // real, it would show 0 kW everywhere and, at midnight, start the day's totals from nothing
+            if (!Plausible(aggregates.Value)) { Glitch("The gateway sent an empty reading."); return; }
             var soe = await GetAsync("system_status/soe", ct);
             var grid = await GetAsync("system_status/grid_status", ct);
             if (_poll++ % 12 == 0 || _systemStatus is null)
             {
-                _systemStatus = await GetAsync("system_status", ct) ?? _systemStatus;
+                // the same goes for the capacity: an empty reply keeps the last one
+                var status = await GetAsync("system_status", ct);
+                if (Num(status, "nominal_full_pack_energy") is > 0) _systemStatus = status;
                 _operation = await GetAsync("operation", ct) ?? _operation;
             }
-            _snapshot = Read(aggregates.Value, soe, grid, _systemStatus, _operation, now);
+            // 0 % is believed only when the gateway says it three times in a row
+            var charge = Num(soe, "percentage");
+            _zeroCharge = charge is 0 ? _zeroCharge + 1 : 0;
+            if (charge is 0 && _zeroCharge < 3 && _snapshot?.BatteryPct is > 0) soe = null;
+            var reading = Read(aggregates.Value, soe, grid, _systemStatus, _operation, now);
+            if (reading.BatteryPct is null && _snapshot?.BatteryPct is { } kept) reading = reading with { BatteryPct = kept };
+            _snapshot = reading;
+            _goodAt = now;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
         {
-            Offline("The gateway did not answer: " + ex.Message);
+            Glitch("The gateway did not answer: " + ex.Message);
         }
+    }
+
+    /// <summary>
+    /// A reading whose lifetime counters are all there and not all zero, and whose grid and home meters have reported:
+    /// between two states the gateway answers with every power at 0 and a last report from the year 0001.
+    /// </summary>
+    internal static bool Plausible(JsonElement aggregates)
+    {
+        double total = 0;
+        foreach (var meter in new[] { "site", "load", "solar", "battery" })
+        {
+            if (Meter(aggregates, meter, "energy_imported") is not { } imported || Meter(aggregates, meter, "energy_exported") is not { } exported) return false;
+            total += imported + exported;
+        }
+        foreach (var meter in new[] { "site", "load" })
+            if (aggregates.TryGetProperty(meter, out var m) && Str(m, "last_communication_time") is { } seen && seen.StartsWith("0001-", StringComparison.Ordinal)) return false;
+        return total > 0;
+    }
+
+    /// <summary>A failed or empty reading: the last good one stays for <see cref="KeepLastGood"/>, then the widgets say so.</summary>
+    private void Glitch(string error)
+    {
+        if (_snapshot is { Connected: true } && Now() - _goodAt < KeepLastGood) return;
+        Offline(error);
     }
 
     private void Offline(string error)
