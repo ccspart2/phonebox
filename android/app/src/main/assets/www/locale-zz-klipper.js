@@ -1050,5 +1050,49 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Show the file name": "顯示檔案名稱",
       "Show the temperatures": "顯示溫度"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.klipper.title": "چاپگرهای Klipper",
+      "s.klipper.enable": "خواندن چاپگرهای Klipper (برای ویجت چاپگر Klipper)",
+      "s.klipper.hint": "برای چاپگرهایی که با Klipper و Moonraker کار می‌کنند، مانند Snapmaker U1. ایجنت فقط وضعیت چاپگر را از طریق شبکه محلی و فقط هنگام نمایش ویجت می‌خواند؛ هرگز G-code نمی‌فرستد، پس نمی‌تواند چاپی را شروع، متوقف یا تغییر دهد. نشانی IP (پورت ۷۱۲۵ مگر اینکه تغییرش داده باشید) را وارد کنید و آزمایش را بزنید. کلید API فقط در صورت درخواست Moonraker لازم است و هرگز به گوشی نمی‌رسد. ببینید docs/KLIPPER.md.",
+      "s.klipper.add": "＋ افزودن چاپگر",
+      "s.klipper.name": "نام",
+      "s.klipper.host": "نشانی IP",
+      "s.klipper.port": "پورت",
+      "s.klipper.key": "کلید API (اختیاری)",
+      "s.klipper.removeKey": "حذف کلید ذخیره‌شده",
+      "s.klipper.testOk": "متصل شد: Klipper در وضعیت {state}، Moonraker {version}.",
+      "w.klipper.turnOn": "چاپگرهای Klipper را در تنظیمات › عمومی روشن کنید",
+      "w.klipper.none": "چاپگری در تنظیمات › عمومی اضافه کنید",
+      "w.klipper.notFound": "چاپگری با این نام نیست",
+      "w.klipper.off": "خاموش",
+      "w.klipper.printing": "در حال چاپ",
+      "w.klipper.paused": "مکث‌شده",
+      "w.klipper.finished": "پایان‌یافته",
+      "w.klipper.cancelled": "لغوشده",
+      "w.klipper.failed": "خطا",
+      "w.klipper.idle": "بیکار",
+      "w.klipper.starting": "در حال شروع",
+      "w.klipper.left": "{dur} باقی‌مانده",
+      "w.klipper.done": "پایان در {time}",
+      "w.klipper.layer": "لایه {n}/{total}",
+      "w.klipper.nozzle": "نازل",
+      "w.klipper.bed": "بستر",
+      "w.klipper.chamber": "محفظه",
+      "w.klipper.stale": "به‌روزرسانی انجام نشد؛ آخرین به‌روزرسانی {age}",
+      "w.klipper.err.network": "دسترسی به چاپگر ممکن نشد. نشانی IP، پورت و روشن بودن آن را بررسی کنید.",
+      "w.klipper.err.auth": "Moonraker کلید API می‌خواهد. آن را در تنظیمات › عمومی › چاپگرهای Klipper وارد کنید.",
+      "w.klipper.err.notLocal": "این نشانی در شبکه محلی شما نیست. نشانی IP محلی چاپگر را وارد کنید.",
+      "w.klipper.err.notMoonraker": "پاسخی رسید، اما Moonraker نبود. پورت را بررسی کنید (پیش‌فرض ۷۱۲۵).",
+      "w.klipper.err.other": "چاپگر پاسخ مورد انتظار نداد. در تنظیمات «آزمایش» را بزنید."
+    },
+    "catalog": {
+      "Klipper printer": "چاپگر Klipper",
+      "Klipper printers on your network, such as the Snapmaker U1: progress, time left and finish time, layer, each tool head's filament and temperature. Set them up in Settings › General › Klipper printers (see docs/KLIPPER.md).": "چاپگرهای Klipper در شبکه شما، مانند Snapmaker U1: پیشرفت، زمان باقی‌مانده و پایان، لایه، فیلامنت و دمای هر سر چاپ. در تنظیمات › عمومی › چاپگرهای Klipper پیکربندی کنید (ببینید docs/KLIPPER.md).",
+      "Printer name (empty = all printers)": "نام چاپگر (خالی = همه چاپگرها)",
+      "Show the file name": "نمایش نام فایل",
+      "Show the temperatures": "نمایش دماها"
+    }
   }
 }));

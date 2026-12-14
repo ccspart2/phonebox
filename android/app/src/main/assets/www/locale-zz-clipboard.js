@@ -451,5 +451,24 @@ window.PhoneBoxLocaleData = Object.assign(pbClipboardMerge(window.PhoneBoxLocale
       "Pasted": "已貼上",
       "Copied on the computer": "已在電腦上複製"
     }
+  },
+  "fa": {
+    "catalog": {
+      "Clipboard history": "تاریخچه کلیپ‌بورد",
+      "The last 10 texts copied on the computer (Windows), kept in memory only; copies Windows marks as private are skipped. Tap one to copy it again. Nothing is recorded until you switch it on.": "۱۰ متن آخر کپی‌شده در رایانه (Windows) فقط در حافظه؛ مواردی که ویندوز خصوصی علامت‌گذاری کند نادیده گرفته می‌شوند. برای کپی دوباره روی یکی بزنید. تا روشنش نکنید چیزی ثبت نمی‌شود.",
+      "Remember what is copied on the computer and show it on the phone, including passwords from apps that don't mark them private (in memory only, until you turn this off)": "به خاطر سپردن موارد کپی‌شده در رایانه و نمایششان روی گوشی، از جمله گذرواژه‌های برنامه‌هایی که خصوصی علامت نمی‌زنند (فقط در حافظه، تا زمانی که خاموشش کنید)",
+      "Also paste it into the window in front after a tap": "چسباندن در پنجره پیش‌زمینه پس از زدن"
+    },
+    "panel": {
+      "Clear": "پاک کردن",
+      "Clipboard": "کلیپ‌بورد",
+      "The computer refused it": "رایانه آن را نپذیرفت",
+      "The computer did not answer": "رایانه پاسخ نداد",
+      "Clipboard history works on Windows": "تاریخچه کلیپ‌بورد روی Windows کار می‌کند",
+      "Turn on \"Remember what is copied\" in the widget's settings": "«به خاطر سپردن موارد کپی‌شده» را در تنظیمات ویجت روشن کنید",
+      "Copy some text on the computer": "متنی را روی رایانه کپی کنید",
+      "Pasted": "چسبانده شد",
+      "Copied on the computer": "در رایانه کپی شد"
+    }
   }
 }));

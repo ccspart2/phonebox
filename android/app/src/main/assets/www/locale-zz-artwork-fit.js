@@ -23,5 +23,12 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "hi": { "catalog": {"Artwork fit": "कवर छवि का आकार", "Fill (crop)": "भरें (किनारे काटें)", "Fit (show whole image)": "फ़िट करें (पूरी छवि दिखाएँ)"} },
   "cs": { "catalog": {"Artwork fit": "Přizpůsobení obalu", "Fill (crop)": "Vyplnit (oříznout)", "Fit (show whole image)": "Přizpůsobit (zobrazit celý obrázek)"} },
   "ar": { "catalog": {"Artwork fit": "ملاءمة صورة الغلاف", "Fill (crop)": "تعبئة (قص الصورة)", "Fit (show whole image)": "احتواء (عرض الصورة كاملة)"} },
-  "zh-Hant": { "catalog": {"Artwork fit": "封面調整方式", "Fill (crop)": "填滿（裁剪）", "Fit (show whole image)": "符合框架（顯示完整圖片）"} }
+  "zh-Hant": { "catalog": {"Artwork fit": "封面調整方式", "Fill (crop)": "填滿（裁剪）", "Fit (show whole image)": "符合框架（顯示完整圖片）"} },
+  "fa": {
+    "catalog": {
+      "Artwork fit": "اندازه تصویر کاور",
+      "Fill (crop)": "پر کردن (برش)",
+      "Fit (show whole image)": "جا دادن (نمایش کل تصویر)"
+    }
+  }
 }));

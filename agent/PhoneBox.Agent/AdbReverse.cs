@@ -12,13 +12,21 @@ namespace PhoneBox.Agent;
 /// <see cref="UsbLink"/>). When a phone is newly plugged in, wakes it and opens the panel
 /// (unless Settings › Display › open on connect is off).
 /// </summary>
-public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEndpoint? endpoint = null, UsbLink? usb = null,
-    IHostApplicationLifetime? lifetime = null) : BackgroundService
+public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEndpoint? endpoint = null, UsbLink? usb = null,
+    IHostApplicationLifetime? lifetime = null, AdbAutoConnect? auto = null) : BackgroundService
 {
     public const string PanelActivity = "net.oxog.phonebox.deskpanel/.MainActivity";
     private const string HomeAlias = "net.oxog.phonebox.deskpanel/.HomeAlias";
     private readonly HashSet<string> _homeSet = [];
     private readonly HashSet<string> _awakeSet = [];
+    /// <summary>
+    /// Keep-awake writes a phone refused (applied-state key -> Clock time). Some ROMs (ColorOS, MIUI) refuse "settings
+    /// put" from adb unless a developer option allows it: adb exits 255 every time, and the round used to try again,
+    /// starting adb and throwing, every few seconds for as long as the phone stayed connected. A refusal is tried again
+    /// after <see cref="AwakeRetryMs"/>, at once when the setting (and so the key) changes, or when the phone reconnects.
+    /// </summary>
+    private readonly Dictionary<string, long> _awakeRefused = [];
+    internal const long AwakeRetryMs = 10 * 60_000;
     /// <summary>Phones this agent process has already woken since it started (see LightPanel).</summary>
     private readonly HashSet<string> _seen = [];
     private volatile string[] _missingApp = [];
@@ -46,8 +54,56 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
     internal const long KeyRefreshMs = 120_000;
 
     private string _lastState = "";
+    // adb serial -> when its own rule was last seen in "reverse --list" or set (see RuleCheckInterval); rounds only
+    private readonly Dictionary<string, long> _ruleSeenAt = [];
+    // when "adb devices -l" last answered for the remembered Wi-Fi phones' serial numbers (see ReadHwSerialsAsync); rounds only
+    private long _hwCheckedAt = long.MinValue / 2; // "long ago" without overflowing Clock() - it
+    private int _recheck; // 1: the next round asks every phone again (set from outside the rounds)
+
+    /// <summary>
+    /// Makes the next round ask each phone for its rules again instead of trusting what it saw within
+    /// <see cref="RuleCheckInterval"/>: the USB panel stream dropped, so the rule may be gone.
+    /// </summary>
+    public void Recheck() => Interlocked.Exchange(ref _recheck, 1);
+
+    private void ForgetChecks()
+    {
+        _ruleSeenAt.Clear();
+        _hwCheckedAt = long.MinValue / 2;
+    }
+
+    private bool Fresh(long seenAt) => Clock() - seenAt < (long)RuleCheckInterval.TotalMilliseconds;
+
+    private sealed record AdbLocation(string? Configured, string Path);
+    internal Func<string?, string?> Finder { get; init; } = FindAdb; // tests count the lookups
+    private volatile AdbLocation? _adbFound;
+
+    /// <summary>
+    /// <see cref="FindAdb"/>, remembered (#1620: each round looked in every PATH folder and the WinGet packages): found
+    /// again only when Settings' adb path changes or the file it found is gone. Not finding it is not remembered, so an
+    /// adb installed meanwhile is found at the next round.
+    /// </summary>
+    internal string? ResolveAdb()
+    {
+        var configured = cfg.Get().AdbPath;
+        if (_adbFound is { } known && known.Configured == configured && File.Exists(known.Path)) return known.Path;
+        var found = Finder(configured);
+        _adbFound = found is null ? null : new AdbLocation(configured, found);
+        return found;
+    }
     private volatile string[] _devices = [];
     private volatile string[] _all = [];
+    private volatile string[] _unauthorized = [];
+    // adb serial -> the phone's own serial number (ro.serialno), read once per connection, only while phones are
+    // remembered for Wi-Fi ADB (see AdbAutoConnect): it ties a phone's USB and Wi-Fi serials together
+    private readonly Dictionary<string, string> _hw = [];
+    // adb serial -> the adb transport id the serial number in _hw was read on: a new connection under the same adb serial
+    // (replugged between two rounds, or another phone given the same Wi-Fi address) gets a new id, and is read again
+    private readonly Dictionary<string, string> _hwTransport = [];
+    // adb serial -> failed serial-number reads in a row and when to ask again: a device that doesn't answer getprop (each
+    // try can take the whole adb timeout) must not stall every round
+    private readonly Dictionary<string, (int Failures, long NextAt)> _hwRetry = [];
+    private volatile IReadOnlyDictionary<string, string> _hwView = new Dictionary<string, string>();
 
     public bool Connected => _devices.Length > 0;
     /// <summary>Why the phone is missing from adb although it reports in over Wi-Fi (see <see cref="UsbDoctor"/>), or null.</summary>
@@ -58,6 +114,60 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
     public string[] DeviceList => _devices;
     /// <summary>All attached devices, before the deviceSerial filter (for the settings page).</summary>
     public string[] AllDevices => _all;
+    /// <summary>Attached devices that haven't accepted this computer's adb key yet ("unauthorized"), for the settings page.</summary>
+    public string[] Unauthorized => _unauthorized;
+
+    internal AdbDeviceNames Names { get; init; } = new();
+
+    /// <summary>
+    /// One entry per attached phone for the settings page (#951), with the names read so far; starts reading the missing ones
+    /// in the background (see <see cref="AdbDeviceNames"/>), so the first answer may have serials alone.
+    /// </summary>
+    internal DeviceEntry[] DeviceEntries()
+    {
+        var all = _all;
+        Names.Observe(ResolveAdb(), all);
+        return AdbDeviceNames.Group(all, Names.Snapshot(), cfg.Get().DeviceSerial);
+    }
+
+    /// <summary>
+    /// Whether the agent uses this attached device now, by the same rule as its own round (<see cref="AdbAutoConnect.Choose"/>):
+    /// "Phone to use" naming a remembered phone's serial number, its USB / Wi-Fi choice and its Wi-Fi connection all count.
+    /// For whoever acts on a phone outside the round (installing and updating the app), checked again just before acting.
+    /// </summary>
+    public bool UsesDevice(string serial) => Uses(serial, _all, cfg.Get(), _hwView, auto?.Phones ?? []);
+
+    internal static bool Uses(string serial, string[] all, AgentConfig settings, IReadOnlyDictionary<string, string> hw,
+        IReadOnlyList<RememberedPhone> phones)
+    {
+        if (!all.Contains(serial, StringComparer.Ordinal)) all = [.. all, serial];
+        return AdbAutoConnect.Choose(all, settings, hw, phones).Contains(serial, StringComparer.Ordinal);
+    }
+
+    /// <summary>"Phone to use" names this device: by its adb serial, or by the serial number of the remembered phone it is.</summary>
+    private bool Pinned(AgentConfig c, string device) =>
+        !string.IsNullOrEmpty(c.DeviceSerial) && (c.DeviceSerial == device
+            || (_hwView.TryGetValue(device, out var hw) && hw == c.DeviceSerial && (auto?.Phones.Any(p => p.HwSerial == hw) ?? false)));
+
+    /// <summary>
+    /// Whether "Phone to use" names the phone behind any of these adb serials (a tunnel request's, from
+    /// <see cref="UsbLink.SerialsOf"/>): by an adb serial, or by the serial number of the remembered phone it is.
+    /// </summary>
+    public bool PinnedAny(AgentConfig c, IEnumerable<string> serials) => serials.Any(s => Pinned(c, s));
+
+    /// <summary>
+    /// The name that stays with a phone across connections: a remembered phone's serial number (its Wi-Fi address and port
+    /// change), else the adb serial itself, as before. For what is kept about a phone between rounds.
+    /// </summary>
+    public string StableIdOf(string serial) =>
+        _hwView.TryGetValue(serial, out var hw) && (auto?.Phones.Any(p => p.HwSerial == hw) ?? false) ? hw : serial;
+
+    /// <summary>The Wi-Fi ADB serials adb has for the phone with this serial number (to disconnect them).</summary>
+    internal string[] NetworkSerialsOf(string hwSerial)
+    {
+        var hw = _hwView;
+        return _all.Where(s => AgentConfig.IsNetworkSerial(s) && hw.TryGetValue(s, out var h) && h == hwSerial).ToArray();
+    }
     public event Action? StateChanged;
     private static readonly byte[] TrackDevicesRequest = "0012host:track-devices"u8.ToArray();
 
@@ -79,11 +189,23 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
     private static long _endingSince;
 
     internal bool UseTrackDevices { get; init; } = true;
+    /// <summary>
+    /// How long a phone's own rule, once seen in "reverse --list" (or set by this agent), is taken as still there without
+    /// asking again (#1620: one adb process per phone every round). Only while track-devices runs: adb then reports every
+    /// unplug, replug and server restart, and each of those, a new tracker connection and a dropped USB panel stream (see
+    /// <see cref="Recheck"/>) make the next round ask again. The "adb devices" fallback has no such signal and asks every round.
+    /// </summary>
+    internal TimeSpan RuleCheckInterval { get; init; } = TimeSpan.FromSeconds(60);
     internal TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(4);
     internal TimeSpan TrackHandshakeTimeout { get; init; } = TimeSpan.FromSeconds(8);
     internal TimeSpan TrackHealthInterval { get; init; } = TimeSpan.FromMinutes(1);
     internal Func<IPEndPoint?> ResolveTrackEndpoint { get; init; } = AdbServerEndpoint;
     internal Func<IPEndPoint, CancellationToken, Task<Stream>>? ConnectTrackServer { get; init; }
+    /// <summary>
+    /// Starts the local adb server in its own transient systemd user scope on Linux so stopping, restarting or updating
+    /// phonebox.service does not kill the shared adb daemon under systemd's default KillMode=control-group.
+    /// </summary>
+    internal Func<string, CancellationToken, Task> StartDetachedServer { get; init; } = StartDetachedServerAsync;
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -99,8 +221,8 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
 
         Stream? trackStream = null;
         CancellationTokenSource? trackCts = null;
-        Task<string[]?>? pendingTrackRead = null;
-        string[]? trackedDevices = null;
+        Task<(string Serial, string State)[]?>? pendingTrackRead = null;
+        (string Serial, string State)[]? trackedDevices = null;
         long validateTrackerAt = 0;
 
         async Task CloseTrackerAsync()
@@ -118,9 +240,10 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
             trackCts = null;
             pendingTrackRead = null;
             trackedDevices = null;
+            Recheck(); // changes in the gap went unreported
         }
 
-        async Task<bool> RunRoundAsync(string[]? prelisted)
+        async Task<bool> RunRoundAsync((string Serial, string State)[]? prelisted)
         {
             await _round.WaitAsync(ct);
             try
@@ -152,7 +275,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         {
             try
             {
-                adbExe = FindAdb(cfg.Get().AdbPath);
+                adbExe = ResolveAdb();
                 return true;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -204,6 +327,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
                     try
                     {
                         (trackStream, trackCts, trackedDevices) = await OpenTrackerAsync(endpoint, rounds.Token);
+                        Recheck();
                         Watchdog.Answered();
                         validateTrackerAt = Environment.TickCount64 + (long)TrackHealthInterval.TotalMilliseconds;
                     }
@@ -226,6 +350,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
                     catch (Exception ex) when (ex is IOException or SocketException)
                     {
                         await CloseTrackerAsync();
+                        if (ex is SocketException && !_stopping) await StartDetachedServer(preflightAdb, rounds.Token);
                         await RunRoundAsync(prelisted: null);
                         await DelayNextRoundAsync();
                         continue;
@@ -240,8 +365,8 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
                 }
 
                 pendingTrackRead ??= ReadTrackFrameAsync(trackStream, trackCts!.Token);
-                var emptySnapshot = trackedDevices!.Length == 0;
-                string[]? nextDevices;
+                var emptySnapshot = DevicesOf(trackedDevices!).Length == 0;
+                (string Serial, string State)[]? nextDevices;
                 using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(rounds.Token);
                 var delayTask = Task.Delay(emptySnapshot
                     ? TimeSpan.FromMilliseconds(Math.Clamp(validateTrackerAt - Environment.TickCount64, 0, int.MaxValue))
@@ -252,7 +377,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
                     // Selected phones answer maintenance calls below; an empty or filtered cache must periodically prove the tracker still answers.
                     if (emptySnapshot || (Environment.TickCount64 >= validateTrackerAt
                         && !Connected
-                        && !trackedDevices.Any(d => Originals.ContainsKey(d) && !StandbyOn(d))))
+                        && !DevicesOf(trackedDevices).Any(d => OriginalKey(d) is not null && !StandbyOn(d))))
                         await CloseTrackerAsync();
                     continue;
                 }
@@ -272,6 +397,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
 
                 if (nextDevices is not null)
                 {
+                    Recheck(); // a phone came, went or changed state: its rule may be gone (adb binds it to the connection)
                     Watchdog.Answered();
                     validateTrackerAt = Environment.TickCount64 + (long)TrackHealthInterval.TotalMilliseconds;
                     trackedDevices = nextDevices;
@@ -287,7 +413,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         finally { await CloseTrackerAsync(); }
     }
 
-    private async Task<(Stream Stream, CancellationTokenSource Cts, string[] Devices)> OpenTrackerAsync(
+    private async Task<(Stream Stream, CancellationTokenSource Cts, (string Serial, string State)[] Devices)> OpenTrackerAsync(
         IPEndPoint endpoint, CancellationToken ct)
     {
         var tracker = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -346,7 +472,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         }
     }
 
-    private static async Task<string[]?> ReadTrackFrameAsync(Stream stream, CancellationToken ct)
+    private static async Task<(string Serial, string State)[]?> ReadTrackFrameAsync(Stream stream, CancellationToken ct)
     {
         var lengthBytes = new byte[4];
         if (!await ReadExactlyOrEofAsync(stream, lengthBytes, ct)) return null;
@@ -354,7 +480,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         var payload = new byte[length];
         if (length > 0 && !await ReadExactlyOrEofAsync(stream, payload, ct))
             throw new IOException("ADB closed track-devices in the middle of a snapshot");
-        return ParseTrackedDevices(Encoding.UTF8.GetString(payload));
+        return ParseDeviceEntries(Encoding.UTF8.GetString(payload));
     }
 
     private static async Task ReadRequiredAsync(Stream stream, Memory<byte> buffer, string part, CancellationToken ct)
@@ -436,7 +562,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         // have switched to another phone since, which leaves the earlier one out of _devices with the rule still on it.
         var attached = _all;
         var phones = _devices.Union(_setHere.Keys.Where(attached.Contains)).Union(_pending.Where(attached.Contains)).ToArray();
-        if (SessionEnding || phones.Length == 0 || FindAdb(cfg.Get().AdbPath) is not { } adb) return;
+        if (SessionEnding || phones.Length == 0 || ResolveAdb() is not { } adb) return;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(StopBudget); // the agent is closing: never hold that up for long
         // Android 5 and 6 can't list their rules (see Ensure; asking even drops the connection): the one this agent set
@@ -559,7 +685,11 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         // A fresh server has no reverse rules and numbers its transports from 1 again, so with one phone the transport
         // id can come back unchanged: on Android 5 and 6 nothing else would tell that the remembered rule is gone.
         _reverseSet.Clear();
+        ForgetChecks();
         _transport.Clear();
+        _hw.Clear(); // for the same reason: a phone's serial number is read again on the new server's connection
+        _hwTransport.Clear();
+        _hwRetry.Clear();
         _setHere.Clear();
         _pending.Clear();
         _restarted = true;
@@ -627,12 +757,20 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         return true;
     }
 
-    internal static string[] ParseTrackedDevices(string payload) => payload
+    internal static string[] ParseTrackedDevices(string payload) => DevicesOf(ParseDeviceEntries(payload));
+
+    /// <summary>Each listed device with its state ("device", "unauthorized", "offline"...): "serial\tstate" lines, as both
+    /// "adb devices" (after its header) and track-devices print them.</summary>
+    internal static (string Serial, string State)[] ParseDeviceEntries(string payload) => payload
         .Split('\n')
         .Select(line => line.Trim().Split('\t'))
-        .Where(parts => parts.Length == 2 && parts[1] == "device")
-        .Select(parts => parts[0])
+        .Where(parts => parts.Length == 2 && parts[0].Length > 0)
+        .Select(parts => (Serial: parts[0], State: parts[1]))
         .ToArray();
+
+    /// <summary>The devices ready for use: those in the "device" state.</summary>
+    internal static string[] DevicesOf(IEnumerable<(string Serial, string State)> entries) =>
+        entries.Where(e => e.State == "device").Select(e => e.Serial).ToArray();
 
     private bool _restarted; // the next "devices" answer (or its absence) is logged: did the restart help?
 
@@ -749,7 +887,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
 
     public async Task OpenPanelAsync()
     {
-        var adb = FindAdb(cfg.Get().AdbPath);
+        var adb = ResolveAdb();
         if (adb is null) return;
         foreach (var d in _devices)
         {
@@ -849,6 +987,10 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
             {
                 await SyncSessionAsync(ct, force: true);
             }
+            else if (await HoldWhileLockedAsync(device, ct))
+            {
+                // a locked Windows session with the option on: the phone is not lit (see WindowsSessionPolicy)
+            }
             else
             {
                 await LightPanel(device, adb, why, ct);
@@ -879,12 +1021,12 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
     private bool StandbyOn(string device)
     {
         var c = cfg.Get();
-        return c.Display.Standby != "off" && c.DeviceSerial == device && c.UsesUsbDevice(device);
+        return c.Display.Standby != "off" && Pinned(c, device) && UsesDevice(device);
     }
 
     private async Task ApplyScreenAsync(string device, bool locked, CancellationToken ct)
     {
-        var adb = FindAdb(cfg.Get().AdbPath);
+        var adb = ResolveAdb();
         if (adb is null) throw new IOException("ADB is not available");
         if (locked) await Adb(adb, ["-s", device, "shell", "input", "keyevent", "KEYCODE_SLEEP"], ct);
         else
@@ -900,7 +1042,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
     /// <summary>Puts connected phone screens to sleep immediately (e.g. when the lock shortcut is triggered).</summary>
     public async Task SleepPhonesAsync(CancellationToken ct = default)
     {
-        var adb = FindAdb(cfg.Get().AdbPath);
+        var adb = ResolveAdb();
         if (adb is null) return;
         // after the running round: a phone it just connected gets its wake-up before this sleep, not after.
         // A round that hangs does not hold the lock shortcut back for long.
@@ -963,29 +1105,51 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         }
     }
 
+    /// <summary>
+    /// The key the phone's saved stay_on_while_plugged_in is under, or null when none is saved: its stable name
+    /// (<see cref="StableIdOf"/>, so a Wi-Fi phone's backup follows it to a new address and port, and never goes to another
+    /// phone given its old address), else its adb serial, as backups were saved before.
+    /// </summary>
+    private string? OriginalKey(string d) =>
+        StableIdOf(d) is var id && Originals.ContainsKey(id) ? id : Originals.ContainsKey(d) ? d : null;
+
     private async Task<bool> RememberStayOn(string adb, string d, CancellationToken ct)
     {
-        if (Originals.ContainsKey(d)) return true;       // already recorded, safe to write 0
+        if (OriginalKey(d) is not null) return true;     // already recorded, safe to write 0
         var v = (await Adb(adb, ["-s", d, "shell", "settings", "get", "global", "stay_on_while_plugged_in"], ct, anyExit: true)).Trim();
         if (v != "null" && !int.TryParse(v, out _))
         {
             log.LogWarning("{Device}: could not read stay_on_while_plugged_in ({Value}); leaving it alone", d, v);
             return false;                                // an error text is not a value
         }
-        Originals[d] = v;
+        var key = StableIdOf(d);
+        Originals[key] = v;
 
         if (SaveOriginals())
             return true;
 
         // Don't leave an unsaved value looking like a durable backup.
-        Originals.Remove(d);
+        Originals.Remove(key);
 
         return false;
     }
 
+    /// <summary>Whether the keep-awake writes for <paramref name="key"/> were refused less than <see cref="AwakeRetryMs"/> ago.</summary>
+    internal bool AwakeRefused(string key) => _awakeRefused.TryGetValue(key, out var at) && Clock() - at < AwakeRetryMs;
+
+    private void NoteAwakeRefused(string key, string device, IOException ex)
+    {
+        var first = !_awakeRefused.ContainsKey(key);
+        _awakeRefused[key] = Clock();
+        // said once per phone and setting; the retries every ten minutes stay quiet
+        if (first)
+            log.LogWarning("{Device}: the phone refused the keep-awake settings ({Msg}); trying again every {Min} min. On ColorOS or MIUI, allow it in Developer options (Disable permission monitoring / USB debugging (Security settings))",
+                device, ex.Message, AwakeRetryMs / 60_000);
+    }
+
     private async Task<bool> RestoreStayOn(string adb, string d, CancellationToken ct)
     {
-        if (!Originals.TryGetValue(d, out var v)) return true;
+        if (OriginalKey(d) is not { } key || !Originals.TryGetValue(key, out var v)) return true;
         _awakeSet.RemoveWhere(
             k => k.StartsWith(d + ":", StringComparison.Ordinal));
         try
@@ -997,7 +1161,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         }
         catch (IOException) { return true; }   // keep the entry, try next round
         catch (TimeoutException) { return false; }
-        Originals.Remove(d);
+        Originals.Remove(key);
         SaveOriginals();
         log.LogInformation("{Device}: stay_on_while_plugged_in restored", d);
         return true;
@@ -1005,9 +1169,9 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
 
     private Task Ensure(CancellationToken ct) => EnsureCoreAsync(ct, prelisted: null);
 
-    private async Task<bool> EnsureCoreAsync(CancellationToken ct, string[]? prelisted)
+    private async Task<bool> EnsureCoreAsync(CancellationToken ct, (string Serial, string State)[]? prelisted)
     {
-        var adb = FindAdb(cfg.Get().AdbPath);
+        var adb = ResolveAdb();
         if (adb is null)
         {
             SetDevices([]);
@@ -1016,7 +1180,9 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
             return false;
         }
 
-        string[] devices;
+        // only track-devices reports the changes that drop a rule; without it every round asks again (see RuleCheckInterval)
+        if (Interlocked.Exchange(ref _recheck, 0) == 1 || prelisted is null) ForgetChecks();
+        (string Serial, string State)[] entries;
         if (prelisted is null)
         {
             string listed;
@@ -1027,24 +1193,25 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
                 if (RestartDue(Environment.TickCount64)) await RestartAdbServerAsync(adb, ct);
                 throw;
             }
-            devices = listed
-                .Split('\n').Skip(1)
-                .Select(l => l.Trim().Split('\t'))
-                .Where(p => p.Length == 2 && p[1] == "device")
-                .Select(p => p[0])
-                .ToArray();
+            entries = ParseDeviceEntries(string.Join('\n', listed.Split('\n').Skip(1)));
             Watchdog.Answered();
         }
-        else devices = prelisted;
+        else entries = prelisted;
+        // every state (unauthorized phones for the page, the remembered phones' links), but only "device" is set up
+        var devices = DevicesOf(entries);
         if (_restarted) { _restarted = false; log.LogInformation("adb server answers again after the restart"); }
         _all = devices;
+        Names.Retain(devices); // a serial that left takes its name with it, whether or not a settings page is open
         usb?.Attached(devices); // before Retain below drops an unchosen Wireless-debugging phone's key
+        _unauthorized = entries.Where(e => e.State == "unauthorized").Select(e => e.Serial).ToArray();
+        await ReadHwSerialsAsync(adb, devices, ct);
         foreach (var gone in _setHere.Keys.Except(devices).ToList()) _setHere.Remove(gone); // unplugged: adb dropped its rule
         var settings = cfg.Get();
         var serial = settings.DeviceSerial;
         var ignored = devices.Where(d => settings.IgnoredDeviceSerials.Contains(d, StringComparer.Ordinal)
             && (_setHere.ContainsKey(d) || _reverseSet.Contains(d) || _pending.Contains(d))).ToArray();
-        devices = devices.Where(settings.UsesUsbDevice).ToArray();
+        devices = AdbAutoConnect.Choose(devices, settings, _hwView, auto?.Phones ?? []);
+        if (!_stopping) auto?.Tick(adb, entries, _hwView, _rounds?.Token ?? ct);
 
         SetDevices(devices);
         // _seen shrinks with the list here, before the empty-list return below: after an unplug the
@@ -1055,6 +1222,9 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         foreach (var d in ignored)
             if (await RemoveOwnedRuleAsync(adb, d, RememberedRule(d), ct)) ForgetRule(d);
         foreach (var gone in _keyTriedAt.Keys.Except(devices).ToList()) _keyTriedAt.Remove(gone); // plugged in again: ask at once
+        // A phone that left is asked again at once when it comes back, even if a later step of this round fails and
+        // skips the pruning at the end (the key starts with the serial; a Wi-Fi serial has a colon of its own).
+        foreach (var key in _awakeRefused.Keys.Where(k => !devices.Any(d => k.StartsWith(d + ":", StringComparison.Ordinal))).ToList()) _awakeRefused.Remove(key);
         _oldApp.IntersectWith(devices);
         // a request came with a key the agent doesn't know (the app was reinstalled, its data cleared): ask again
         var refreshKeys = usb?.TakeUnknownKey() ?? false;
@@ -1072,11 +1242,14 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
 
         // Restore every attached phone that is no longer in standby.
         // Use _all, not devices: devices has the selected-phone filter.
-        foreach (var d in _all.Where(d => Originals.ContainsKey(d) && !StandbyOn(d)))
+        foreach (var d in _all.Where(d => OriginalKey(d) is not null && !StandbyOn(d)))
             if (!await RestoreStayOn(adb, d, ct)) keepTracker = false;
 
         if (devices.Length == 0)
         {
+            // the round ends here, before the keep-awake pass prunes refusals: a phone that left must be asked at once
+            // when it comes back (the user may have allowed the setting in the meantime), not after the back-off
+            _awakeRefused.Clear();
             Report("no phone connected, waiting...");
             return keepTracker;
         }
@@ -1106,7 +1279,9 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
             }
             var listable = sdk is <= 0 or > 23;
             var list = "";
-            if (listable)
+            // its rule was there a moment ago and nothing since says it went: not asked again yet (#1620)
+            var seen = listable && _ruleSeenAt.TryGetValue(d, out var seenAt) && Fresh(seenAt);
+            if (listable && !seen)
             {
                 try { list = await Adb(adb, ["-s", d, "reverse", "--list"], ct); }
                 catch (Exception ex) when (ex is IOException or TimeoutException)
@@ -1134,7 +1309,9 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
                     _setHere.Remove(d);
                 }
             }
-            var ruled = listable ? HasOwnRule(list) : _reverseSet.Contains(d);
+            var ruled = listable ? seen || HasOwnRule(list) : _reverseSet.Contains(d);
+            if (listable && ruled) { if (!seen) _ruleSeenAt[d] = Clock(); }
+            else _ruleSeenAt.Remove(d);
             var keyed = usb is null || KeyAskedRecently(d, usb.HasKey(d) && !refreshKeys ? KeyRefreshMs : KeyRetryMs);
             if (ruled && keyed && !_missingApp.Contains(d))
             {
@@ -1159,6 +1336,7 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
             _pending.Remove(d);
             _reverseSet.Add(d);
             _setHere[d] = sdk;
+            if (listable) _ruleSeenAt[d] = Clock();
             if (transports?.TryGetValue(d, out var transport) == true) _transport[d] = transport;
             if (moved) { log.LogInformation("{Device}: adb reverse moved to this agent", d); await LightIfNew(d, adb, "phone reconnected", ct); continue; }
             // the adb server was restarted: the phone was set up already, and is left as it is
@@ -1172,6 +1350,10 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
             if (cfg.Get().Display.FollowComputerLock && OperatingSystem.IsMacOS())
             {
                 await SyncSessionAsync(ct, force: true);
+            }
+            else if (await HoldWhileLockedAsync(d, ct))
+            {
+                // a locked Windows session with the option on: the phone is not lit (see WindowsSessionPolicy)
             }
             else if (cfg.Get().Display.OpenOnConnect)
             {
@@ -1218,17 +1400,21 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         // stay_on, and sharing one key would let that half-apply silence the screen-saver writes later
         if (keepAwake)
         {
-            foreach (var d in devices.Where(d => !_awakeSet.Contains($"{d}:{stayOn}:on") && !_missingApp.Contains(d) && !unreachable.Contains(d)))
+            foreach (var d in devices.Where(d => !_awakeSet.Contains($"{d}:{stayOn}:on") && !AwakeRefused($"{d}:{stayOn}:on") && !_missingApp.Contains(d) && !unreachable.Contains(d)))
             {
-                await Adb(adb, ["-s", d, "shell", "settings", "put", "secure", "screensaver_enabled", "0"], ct);
-                await Adb(adb, ["-s", d, "shell", "settings", "put", "secure", "screensaver_activate_on_dock", "0"], ct);
-                await Adb(adb, ["-s", d, "shell", "settings", "put", "secure", "screensaver_activate_on_sleep", "0"], ct);
-                if (!standby || await RememberStayOn(adb, d, ct))
+                try
                 {
-                    await Adb(adb, ["-s", d, "shell", "settings", "put", "global", "stay_on_while_plugged_in", stayOn], ct);
-                    _awakeSet.Add($"{d}:{stayOn}:on");
-                    log.LogInformation("{Device}: screen saver off, stay_on_while_plugged_in={StayOn}", d, stayOn);
+                    await Adb(adb, ["-s", d, "shell", "settings", "put", "secure", "screensaver_enabled", "0"], ct);
+                    await Adb(adb, ["-s", d, "shell", "settings", "put", "secure", "screensaver_activate_on_dock", "0"], ct);
+                    await Adb(adb, ["-s", d, "shell", "settings", "put", "secure", "screensaver_activate_on_sleep", "0"], ct);
+                    if (!standby || await RememberStayOn(adb, d, ct))
+                    {
+                        await Adb(adb, ["-s", d, "shell", "settings", "put", "global", "stay_on_while_plugged_in", stayOn], ct);
+                        _awakeSet.Add($"{d}:{stayOn}:on");
+                        log.LogInformation("{Device}: screen saver off, stay_on_while_plugged_in={StayOn}", d, stayOn);
+                    }
                 }
+                catch (IOException ex) { NoteAwakeRefused($"{d}:{stayOn}:on", d, ex); }
             }
         }
         else if (standby)
@@ -1239,18 +1425,25 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
             // phone reports plugged, that system flag outvotes the app releasing its own hold even though
             // the app was never the one holding the screen on. The standby override therefore lands
             // independently of KeepAwake; the screen-saver writes stay the optional part.
-            foreach (var d in devices.Where(d => !_awakeSet.Contains($"{d}:{stayOn}:off") && !_missingApp.Contains(d) && !unreachable.Contains(d)))
+            foreach (var d in devices.Where(d => !_awakeSet.Contains($"{d}:{stayOn}:off") && !AwakeRefused($"{d}:{stayOn}:off") && !_missingApp.Contains(d) && !unreachable.Contains(d)))
             {
-                if (await RememberStayOn(adb, d, ct))
+                try
                 {
-                    await Adb(adb, ["-s", d, "shell", "settings", "put", "global", "stay_on_while_plugged_in", stayOn], ct);
-                    _awakeSet.Add($"{d}:{stayOn}:off");
-                    log.LogInformation("{Device}: standby cleared stay_on_while_plugged_in (keep awake off)", d);
+                    if (await RememberStayOn(adb, d, ct))
+                    {
+                        await Adb(adb, ["-s", d, "shell", "settings", "put", "global", "stay_on_while_plugged_in", stayOn], ct);
+                        _awakeSet.Add($"{d}:{stayOn}:off");
+                        log.LogInformation("{Device}: standby cleared stay_on_while_plugged_in (keep awake off)", d);
+                    }
                 }
+                catch (IOException ex) { NoteAwakeRefused($"{d}:{stayOn}:off", d, ex); }
             }
         }
         else _awakeSet.Clear();
         _awakeSet.IntersectWith(devices.Select(d => $"{d}:{stayOn}:{(keepAwake ? "on" : "off")}"));
+        // a phone that left (or a setting that changed the key) is asked again next time, not after the back-off
+        var current = devices.Select(d => $"{d}:{stayOn}:{(keepAwake ? "on" : "off")}").ToHashSet();
+        foreach (var key in _awakeRefused.Keys.Where(k => !current.Contains(k)).ToList()) _awakeRefused.Remove(key);
         Report($"phone connected: {Devices}");
         return keepTracker;
     }
@@ -1333,9 +1526,69 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         // A timed-out reverse command may still have installed the rule. Keep its API level until cleanup.
         foreach (var gone in _sdk.Keys.Except(devices).Where(d => !_pending.Contains(d)).ToList()) _sdk.Remove(gone);
         foreach (var gone in _transport.Keys.Except(devices).ToList()) _transport.Remove(gone);
+        foreach (var gone in _ruleSeenAt.Keys.Except(devices).ToList()) _ruleSeenAt.Remove(gone);
         var changed = string.Join(",", devices) != string.Join(",", _devices);
         _devices = devices;
         if (changed) StateChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Reads the serial number of each newly attached device, only while Wi-Fi ADB phones are remembered (otherwise nothing
+    /// needs it, and the round runs no extra adb). Read once per connection, ignored devices too (an ignored USB serial that
+    /// isn't the serial number must still tie the phone's Wi-Fi connection to it, or the phone could come back over Wi-Fi);
+    /// one that doesn't answer is asked again after a growing wait (<see cref="HwReadDue"/>), so it can't stall each round.
+    /// </summary>
+    private async Task ReadHwSerialsAsync(string adb, string[] devices, CancellationToken ct)
+    {
+        foreach (var gone in _hw.Keys.Except(devices).ToList()) { _hw.Remove(gone); _hwTransport.Remove(gone); }
+        foreach (var gone in _hwRetry.Keys.Except(devices).ToList()) _hwRetry.Remove(gone); // plugged in again: ask at once
+        // asked only when a device's serial number is due, or now and then (see RuleCheckInterval): not every round (#1620)
+        if (auto?.HasPhones == true && devices.Length > 0
+            && (!Fresh(_hwCheckedAt) || devices.Any(d => !_hw.ContainsKey(d) && HwReadDue(d, _hwRetry, Clock()))))
+        {
+            // adb serials stay the same across connections (a Wi-Fi address can even pass to another phone): what was read
+            // on an earlier connection is dropped when adb reports another transport id (adb 1.0.40 and later say)
+            var (transports, timedOut) = await Transports(adb, ct); // timed out: an empty map, so nothing is dropped
+            if (!timedOut) _hwCheckedAt = Clock();
+            DropStaleHw(_hw, _hwTransport, transports);
+            foreach (var d in devices.Where(d => !_hw.ContainsKey(d) && HwReadDue(d, _hwRetry, Clock())))
+            {
+                string serial;
+                try { serial = (await Adb(adb, ["-s", d, "shell", "getprop", "ro.serialno"], ct, anyExit: true)).Trim(); }
+                catch (Exception ex) when (ex is IOException or TimeoutException) { serial = ""; }
+                if (!AdbAutoConnect.IsHwSerial(serial))
+                {
+                    HwReadFailed(d, _hwRetry, Clock());
+                    continue;
+                }
+                _hwRetry.Remove(d);
+                _hw[d] = serial;
+                if (transports.TryGetValue(d, out var id)) _hwTransport[d] = id;
+            }
+        }
+        _hwView = new Dictionary<string, string>(_hw);
+    }
+
+    /// <summary>Whether to ask this device for its serial number now: not while it waits out a failure.</summary>
+    internal static bool HwReadDue(string serial, IReadOnlyDictionary<string, (int Failures, long NextAt)> retry, long now) =>
+        !retry.TryGetValue(serial, out var r) || now >= r.NextAt;
+
+    /// <summary>A read that failed or gave no serial number: the next one waits 5 s, doubling, at most 5 minutes.</summary>
+    internal static void HwReadFailed(string serial, Dictionary<string, (int Failures, long NextAt)> retry, long now)
+    {
+        var failures = (retry.TryGetValue(serial, out var r) ? r.Failures : 0) + 1;
+        retry[serial] = (failures, now + AdbAutoConnect.RetryMs(failures));
+    }
+
+    /// <summary>Drops the serial numbers read on an earlier connection than the one adb now reports for the same adb serial.</summary>
+    internal static void DropStaleHw(Dictionary<string, string> hw, Dictionary<string, string> readOn, IReadOnlyDictionary<string, string> transports)
+    {
+        foreach (var (serial, then) in readOn.ToList())
+            if (transports.TryGetValue(serial, out var now) && now != then)
+            {
+                hw.Remove(serial);
+                readOn.Remove(serial);
+            }
     }
 
     private void Report(string state)
@@ -1385,6 +1638,39 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         catch (IOException) { }
         catch (TimeoutException) { return (map, true); }
         return (map, false);
+    }
+
+    /// <summary>
+    /// Builds a <c>systemd-run --user --scope</c> invocation to start the local adb server outside the agent's systemd
+    /// service cgroup. Returns null outside Linux, when not running under systemd (<c>INVOCATION_ID</c> unset), or when
+    /// <c>systemd-run</c> is absent.
+    /// </summary>
+    internal static ProcessStartInfo? DetachedServerStartInfo(string adb, string? systemdRun, string? invocationId, bool isLinux)
+    {
+        if (!isLinux || string.IsNullOrEmpty(invocationId) || string.IsNullOrEmpty(systemdRun)) return null;
+        var psi = new ProcessStartInfo(systemdRun);
+        psi.ArgumentList.Add("--user");
+        psi.ArgumentList.Add("--scope");
+        psi.ArgumentList.Add("--quiet");
+        psi.ArgumentList.Add("--collect");
+        psi.ArgumentList.Add("--description=adb server");
+        psi.ArgumentList.Add("--");
+        psi.ArgumentList.Add(adb);
+        psi.ArgumentList.Add("start-server");
+        return psi;
+    }
+
+    internal static Task StartDetachedServerAsync(string adb, CancellationToken ct) =>
+        StartDetachedServerCoreAsync(adb, FirstExisting("/usr/bin/systemd-run", "/bin/systemd-run", "/run/current-system/sw/bin/systemd-run"),
+            Environment.GetEnvironmentVariable("INVOCATION_ID"), OperatingSystem.IsLinux(), ct);
+
+    internal static async Task StartDetachedServerCoreAsync(string adb, string? systemdRun, string? invocationId,
+        bool isLinux, CancellationToken ct)
+    {
+        if (SessionEnding) return;
+        if (DetachedServerStartInfo(adb, systemdRun, invocationId, isLinux) is not { } psi) return;
+        try { await ToolProcess.RunAsync(psi, TimeSpan.FromSeconds(8), ct); }
+        catch (Exception ex) when (ex is IOException or TimeoutException or System.ComponentModel.Win32Exception) { }
     }
 
     internal static Task<string> Adb(string adb, string args, CancellationToken ct, bool anyExit = false) =>

@@ -335,6 +335,44 @@ public sealed class ConfigStoreCacheTests : IDisposable
         Assert.Equal("02:22", recovered.Night.Start);
     }
 
+    [Fact]
+    public void CachedVersionComesFromTheStatCacheUntilItExpires()
+    {
+        Write(Night("01:11"), 1);
+        var store = CachedStore();
+        var first = store.CachedVersion;
+        Assert.Equal(StampBase.AddSeconds(1).Ticks, first);
+
+        Write(Night("02:22"), 2);
+        Assert.Equal(first, store.CachedVersion); // within the interval: no stat of the file
+        Assert.Equal(StampBase.AddSeconds(2).Ticks, store.Version); // the live one for a save's conflict check
+
+        _time.Advance(Interval);
+        Assert.Equal(StampBase.AddSeconds(2).Ticks, store.CachedVersion);
+    }
+
+    [Fact]
+    public void CachedVersionFollowsAnOwnSaveAtOnce()
+    {
+        Write(Night("01:11"), 1);
+        var store = CachedStore();
+        _ = store.CachedVersion;
+
+        Assert.Null(store.Save(Night("03:33"), null, out var saved));
+        Assert.Equal(saved, store.CachedVersion);
+    }
+
+    [Fact]
+    public void CachedVersionIsLiveWithoutAStatInterval()
+    {
+        Write(Night("01:11"), 1);
+        var store = new ConfigStore(ConfigPath);
+        _ = store.CachedVersion;
+
+        Write(Night("02:22"), 2);
+        Assert.Equal(StampBase.AddSeconds(2).Ticks, store.CachedVersion);
+    }
+
     private ConfigStore CachedStore() => new(ConfigPath, Interval, _time);
 
     private static WidgetConfig Widget(AgentConfig config, string id) =>

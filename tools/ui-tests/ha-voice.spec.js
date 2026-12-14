@@ -167,6 +167,7 @@ test('HA voice keeps a long 1x1 response inside the card', async ({ page }) => {
 
   await page.locator('.dc-mic').click();
   await expect(page.locator('.w.ha-voice .dc-text')).not.toBeEmpty();
+  await expect(page.locator('.w.ha-voice .dc-text')).toBeVisible(); // measured once it is laid out, not while it swaps in
 
   const box = await page.locator('.w.ha-voice').boundingBox();
   const text = await page.locator('.w.ha-voice .dc-text').boundingBox();

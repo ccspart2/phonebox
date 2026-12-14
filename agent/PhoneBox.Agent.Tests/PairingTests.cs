@@ -7,6 +7,70 @@ public sealed class PairingTests
     private const long Now = 1_800_000_000_000;
 
     [Fact]
+    public void ExtraLanHostsAreNormalizedAndDeduplicated()
+    {
+        var hosts = Lan.NormalizeExtraHosts([
+            " 10.20.30.40 ",
+            "10.20.30.40",
+            "172.16.0.8",
+            "172.15.0.8",
+            "192.168.50.9",
+            "100.64.1.2",
+            "8.8.8.8",
+            "router.local",
+            "127.0.0.1",
+        ]);
+        Assert.Equal(["10.20.30.40", "172.16.0.8", "192.168.50.9", "100.64.1.2"], hosts);
+    }
+
+    [Fact]
+    public void ExtraLanHostsComeBeforeDetectedAddresses()
+    {
+        var hosts = Lan.MergeAddresses(
+            ["192.168.1.10", "10.0.0.10"],
+            ["100.64.0.10"],
+            ["10.0.0.10", "192.168.50.20", "8.8.8.8"]);
+        Assert.Equal(["10.0.0.10", "192.168.50.20", "192.168.1.10", "100.64.0.10"], hosts);
+    }
+
+    [Fact]
+    public void MoreThanEightCandidatesKeepEightWithExtrasAndADetectedAddress()
+    {
+        string[] extras = ["10.1.0.1", "10.1.0.2", "10.1.0.3", "10.1.0.4", "10.1.0.5", "10.1.0.6", "10.1.0.7", "10.1.0.8"];
+        var hosts = Lan.MergeAddresses(["192.168.1.10", "192.168.2.10"], ["100.64.0.10"], extras);
+        Assert.Equal(Lan.MaxHosts, hosts.Count);
+        Assert.Equal(["10.1.0.1", "10.1.0.2", "10.1.0.3", "10.1.0.4", "10.1.0.5", "10.1.0.6", "192.168.1.10", "100.64.0.10"], hosts);
+        Assert.Contains("10.1.0.1", hosts);
+        Assert.Contains("192.168.1.10", hosts);
+
+        // the pairing link carries the same, capped list
+        var link = PairingCodes.Link("PC", "AB", 8766, hosts, "123456");
+        var h = link.Split('&').Single(p => p.StartsWith("h=", StringComparison.Ordinal))[2..];
+        Assert.Equal(Lan.MaxHosts, h.Split(',').Length);
+        Assert.Contains("192.168.1.10", h);
+        Assert.Contains("10.1.0.1", h);
+    }
+
+    [Fact]
+    public void ADetectedTailscaleAddressKeepsTheLastPlaceWhenTheListIsFull()
+    {
+        string[] extras = ["10.1.0.1", "10.1.0.2", "10.1.0.3", "10.1.0.4", "10.1.0.5", "10.1.0.6"];
+        var hosts = Lan.MergeAddresses(["192.168.1.10", "192.168.2.10"], ["100.64.0.10"], extras);
+        Assert.Equal(["10.1.0.1", "10.1.0.2", "10.1.0.3", "10.1.0.4", "10.1.0.5", "10.1.0.6", "192.168.1.10", "100.64.0.10"], hosts);
+
+        // a Tailscale address already among the extras takes no second place
+        var listed = Lan.MergeAddresses(["192.168.1.10", "192.168.2.10"], ["100.64.0.10"], ["100.64.0.10"]);
+        Assert.Equal(["100.64.0.10", "192.168.1.10", "192.168.2.10"], listed);
+    }
+
+    [Fact]
+    public void ExtraLanHostsAreCappedAtSix()
+    {
+        var hosts = Lan.NormalizeExtraHosts(["10.1.0.1", "10.1.0.2", "10.1.0.3", "10.1.0.4", "10.1.0.5", "10.1.0.6", "10.1.0.7"]);
+        Assert.Equal(Lan.MaxExtraHosts, hosts.Count);
+    }
+
+    [Fact]
     public void ACodeWorksOnceAndCountsTheClaim()
     {
         var codes = new PairingCodes();

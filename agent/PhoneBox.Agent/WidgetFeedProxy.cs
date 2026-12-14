@@ -17,7 +17,23 @@ public static class WidgetFeedProxy
         "hacker-news.firebaseio.com",
         "api.frankfurter.dev",
         "api.coingecko.com",
+        "www.cbr.ru",
+        "api.bcra.gob.ar",
+        "totoro.banrep.gov.co",
     };
+
+    // The central-bank rate sources answer slowly (their histories take several seconds to build); every other feed
+    // keeps the 10 s limit. The longer one stays under the phone's USB wait: the panel asks for 20 s, and the app gives
+    // USB that minus 4 s (AgentLink.usbReadTimeout), so a source still answering at 15 s reaches the phone over USB too.
+    private static readonly HashSet<string> SlowHosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "www.cbr.ru",
+        "api.bcra.gob.ar",
+        "totoro.banrep.gov.co",
+    };
+
+    internal static TimeSpan TimeoutFor(Uri target) =>
+        TimeSpan.FromSeconds(SlowHosts.Contains(target.Host) ? 15 : 10);
 
     private static readonly HttpClient SharedClient = CreateHttpClient();
 
@@ -126,7 +142,7 @@ public static class WidgetFeedProxy
             return Results.BadRequest(new { error = "Disallowed or invalid feed URL" });
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(10));
+        cts.CancelAfter(TimeoutFor(target));
 
         try
         {

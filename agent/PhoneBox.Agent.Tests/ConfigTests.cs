@@ -56,6 +56,14 @@ public class ConfigTests
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void InvalidArtworkOriginDoesNotDiscardOtherSettings()
+    {
+        var config = Load("""{"mediaArtworkOrigin":false,"nvidiaSmi":false}""");
+        Assert.Null(config.MediaArtworkOrigin);
+        Assert.False(config.NvidiaSmi);
+    }
+
     [Theory]
     [InlineData("{}", 8085)]
     [InlineData("""{"libreHardwareMonitorPort": 18085}""", 18085)]
@@ -566,6 +574,16 @@ public class ConfigTests
         Assert.Equal(expected, Load($$"""{ "display": { "finishToastSec": {{value}} } }""").Display.FinishToastSec);
     }
 
+    // #1379: high-risk second tap stays on by default and reaches the phone through ToPublic
+    [Fact]
+    public void ConfirmHighRiskSecondTapDefaultsOnAndIsPublic()
+    {
+        Assert.True(Load("{}").Display.ConfirmHighRiskSecondTap);
+        Assert.False(Load("""{ "display": { "confirmHighRiskSecondTap": false } }""").Display.ConfirmHighRiskSecondTap);
+        var display = JsonSerializer.SerializeToElement(Load("{}").ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.True(display.GetProperty("confirmHighRiskSecondTap").GetBoolean());
+    }
+
     [Fact]
     public void TemplatesExpandIntoWidgets()
     {
@@ -959,6 +977,91 @@ public class ConfigTests
         Assert.Equal(expected, display.GetProperty("standby").GetString());
         Assert.Equal("power", c.Display.Standby); // the saved value is unchanged
     }
+
+    [Fact]
+    public void ComputerNotificationsDefaultsAreOffAndEmpty()
+    {
+        var config = Load("{}");
+        Assert.False(config.ComputerNotifications.Enabled);
+        Assert.Empty(config.ComputerNotifications.Apps);
+        Assert.False(config.ComputerNotifications.TitleOnly);
+    }
+
+    [Fact]
+    public void ComputerNotificationsNullSectionIsCreatedWithDefaults()
+    {
+        var config = Load("""{"computerNotifications": null}""");
+        Assert.False(config.ComputerNotifications.Enabled);
+        Assert.Empty(config.ComputerNotifications.Apps);
+        Assert.False(config.ComputerNotifications.TitleOnly);
+    }
+
+    [Fact]
+    public void ComputerNotificationsAppsAreNormalized()
+    {
+        var config = Load("""{"computerNotifications": {"apps": ["  App1  ", "app1", "APP2 with extra", "  ", null, ""]}}""");
+        var apps = config.ComputerNotifications.Apps;
+        Assert.Equal(2, apps.Count);
+        Assert.Equal("App1", apps[0]);
+        Assert.Equal("APP2 with extra", apps[1]);
+    }
+
+    [Fact]
+    public void ComputerNotificationsAppsLongerThan100CharsAreDropped()
+    {
+        // shortening one would allow a different app than the one named, so it is dropped instead
+        var json = "{\"computerNotifications\": {\"apps\": [\"" + new string('A', 100) + "B\", \"" + new string('C', 100) + "\"]}}";
+        var config = Load(json);
+        Assert.Equal([new string('C', 100)], config.ComputerNotifications.Apps);
+    }
+
+    [Fact]
+    public void ComputerNotificationsNullAppsReadAsEmpty()
+    {
+        var config = Load("""{"computerNotifications": {"enabled": true, "apps": null}}""");
+        Assert.NotNull(config.ComputerNotifications.Apps);
+        Assert.Empty(config.ComputerNotifications.Apps);
+    }
+
+    [Theory]
+    [InlineData("""{"computerNotifications": {"enabled": false, "titleOnly": null}}""")]
+    [InlineData("""{"computerNotifications": {"enabled": "yes", "titleOnly": 1}}""")]
+    [InlineData("""{"computerNotifications": {"enabled": null, "titleOnly": "true"}}""")]
+    public void ComputerNotificationsMalformedSwitchesReadAsOff(string json)
+    {
+        // a bad value must not make the whole file unreadable (which would keep an earlier, enabled configuration)
+        var config = Load(json);
+        Assert.False(config.ComputerNotifications.Enabled);
+        Assert.False(config.ComputerNotifications.TitleOnly);
+    }
+
+    [Fact]
+    public void ComputerNotificationsAppsAreDeduplicatedCaseInsensitively()
+    {
+        var config = Load("{\"computerNotifications\": {\"apps\": [\"Firefox\", \"firefox\", \"FIREFOX\", \"chrome\"]}}");
+        var apps = config.ComputerNotifications.Apps;
+        Assert.Equal(2, apps.Count);
+        Assert.Equal("Firefox", apps[0]);
+        Assert.Equal("chrome", apps[1]);
+    }
+
+    [Fact]
+    public void ComputerNotificationsAppsAreCappedAt200Entries()
+    {
+        var apps = Enumerable.Range(0, 250).Select(i => "app" + i).ToList();
+        var appsJson = string.Join(",", apps.Select(a => $"\"{a}\""));
+        var json = "{\"computerNotifications\": {\"apps\": [" + appsJson + "]}}";
+        var config = Load(json);
+        Assert.Equal(200, config.ComputerNotifications.Apps.Count);
+    }
+
+    [Fact]
+    public void ComputerNotificationsSectionAbsentFromPublicConfig()
+    {
+        var config = Load("""{"computerNotifications": {"enabled": true, "apps": ["test"], "titleOnly": true}}""");
+        var publicConfig = JsonSerializer.SerializeToElement(config.ToPublic(), ConfigStore.WriteOpts);
+        Assert.False(publicConfig.TryGetProperty("computerNotifications", out _));
+    }
 }
 
 public class LanTests
@@ -1208,6 +1311,27 @@ public class ConfigConcurrencyTests
         finally { File.Delete(path); File.Delete(path + ".bak"); }
     }
 
+    [Theory]
+    [InlineData("{}", "bytes")]
+    [InlineData("""{"networkSpeedUnit":"bits"}""", "bits")]
+    [InlineData("""{"networkSpeedUnit":"bytes"}""", "bytes")]
+    [InlineData("""{"networkSpeedUnit":"unknown"}""", "bytes")]
+    [InlineData("""{"networkSpeedUnit":true}""", "bytes")]
+    [InlineData("""{"networkSpeedUnit":null}""", "bytes")]
+    public void NetworkSpeedUnitSurvivesSaveAndReachesThePanel(string display, string expected)
+    {
+        var (store, path) = NewStore();
+        try
+        {
+            Assert.Null(store.Save("{\"display\":" + display + "}"));
+            var saved = new ConfigStore(path).Get();
+            Assert.Equal(expected, saved.Display.NetworkSpeedUnit);
+            var publicConfig = JsonSerializer.SerializeToElement(saved.ToPublic(), ConfigStore.WriteOpts);
+            Assert.Equal(expected, publicConfig.GetProperty("display").GetProperty("networkSpeedUnit").GetString());
+        }
+        finally { File.Delete(path); File.Delete(path + ".bak"); }
+    }
+
     [Fact]
     public void DisplayLanguageDefaultsAndExposesToPublic()
     {
@@ -1233,6 +1357,7 @@ public class ConfigConcurrencyTests
     [InlineData("\"pt-br\"", "pt-BR")] // any case still normalizes to the canonical pt-BR, not a lowercase copy
     [InlineData("\"zh-hant\"", "zh-Hant")]
     [InlineData("\"AR\"", "ar")]
+    [InlineData("\"FA\"", "fa")]
     [InlineData("\"xx\"", "auto")]     // a language PhoneBox does not have
     [InlineData("null", "auto")]
     [InlineData("\"\"", "auto")]
@@ -1427,6 +1552,7 @@ public class DisplayThemeConfigTests
     [InlineData("""{"display":{"theme":"terminal"}}""", "terminal")]
     [InlineData("""{"display":{"theme":"neumorphism"}}""", "neumorphism")]
     [InlineData("""{"display":{"theme":"depth"}}""", "depth")]
+    [InlineData("""{"display":{"theme":"system"}}""", "system")]
     [InlineData("""{"display":{"theme":"unknown"}}""", "default")]
     public void NormalizesThemeOnSave(string input, string expected) =>
         Assert.Equal(expected, SavedDisplay(input).Theme);

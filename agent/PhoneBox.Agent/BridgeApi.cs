@@ -37,9 +37,10 @@ internal static class BridgeApi
         app.MapGet("/api/bridge/stream", async (HttpContext ctx, ConfigStore cfg, BridgeStream bridge, IHostApplicationLifetime life) =>
         {
             // what the request came with, so the open stream can be checked again with exactly that (see StreamAsync)
-            var (port, https, method, path, origin, key) = (ctx.Connection.LocalPort, ctx.Request.IsHttps, ctx.Request.Method,
-                ctx.Request.Path, ctx.Request.Headers.Origin.ToString(), ctx.Request.Headers.Authorization.ToString());
-            bool StillAuthorized() => gate.PhoneAllowed(port, https, method, path, origin, key);
+            var (port, https, method, path, origin, key, deviceId) = (ctx.Connection.LocalPort, ctx.Request.IsHttps, ctx.Request.Method,
+                ctx.Request.Path, ctx.Request.Headers.Origin.ToString(), ctx.Request.Headers.Authorization.ToString(),
+                ctx.Request.Headers["X-PhoneBox-Device"].ToString());
+            bool StillAuthorized() => gate.PhoneAllowed(port, https, method, path, origin, key, deviceId);
             if (!StillAuthorized()) return Results.Json(new { error = "not allowed here" }, statusCode: 403);
             if (ctx.RequestServices.GetService<ClipboardBridge>() is null) return Results.Json(new { error = "not supported on this system" }, statusCode: 501);
             if (!StreamAllowed(cfg)) return Results.Json(new { error = "off" }, statusCode: 403);
@@ -60,7 +61,8 @@ internal static class BridgeApi
 
     private static bool Authorized(RequestGate gate, HttpContext ctx) =>
         gate.PhoneAllowed(ctx.Connection.LocalPort, ctx.Request.IsHttps, ctx.Request.Method, ctx.Request.Path,
-            ctx.Request.Headers.Origin.ToString(), ctx.Request.Headers.Authorization.ToString());
+            ctx.Request.Headers.Origin.ToString(), ctx.Request.Headers.Authorization.ToString(),
+            ctx.Request.Headers["X-PhoneBox-Device"].ToString());
 
     /// <summary>
     /// The clipboard endpoint, in the order that costs least: who is asking, then the platform (501) and the switch (403),

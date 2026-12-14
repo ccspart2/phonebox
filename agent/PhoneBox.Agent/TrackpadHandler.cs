@@ -116,18 +116,71 @@ public static class TrackpadHandler
 
     private static volatile bool _leftButtonDown;
 
-    public static async Task HandleWebSocketAsync(WebSocket ws, ConfigStore config, ILogger? log, CancellationToken ct)
+    public static async Task HandleWebSocketAsync(WebSocket ws, ConfigStore config, ILogger? log, CancellationToken ct,
+        Func<bool>? stillAuthorized = null)
     {
+        if (stillAuthorized is not null && !stillAuthorized())
+        {
+            if (ws.State == WebSocketState.Open)
+                try { await ws.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "Disconnected", ct); } catch { }
+            return;
+        }
+
         var buffer = new byte[1024];
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var authLost = 0;
+
+        async Task CloseUnauthorizedAsync()
+        {
+            try
+            {
+                if (ws.State == WebSocketState.Open)
+                {
+                    using var timeout = new CancellationTokenSource(200);
+                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
+                    await ws.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "Disconnected", linked.Token);
+                }
+            }
+            catch { }
+            finally
+            {
+                try { cts.Cancel(); } catch { }
+            }
+        }
+
+        void CheckAuth()
+        {
+            try
+            {
+                if (stillAuthorized is not null && !stillAuthorized() && Interlocked.Exchange(ref authLost, 1) == 0)
+                    _ = CloseUnauthorizedAsync();
+            }
+            catch { }
+        }
+
+        Action? onPoke = stillAuthorized is null ? null : CheckAuth;
+        if (onPoke is not null) StateSignal.Changed += onPoke;
+        using var watch = stillAuthorized is null ? null : new System.Threading.Timer(_ => CheckAuth(), null, 500, 500);
+
         try
         {
-            while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
+            while (ws.State == WebSocketState.Open && !cts.IsCancellationRequested)
             {
-                var result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
+                if (stillAuthorized is not null && !stillAuthorized())
+                {
+                    await CloseUnauthorizedAsync();
+                    break;
+                }
+                var result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), cts.Token);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
                     if (ws.State == WebSocketState.CloseReceived)
-                        await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Closing", ct);
+                        await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Closing", cts.Token);
+                    break;
+                }
+                if (stillAuthorized is not null && !stillAuthorized())
+                {
+                    await CloseUnauthorizedAsync();
                     break;
                 }
                 if (result.MessageType == WebSocketMessageType.Text && result.Count > 0)
@@ -154,6 +207,7 @@ public static class TrackpadHandler
         }
         finally
         {
+            if (onPoke is not null) StateSignal.Changed -= onPoke;
             if (_leftButtonDown)
             {
                 _leftButtonDown = false;
@@ -162,13 +216,15 @@ public static class TrackpadHandler
         }
     }
 
-    public static async Task HandleEndpoint(HttpContext ctx)
+    public static Task HandleEndpoint(HttpContext ctx) => HandleEndpoint(ctx, stillAuthorized: null, stopping: CancellationToken.None);
+
+    public static async Task HandleEndpoint(HttpContext ctx, Func<bool>? stillAuthorized, CancellationToken stopping = default)
     {
         var config = ctx.RequestServices?.GetService<ConfigStore>();
         var log = ctx.RequestServices?.GetService<ILoggerFactory>()?.CreateLogger("PhoneBox.Agent.Trackpad");
 
-        // Fail closed: ConfigStore is required and must have the widget enabled with control=true
-        if (config is null || !IsAllowed(config.Get()))
+        // Fail closed: ConfigStore is required, the widget must be enabled with control=true, and the caller must still be authorized
+        if (config is null || !IsAllowed(config.Get()) || (stillAuthorized is not null && !stillAuthorized()))
         {
             ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -179,7 +235,8 @@ public static class TrackpadHandler
             try
             {
                 using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
-                await HandleWebSocketAsync(ws, config, log, ctx.RequestAborted);
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, stopping);
+                await HandleWebSocketAsync(ws, config, log, linked.Token, stillAuthorized);
             }
             catch (OperationCanceledException) { }
             catch (WebSocketException ex)
@@ -200,6 +257,12 @@ public static class TrackpadHandler
             {
                 using var mem = new MemoryStream();
                 await ctx.Request.Body.CopyToAsync(mem, ctx.RequestAborted);
+                // checked again once the body has arrived: a phone disconnected while it was sending gets no click
+                if (stillAuthorized is not null && !stillAuthorized())
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
                 ProcessPayload(mem.ToArray(), config, log);
             }
             ctx.Response.StatusCode = StatusCodes.Status200OK;

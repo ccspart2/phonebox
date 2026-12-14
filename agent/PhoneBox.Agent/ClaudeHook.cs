@@ -567,6 +567,9 @@ public static partial class ClaudeHook
     {
         try
         {
+            // most users have no file for most of the tools asked about (WorkBuddy's every 5 s for the work feed):
+            // throwing and catching FileNotFound/DirectoryNotFound each time costs far more than asking first
+            if (!File.Exists(path)) return false;
             var root = JsonNode.Parse(SharedFile.ReadAllText(path), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
             return root is JsonObject obj
                 && obj["hooks"] is JsonObject hooks

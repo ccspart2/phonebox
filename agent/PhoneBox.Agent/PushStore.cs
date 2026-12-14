@@ -48,6 +48,30 @@ public sealed partial class PushStore : IDisposable
     /// </summary>
     public const int MaxDepth = 32;
     private const int MaxItems = 200;
+
+    /// <summary>
+    /// Removes the "source" property from a JSON object to prevent spoofing.
+    /// Any "source" property is removed at the /api/notify ingress so the computer marker cannot be forged by a webhook sender.
+    /// </summary>
+    public static JsonElement ScrubSource(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty("source", out _))
+            return element.Clone();
+
+        // Build a new object without the source property
+        var newProps = element.EnumerateObject().Where(p => p.Name != "source").ToList();
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            foreach (var prop in newProps) prop.WriteTo(writer);
+            writer.WriteEndObject();
+        }
+        var doc = JsonDocument.Parse(stream.ToArray());
+        var result = doc.RootElement.Clone();
+        doc.Dispose();
+        return result;
+    }
     private const int MaxEvents = 50;
     private const int SaveDelayMs = 2000;
     private const int MaxSaveRetryMs = 30_000;

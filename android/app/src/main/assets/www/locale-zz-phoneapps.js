@@ -318,5 +318,18 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Apps": "應用程式",
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "此裝置上的應用程式，輕觸即可開啟。面板作為主畫面時，適合當作第一頁。"
     }
+  },
+  "fa": {
+    "strings": {
+      "phoneapps.needsApp": "برای دیدن برنامه‌های این دستگاه، این صفحه را در برنامه PhoneBox باز کنید",
+      "phoneapps.updateApp": "برای دیدن برنامه‌های این دستگاه، برنامه PhoneBox را به‌روزرسانی کنید"
+    },
+    "catalog": {
+      "Apps (this device)": "برنامه‌ها (این دستگاه)",
+      "Apps to show, by name or part of it, separated by commas (empty = all)": "برنامه‌های نمایشی، با نام یا بخشی از آن، جداشده با کاما (خالی = همه)",
+      "Launchable apps on this device, with search; tap one to open it. The list and icons come from the device and stay on it.": "برنامه‌های قابل اجرا روی این دستگاه با جستجو؛ برای باز کردن روی یکی بزنید. فهرست و آیکون‌ها از خود دستگاه گرفته شده و روی آن می‌مانند.",
+      "Apps": "برنامه‌ها",
+      "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "برنامه‌های این دستگاه، برای باز کردن بزنید. صفحه اول مناسبی وقتی پنل صفحه خانه است."
+    }
   }
 }));

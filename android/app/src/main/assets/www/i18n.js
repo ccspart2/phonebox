@@ -27,6 +27,7 @@
     { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी', locale: 'hi-IN' },
     { code: 'cs', name: 'Czech', nativeName: 'Čeština', locale: 'cs-CZ' },
     { code: 'ar', name: 'Arabic', nativeName: 'العربية', locale: 'ar', dir: 'rtl' },
+    { code: 'fa', name: 'Persian', nativeName: 'فارسی', locale: 'fa-IR', dir: 'rtl' },
     { code: 'zh-Hant', name: 'Traditional Chinese', nativeName: '中文（繁體）', locale: 'zh-TW' },
   ]);
 
@@ -211,6 +212,9 @@
       'w.spectrum.unavailable': 'Can’t capture PC audio (Windows, or Linux with Show sound levels on Linux turned on)',
       'w.spectrum.save': 'Save this page to see PC audio',
       's.photos.title': 'Photo frame',
+      's.mediaArt.title': 'Now playing artwork',
+      's.mediaArt.origin': 'Trusted artwork server',
+      's.mediaArt.hint': 'Allow PhoneBox to fetch the artwork your player reports from this server. Enter its scheme, host and port. Leave empty to allow only public HTTP(S) sources.',
       's.photos.hint': 'For the Photo frame widget: a folder of photos on this computer. A synced OneDrive, Dropbox or iCloud folder works too; photos that are only in the cloud are skipped. On Windows and macOS large photos are scaled down here before they go to the phone, and the path stays on this computer.',
       's.photos.folder': 'Photo folder (full path)',
       's.photos.subfolders': 'Include subfolders',
@@ -732,6 +736,25 @@
       's.vibe.hint': 'Show recent Mistral Vibe sessions on the AI sessions widget (off by default). Vibe keeps its sessions under ~/.vibe/logs/session (or $VIBE_HOME/logs/session). Only session metadata and token counters are kept; prompts, replies and tool arguments are never shown, stored or sent.',
       's.vibe.sessions': 'Show Vibe sessions',
       's.vibe.shareSessionTitles': 'Show Vibe session titles on the phone (Vibe writes a title for each session)',
+      's.zcode.sessions': 'Show zcode sessions',
+      's.zcode.shareSessionTitles': 'Show zcode session titles on the phone (zcode writes a title for each session)',
+      's.minimaxCode.sessions': 'Show MiniMax Code sessions',
+      's.minimaxCode.shareSessionTitles': 'Show MiniMax Code session titles on the phone (MiniMax Code writes a title for each session)',
+      's.commandCode.title': 'Command Code sessions',
+      's.commandCode.hint': 'Show recent Command Code sessions on the AI sessions widget (off by default). Command Code keeps its session files under ~/.commandcode/projects. Only the session\'s id, working directory, status and times are kept; prompts, replies and tool arguments are never shown, stored or sent.',
+      's.commandCode.sessions': 'Show Command Code sessions',
+      's.commandCode.shareSessionTitles': 'Show Command Code session titles on the phone (Command Code writes a title for each session)',
+      's.hermes.title': 'Hermes',
+      's.hermes.hint': 'Show Hermes Agent on the phone (off by default). The agent reads Hermes\' local SQLite stores read-only while a switch here is on: session metadata and token counters for the AI sessions widget, and per-profile state plus the kanban board for the Office widget. Stores: $HERMES_HOME/state.db (%LOCALAPPDATA%\\hermes on Windows when it exists, ~/.hermes otherwise, plus one store per named profile). Messages, prompts, replies, tool arguments and task bodies are never read, stored or sent.',
+      's.hermes.sessions': 'Show Hermes sessions',
+      's.hermes.shareSessionTitles': 'Show Hermes session titles on the phone (Hermes writes a title for each session)',
+      's.hermes.office': 'Show the Hermes Office (agents and kanban)',
+      's.hermes.shareTaskTitles': 'Show kanban task titles on the phone (off by default; counts are shown either way)',
+      's.hermes.taskLimit': 'Kanban tasks sent per board (1-200; higher values send more data to the phone)',
+      's.cline.title': 'Cline sessions',
+      's.cline.hint': 'Show recent Cline sessions on the AI sessions widget (off by default). Cline keeps its session records under ~/.cline/data/sessions (or CLINE_SESSION_DATA_DIR). Only the session\'s id, working directory, status, model, times and token counters are kept; prompts, replies and tool arguments are never shown, stored or sent.',
+      's.cline.sessions': 'Show Cline sessions',
+      's.cline.shareSessionTitles': 'Show Cline session titles on the phone (Cline writes a title for each session)',
       's.vibe.approvalsHint': 'Mistral Vibe permission prompts reach the phone through the agent\'s loopback connection to the local Vibe app server. Off until you turn it on here. The same per-widget gate as the other approvals applies.',
       's.vibe.askOnPhone': 'Ask on the phone for Vibe',
       's.vibe.timeout': 'Seconds to answer before the terminal takes over',
@@ -779,6 +802,7 @@
       's.opencode.shareSessionTitles': 'Show OpenCode session titles on the phone (OpenCode draws them from the conversation)',
       's.approvals.title': 'AI coding agent permission prompts',
       's.approvals.hint': 'When Codex or Claude Code asks for permission, the phone shows the request with <b>Allow</b> and <b>Deny</b>. Install the hook for each agent you use; existing hook files are preserved and backed up.',
+      's.approvals.confirmHighRiskSecondTap': 'Confirm high-risk Allow with a second tap',
       's.approvals.codex': 'Codex',
       's.approvals.claude': 'Claude Code',
       's.approvals.hookInstalled': '{agent} hook installed — new sessions pick it up',
@@ -1209,6 +1233,8 @@
       's.claude.shareSessionTitles': 'Show Claude Code chat titles on the phone (Claude Code often draws them from your first prompt)',
       's.battery.keepBetween': 'Keep the battery between',
       's.wifi.addresses': 'Addresses offered to the phone',
+      's.wifi.extraHosts': 'Extra addresses',
+      's.wifi.extraHostsHint': 'IPv4 addresses for a second router or NAT route, offered before the detected ones (up to 6, one per line). Only private LAN and Tailscale ranges are accepted.',
       's.js.saveAllPages': 'Save all pages to a file',
       's.js.loadPages': 'Load pages from a file',
       's.js.showOnPhone': 'Show this page on the phone',
@@ -6376,10 +6402,28 @@
       's.pi.hint': 'Mostra sessões recentes do agente Pi no widget de sessões de IA (desativado por padrão). Só os metadados das sessões e os contadores de tokens são mantidos; prompts, respostas e argumentos de ferramentas nunca são mostrados, armazenados ou enviados.',
       's.pi.sessions': 'Mostrar sessões do Pi',
       's.pi.shareSessionTitles': 'Mostrar os títulos das sessões do Pi no telefone (o Pi cria um título para cada sessão)',
+      's.commandCode.title': 'Sessões do Command Code',
+      's.commandCode.hint': 'Mostrar as sessões recentes do Command Code no widget de sessões de IA (desativado por padrão). O Command Code guarda os arquivos de sessão em ~/.commandcode/projects. Só o id da sessão, o diretório de trabalho, o estado e os horários são mantidos; prompts, respostas e argumentos de ferramentas nunca são mostrados, guardados ou enviados.',
+      's.commandCode.sessions': 'Mostrar sessões do Command Code',
+      's.commandCode.shareSessionTitles': 'Mostrar os títulos das sessões do Command Code no celular (o Command Code grava um título para cada sessão)',
+      's.cline.title': 'Sessões do Cline',
+      's.cline.hint': 'Mostrar as sessões recentes do Cline no widget de sessões de IA (desativado por padrão). O Cline guarda os registros de sessão em ~/.cline/data/sessions (ou CLINE_SESSION_DATA_DIR). Só o id da sessão, o diretório de trabalho, o estado, o modelo, os horários e os contadores de tokens são mantidos; prompts, respostas e argumentos de ferramentas nunca são mostrados, guardados ou enviados.',
+      's.cline.sessions': 'Mostrar sessões do Cline',
+      's.cline.shareSessionTitles': 'Mostrar os títulos das sessões do Cline no celular (o Cline grava um título para cada sessão)',
       's.vibe.title': 'Sessões do Vibe',
       's.vibe.hint': 'Mostra as sessões recentes do Mistral Vibe no widget de sessões de IA (desativado por padrão). Apenas os metadados da sessão e os contadores de tokens são mantidos; prompts, respostas e argumentos de ferramentas nunca são mostrados, armazenados ou enviados.',
       's.vibe.sessions': 'Mostrar sessões do Vibe',
       's.vibe.shareSessionTitles': 'Mostrar os títulos das sessões do Vibe no telefone (o Vibe cria um título para cada sessão)',
+      's.zcode.sessions': 'Mostrar sessões do zcode',
+      's.zcode.shareSessionTitles': 'Mostrar os títulos das sessões do zcode no telefone (o zcode cria um título para cada sessão)',
+      's.minimaxCode.sessions': 'Mostrar sessões do MiniMax Code',
+      's.minimaxCode.shareSessionTitles': 'Mostrar os títulos das sessões do MiniMax Code no telefone (o MiniMax Code cria um título para cada sessão)',
+      's.hermes.title': 'Hermes',
+      's.hermes.hint': 'Mostra as sessões recentes do Hermes Agent no widget de sessões de IA (desativado por padrão). O Hermes mantém suas sessões em um armazenamento SQLite ($HERMES_HOME/state.db, %LOCALAPPDATA%\\hermes no Windows), lido somente para leitura enquanto isto está ativado. Apenas os metadados da sessão e os contadores de tokens são mantidos; mensagens, prompts, respostas e argumentos de ferramentas nunca são exibidos, armazenados ou enviados.',
+      's.hermes.sessions': 'Mostrar sessões do Hermes',
+      's.hermes.shareSessionTitles': 'Mostrar os títulos das sessões do Hermes no telefone (o Hermes cria um título para cada sessão)',
+      's.hermes.office': 'Mostrar o Hermes Office (agentes e kanban)',
+      's.hermes.shareTaskTitles': 'Mostrar os títulos das tarefas do kanban no telefone (desativado por padrão; as contagens aparecem mesmo assim)',
       's.vibe.approvalsHint': 'Os pedidos de aprovação do Mistral Vibe chegam ao telefone pela ligação de loopback do agente ao servidor de aplicação Vibe local. Desativado até o ativar aqui. Aplica-se a mesma permissão por widget das outras aprovações.',
       's.vibe.askOnPhone': 'Pedir no telefone para o Vibe',
       's.vibe.timeout': 'Segundos para responder antes de o terminal assumir',
@@ -7997,6 +8041,9 @@
       'w.spectrum.unavailable': 'Не удаётся захватить звук ПК (Windows или Linux с включёнными уровнями звука)',
       'w.spectrum.save': 'Сохраните эту страницу, чтобы видеть звук ПК',
       's.photos.title': 'Фоторамка',
+      's.mediaArt.title': 'Обложки композиций',
+      's.mediaArt.origin': 'Доверенный сервер обложек',
+      's.mediaArt.hint': 'Разрешите PhoneBox загружать с этого сервера обложки, которые передаёт плеер. Укажите протокол, имя хоста и порт. Пустое поле разрешает загрузку по HTTP(S) только с публичных адресов.',
       's.photos.hint': 'Для виджета «Фоторамка»: папка с фотографиями на этом компьютере. Подойдёт и синхронизируемая папка OneDrive, Dropbox или iCloud; фото, которые есть только в облаке, пропускаются. В Windows и macOS большие фото уменьшаются здесь, прежде чем попасть на телефон, а путь остаётся на этом компьютере.',
       's.photos.folder': 'Папка с фото (полный путь)',
       's.photos.subfolders': 'Включая вложенные папки',
@@ -9631,6 +9678,14 @@
       's.antigravity.hint': 'Εμφάνιση των πρόσφατων συνομιλιών του Antigravity στο widget Συνεδρίες AI (απενεργοποιημένο από προεπιλογή). Κρατιούνται μόνο τα μεταδεδομένα βημάτων και οι μετρητές token· οι εντολές, οι απαντήσεις και τα ορίσματα εργαλείων δεν εμφανίζονται, δεν αποθηκεύονται και δεν στέλνονται ποτέ.',
       's.antigravity.sessions': 'Εμφάνιση συνεδριών Antigravity',
       's.antigravity.shareSessionTitles': 'Εμφάνιση των τίτλων συνομιλιών του Antigravity στο τηλέφωνο (το Antigravity τους βγάζει από τη συνομιλία)',
+      's.commandCode.title': 'Συνεδρίες Command Code',
+      's.commandCode.hint': 'Εμφάνιση πρόσφατων συνεδριών Command Code στο widget συνεδριών AI (απενεργοποιημένο από προεπιλογή). Το Command Code φυλάει τα αρχεία συνεδριών του στο ~/.commandcode/projects. Κρατούνται μόνο το αναγνωριστικό της συνεδρίας, ο κατάλογος εργασίας, η κατάσταση και οι χρόνοι· τα μηνύματα, οι απαντήσεις και τα ορίσματα εργαλείων δεν εμφανίζονται, δεν αποθηκεύονται ούτε αποστέλλονται ποτέ.',
+      's.commandCode.sessions': 'Εμφάνιση συνεδριών Command Code',
+      's.commandCode.shareSessionTitles': 'Εμφάνιση των τίτλων των συνεδριών Command Code στο τηλέφωνο (το Command Code γράφει έναν τίτλο για κάθε συνεδρία)',
+      's.cline.title': 'Συνεδρίες Cline',
+      's.cline.hint': 'Εμφάνιση πρόσφατων συνεδριών Cline στο widget συνεδριών AI (απενεργοποιημένο από προεπιλογή). Το Cline φυλάει τα αρχεία των συνεδριών του στο ~/.cline/data/sessions (ή CLINE_SESSION_DATA_DIR). Κρατούνται μόνο το αναγνωριστικό της συνεδρίας, ο κατάλογος εργασίας, η κατάσταση, το μοντέλο, οι χρόνοι και οι μετρητές token· τα μηνύματα, οι απαντήσεις και τα ορίσματα εργαλείων δεν εμφανίζονται, δεν αποθηκεύονται ούτε αποστέλλονται ποτέ.',
+      's.cline.sessions': 'Εμφάνιση συνεδριών Cline',
+      's.cline.shareSessionTitles': 'Εμφάνιση των τίτλων των συνεδριών Cline στο τηλέφωνο (το Cline γράφει έναν τίτλο για κάθε συνεδρία)',
       's.pi.title': 'Συνεδρίες Pi',
       's.pi.hint': 'Εμφάνιση των πρόσφατων συνεδριών του agent Pi στο widget Συνεδρίες AI (απενεργοποιημένο από προεπιλογή). Κρατιούνται μόνο τα μεταδεδομένα των συνεδριών και οι μετρητές token· οι εντολές, οι απαντήσεις και τα ορίσματα εργαλείων δεν εμφανίζονται, δεν αποθηκεύονται και δεν στέλνονται ποτέ.',
       's.pi.sessions': 'Εμφάνιση συνεδριών Pi',
@@ -9639,6 +9694,16 @@
       's.vibe.hint': 'Εμφάνιση πρόσφατων συνεδριών Mistral Vibe στο widget συνεδριών AI (απενεργοποιημένο από προεπιλογή). Κρατούνται μόνο τα μεταδεδομένα της συνεδρίας και οι μετρητές token· τα μηνύματα, οι απαντήσεις και τα ορίσματα εργαλείων δεν εμφανίζονται, δεν αποθηκεύονται ούτε αποστέλλονται ποτέ.',
       's.vibe.sessions': 'Εμφάνιση συνεδριών Vibe',
       's.vibe.shareSessionTitles': 'Εμφάνιση των τίτλων των συνεδριών Vibe στο τηλέφωνο (το Vibe γράφει έναν τίτλο για κάθε συνεδρία)',
+      's.zcode.sessions': 'Εμφάνιση συνεδριών zcode',
+      's.zcode.shareSessionTitles': 'Εμφάνιση των τίτλων των συνεδριών zcode στο τηλέφωνο (το zcode γράφει έναν τίτλο για κάθε συνεδρία)',
+      's.minimaxCode.sessions': 'Εμφάνιση συνεδριών MiniMax Code',
+      's.minimaxCode.shareSessionTitles': 'Εμφάνιση των τίτλων των συνεδριών MiniMax Code στο τηλέφωνο (το MiniMax Code γράφει έναν τίτλο για κάθε συνεδρία)',
+      's.hermes.title': 'Hermes',
+      's.hermes.hint': 'Εμφανίζει πρόσφατες συνεδρίες του Hermes Agent στο widget συνεδριών AI (απενεργοποιημένο από προεπιλογή). Το Hermes αποθηκεύει τις συνεδρίες σε χώρο SQLite ($HERMES_HOME/state.db, %LOCALAPPDATA%\\hermes στα Windows), που διαβάζεται μόνο για ανάγνωση όσο αυτό είναι ενεργό. Διατηρούνται μόνο τα μεταδεδομένα της συνεδρίας και οι μετρητές tokens· μηνύματα, prompts, απαντήσεις και ορίσματα εργαλείων δεν εμφανίζονται, αποθηκεύονται ή αποστέλλονται ποτέ.',
+      's.hermes.sessions': 'Εμφάνιση συνεδριών Hermes',
+      's.hermes.shareSessionTitles': 'Εμφάνιση τίτλων συνεδριών Hermes στο τηλέφωνο (το Hermes γράφει τίτλο για κάθε συνεδρία)',
+      's.hermes.office': 'Εμφάνιση Hermes Office (πράκτορες και kanban)',
+      's.hermes.shareTaskTitles': 'Εμφάνιση τίτλων εργασιών kanban στο τηλέφωνο (ανενεργό από προεπιλογή· οι μετρήσεις εμφανίζονται πάντα)',
       's.vibe.approvalsHint': 'Τα μηνύματα έγκρισης του Mistral Vibe φτάνουν στο τηλέφωνο μέσω της σύνδεσης loopback του agent στον τοπικό διακομιστή εφαρμογής Vibe. Ανενεργό μέχρι να το ενεργοποιήσετε εδώ. Ισχύει η ίδια άδεια ανά widget με τις άλλες εγκρίσεις.',
       's.vibe.askOnPhone': 'Να ζητείται στο τηλέφωνο για το Vibe',
       's.vibe.timeout': 'Δευτερόλεπτα για απάντηση πριν αναλάβει το τερματικό',
@@ -10355,6 +10420,14 @@
       's.llamaswap.title': 'Thống kê llama-swap',
       's.llamaswap.hint': 'Hiển thị bộ định tuyến llama-swap trên một widget llama-swap: những mô hình nào đang được tải, các yêu cầu đang xử lý kèm thời gian đã trôi qua, số yêu cầu và token của hôm nay, và tốc độ sinh văn bản (mặc định tắt). Chỉ các bộ đếm, tên mô hình, phiên bản của bộ định tuyến, thời điểm của yêu cầu gần nhất, cùng id và thời gian đã trôi qua của mỗi yêu cầu đang xử lý được gửi tới điện thoại — không có prompt, yêu cầu hay phản hồi nào.',
       's.llamaswap.url': 'Địa chỉ máy chủ (để trống = tắt)',
+      's.commandCode.title': 'Phiên Command Code',
+      's.commandCode.hint': 'Hiện các phiên Command Code gần đây trong widget phiên AI (tắt theo mặc định). Command Code lưu các tệp phiên của nó dưới ~/.commandcode/projects. Chỉ giữ id của phiên, thư mục làm việc, trạng thái và thời gian; lời nhắc, câu trả lời và đối số công cụ không bao giờ hiển thị, lưu trữ hay gửi đi.',
+      's.commandCode.sessions': 'Hiện phiên Command Code',
+      's.commandCode.shareSessionTitles': 'Hiện tiêu đề phiên Command Code trên điện thoại (Command Code viết một tiêu đề cho mỗi phiên)',
+      's.cline.title': 'Phiên Cline',
+      's.cline.hint': 'Hiện các phiên Cline gần đây trong widget phiên AI (tắt theo mặc định). Cline lưu các bản ghi phiên của nó dưới ~/.cline/data/sessions (hoặc CLINE_SESSION_DATA_DIR). Chỉ giữ id của phiên, thư mục làm việc, trạng thái, mô hình, thời gian và bộ đếm token; lời nhắc, câu trả lời và đối số công cụ không bao giờ hiển thị, lưu trữ hay gửi đi.',
+      's.cline.sessions': 'Hiện phiên Cline',
+      's.cline.shareSessionTitles': 'Hiện tiêu đề phiên Cline trên điện thoại (Cline viết một tiêu đề cho mỗi phiên)',
       's.llamaswap.refresh': 'Làm mới mỗi (giây)',
       's.antigravity.hint': 'Hiện các cuộc trò chuyện Antigravity gần đây trên widget phiên AI (tắt mặc định). Chỉ giữ siêu dữ liệu bước và bộ đếm token; nội dung câu lệnh, phản hồi và tham số công cụ không bao giờ được hiện, lưu hoặc gửi đi.',
       's.antigravity.sessions': 'Hiện phiên Antigravity',
@@ -10367,6 +10440,16 @@
       's.vibe.hint': 'Hiện các phiên Mistral Vibe gần đây trong widget phiên AI (tắt theo mặc định). Chỉ giữ siêu dữ liệu phiên và bộ đếm token; không bao giờ hiển thị, lưu trữ hay gửi lời nhắc, câu trả lời và đối số công cụ.',
       's.vibe.sessions': 'Hiện phiên Vibe',
       's.vibe.shareSessionTitles': 'Hiện tiêu đề phiên Vibe trên điện thoại (Vibe tạo tiêu đề cho từng phiên)',
+      's.zcode.sessions': 'Hiện phiên zcode',
+      's.zcode.shareSessionTitles': 'Hiện tiêu đề phiên zcode trên điện thoại (zcode tạo tiêu đề cho từng phiên)',
+      's.minimaxCode.sessions': 'Hiện phiên MiniMax Code',
+      's.minimaxCode.shareSessionTitles': 'Hiện tiêu đề phiên MiniMax Code trên điện thoại (MiniMax Code tạo tiêu đề cho từng phiên)',
+      's.hermes.title': 'Hermes',
+      's.hermes.hint': 'Hiển thị các phiên Hermes Agent gần đây trong widget phiên AI (tắt theo mặc định). Hermes lưu các phiên trong kho SQLite ($HERMES_HOME/state.db, %LOCALAPPDATA%\\hermes trên Windows), chỉ được đọc khi tùy chọn này bật. Chỉ siêu dữ liệu phiên và bộ đếm token được giữ; tin nhắn, lời nhắc, câu trả lời và đối số công cụ không bao giờ được hiển thị, lưu trữ hay gửi đi.',
+      's.hermes.sessions': 'Hiển thị phiên Hermes',
+      's.hermes.shareSessionTitles': 'Hiển thị tiêu đề phiên Hermes trên điện thoại (Hermes tạo tiêu đề cho từng phiên)',
+      's.hermes.office': 'Hiển thị Hermes Office (agent và kanban)',
+      's.hermes.shareTaskTitles': 'Hiển thị tiêu đề tác vụ kanban trên điện thoại (tắt theo mặc định; vẫn hiển thị số lượng)',
       's.vibe.approvalsHint': 'Lời nhắc phê duyệt Mistral Vibe sẽ đến điện thoại thông qua kết nối vòng lặp của tác nhân đến máy chủ ứng dụng Vibe cục bộ. Tắt cho đến khi bạn bật tại đây. Cơ chế giới hạn theo từng widget giống các phê duyệt khác cũng được áp dụng.',
       's.vibe.askOnPhone': 'Yêu cầu trên điện thoại cho Vibe',
       's.vibe.timeout': 'Giây trước khi terminal tiếp quản',
@@ -12141,6 +12224,7 @@
       'Download': 'Λήψη',
       'Ducked volume (% of original)': 'Ένταση όταν χαμηλώνει (% της αρχικής)',
       'ECB reference rates with the daily change and a 30-day trend.': 'Ισοτιμίες αναφοράς της ΕΚΤ με ημερήσια μεταβολή και τάση 30 ημερών.',
+      'ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.': 'Ισοτιμίες ΕΚΤ με προαιρετικές ισοτιμίες αναφοράς από CBR, BCRA και TRM της Κολομβίας, ημερήσια μεταβολή και τάση 30 ημερών.',
       'Edge scroll bar': 'Γραμμή κύλισης στην άκρη',
       'Emergency mute': 'Άμεση σίγαση',
       'Entities': 'Οντότητες',
@@ -12871,6 +12955,7 @@
       'Download': 'Tải xuống',
       'Ducked volume (% of original)': 'Âm lượng khi giảm (% so với gốc)',
       'ECB reference rates with the daily change and a 30-day trend.': 'Tỉ giá tham chiếu ECB với thay đổi trong ngày và xu hướng 30 ngày.',
+      'ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.': 'Tỷ giá ECB cùng các tỷ giá tham chiếu tùy chọn từ CBR, BCRA và TRM Colombia, biến động hằng ngày và xu hướng 30 ngày.',
       'Edge scroll bar': 'Thanh cuộn cạnh',
       'Emergency mute': 'Tắt tiếng khẩn cấp',
       'Entities': 'Entity',
@@ -13596,6 +13681,7 @@
       'Download': 'Baixar',
       'Ducked volume (% of original)': 'Volume atenuado (% do original)',
       'ECB reference rates with the daily change and a 30-day trend.': 'Taxas de referência do BCE com a variação diária e uma tendência de 30 dias.',
+      'ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.': 'Taxas do BCE com taxas de referência opcionais do CBR, BCRA e TRM colombiano, variação diária e tendência de 30 dias.',
       'Edge scroll bar': 'Barra de rolagem na borda',
       'Emergency mute': 'Silenciar de emergência',
       'Entities': 'Entidades',
@@ -14179,8 +14265,231 @@
   // Panel text that the widgets write as English literals (titles, empty states, button names, metric labels). Like
   // the catalog it is keyed by the English text and `tp()` returns the English unchanged for a language that has no
   // entry, so a language can be filled in here without touching the widgets.
+  const FX_CATALOG = {
+    "en": {
+      "Unavailable currencies": "Unavailable currencies",
+      "Enable Bank of Russia rates (RUB)": "Enable Bank of Russia rates (RUB)",
+      "Enable BCRA rates (ARS)": "Enable BCRA rates (ARS)",
+      "Enable Banco de la República TRM (COP)": "Enable Banco de la República TRM (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.",
+      "Provider disabled or pair unavailable": "Provider disabled or pair unavailable",
+      "No rate data": "No rate data",
+    },
+    "tr": {
+      "Unavailable currencies": "Kullanılamayan para birimleri",
+      "Enable Bank of Russia rates (RUB)": "Rusya Merkez Bankası kurlarını etkinleştir (RUB)",
+      "Enable BCRA rates (ARS)": "BCRA kurlarını etkinleştir (ARS)",
+      "Enable Banco de la República TRM (COP)": "Banco de la República TRM kurlarını etkinleştir (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "İsteğe bağlı CBR, BCRA ve Kolombiya TRM referans kurları, günlük değişim ve 30 günlük trend ile ECB kurları.",
+      "Provider disabled or pair unavailable": "Sağlayıcı devre dışı veya kur çifti kullanılamıyor",
+      "No rate data": "Kur verisi yok",
+    },
+    "de": {
+      "Unavailable currencies": "Nicht verfügbare Währungen",
+      "Enable Bank of Russia rates (RUB)": "Kurse der Bank von Russland aktivieren (RUB)",
+      "Enable BCRA rates (ARS)": "BCRA-Kurse aktivieren (ARS)",
+      "Enable Banco de la República TRM (COP)": "Banco-de-la-República-TRM aktivieren (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "EZB-Referenzkurse mit optionalen CBR-, BCRA- und kolumbianischen TRM-Kursen, Tagesänderung und 30-Tage-Trend.",
+      "Provider disabled or pair unavailable": "Anbieter deaktiviert oder Währungspaar nicht verfügbar",
+      "No rate data": "Keine Kursdaten",
+    },
+    "fr": {
+      "Unavailable currencies": "Devises indisponibles",
+      "Enable Bank of Russia rates (RUB)": "Activer les taux de la Banque de Russie (RUB)",
+      "Enable BCRA rates (ARS)": "Activer les taux de la BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Activer le taux TRM de Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Taux de référence de la BCE avec taux CBR, BCRA et TRM colombien facultatifs, variation quotidienne et tendance sur 30 jours.",
+      "Provider disabled or pair unavailable": "Fournisseur désactivé ou paire indisponible",
+      "No rate data": "Aucune donnée de taux",
+    },
+    "es": {
+      "Unavailable currencies": "Monedas no disponibles",
+      "Enable Bank of Russia rates (RUB)": "Activar los tipos del Banco de Rusia (RUB)",
+      "Enable BCRA rates (ARS)": "Activar los tipos del BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Activar la TRM del Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Tipos de referencia del BCE con tasas opcionales del CBR, BCRA y TRM colombiano, cambio diario y tendencia de 30 días.",
+      "Provider disabled or pair unavailable": "Proveedor desactivado o par no disponible",
+      "No rate data": "No hay datos de tipos",
+    },
+    "it": {
+      "Unavailable currencies": "Valute non disponibili",
+      "Enable Bank of Russia rates (RUB)": "Attiva i tassi della Banca di Russia (RUB)",
+      "Enable BCRA rates (ARS)": "Attiva i tassi BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Attiva il TRM del Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Tassi di riferimento BCE con tassi opzionali CBR, BCRA e TRM colombiano, variazione giornaliera e andamento a 30 giorni.",
+      "Provider disabled or pair unavailable": "Provider disattivato o coppia non disponibile",
+      "No rate data": "Nessun dato sui tassi",
+    },
+    "pt": {
+      "Unavailable currencies": "Moedas indisponíveis",
+      "Enable Bank of Russia rates (RUB)": "Ativar taxas do Banco da Rússia (RUB)",
+      "Enable BCRA rates (ARS)": "Ativar taxas do BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Ativar a TRM do Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Taxas de referência do BCE com taxas opcionais do CBR, BCRA e TRM colombiano, variação diária e tendência de 30 dias.",
+      "Provider disabled or pair unavailable": "Provedor desativado ou par indisponível",
+      "No rate data": "Sem dados de câmbio",
+    },
+    "pt-BR": {
+      "Unavailable currencies": "Moedas indisponíveis",
+      "Enable Bank of Russia rates (RUB)": "Ativar taxas do Banco da Rússia (RUB)",
+      "Enable BCRA rates (ARS)": "Ativar taxas do BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Ativar a TRM do Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Taxas de referência do BCE com taxas opcionais do CBR, BCRA e TRM colombiano, variação diária e tendência de 30 dias.",
+      "Provider disabled or pair unavailable": "Provedor desativado ou par indisponível",
+      "No rate data": "Sem dados de câmbio",
+    },
+    "ro": {
+      "Unavailable currencies": "Valute indisponibile",
+      "Enable Bank of Russia rates (RUB)": "Activează cursurile Băncii Rusiei (RUB)",
+      "Enable BCRA rates (ARS)": "Activează cursurile BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Activează TRM Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Cursuri de referință BCE cu rate opționale CBR, BCRA și TRM columbian, variație zilnică și tendință pe 30 de zile.",
+      "Provider disabled or pair unavailable": "Furnizor dezactivat sau pereche indisponibilă",
+      "No rate data": "Nu există date despre curs",
+    },
+    "nl": {
+      "Unavailable currencies": "Niet-beschikbare valuta",
+      "Enable Bank of Russia rates (RUB)": "Wisselkoersen van de Bank of Russia inschakelen (RUB)",
+      "Enable BCRA rates (ARS)": "BCRA-wisselkoersen inschakelen (ARS)",
+      "Enable Banco de la República TRM (COP)": "TRM van Banco de la República inschakelen (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "ECB-referentiekoersen met optionele CBR-, BCRA- en Colombiaanse TRM-koersen, dagelijkse wijziging en een trend van 30 dagen.",
+      "Provider disabled or pair unavailable": "Provider uitgeschakeld of valutapaar niet beschikbaar",
+      "No rate data": "Geen koersgegevens",
+    },
+    "pl": {
+      "Unavailable currencies": "Niedostępne waluty",
+      "Enable Bank of Russia rates (RUB)": "Włącz kursy Banku Rosji (RUB)",
+      "Enable BCRA rates (ARS)": "Włącz kursy BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Włącz kurs TRM Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Kursy referencyjne EBC z opcjonalnymi kursami CBR, BCRA i kolumbijskim TRM, dzienną zmianą i trendem z 30 dni.",
+      "Provider disabled or pair unavailable": "Dostawca wyłączony lub para niedostępna",
+      "No rate data": "Brak danych o kursach",
+    },
+    "ru": {
+      "Unavailable currencies": "Недоступные валюты",
+      "Enable Bank of Russia rates (RUB)": "Включить курсы Банка России (RUB)",
+      "Enable BCRA rates (ARS)": "Включить курсы BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Включить TRM Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Курсы ЕЦБ с дополнительными курсами ЦБ РФ, BCRA и колумбийским TRM, дневным изменением и графиком за 30 дней.",
+      "Provider disabled or pair unavailable": "Источник отключён или валютная пара недоступна",
+      "No rate data": "Нет данных о курсе",
+    },
+    "el": {
+      "Unavailable currencies": "Μη διαθέσιμα νομίσματα",
+      "Enable Bank of Russia rates (RUB)": "Ενεργοποίηση ισοτιμιών της Τράπεζας της Ρωσίας (RUB)",
+      "Enable BCRA rates (ARS)": "Ενεργοποίηση ισοτιμιών BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Ενεργοποίηση TRM Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Ισοτιμίες αναφοράς ΕΚΤ με προαιρετικές ισοτιμίες CBR, BCRA και κολομβιανού TRM, ημερήσια μεταβολή και τάση 30 ημερών.",
+      "Provider disabled or pair unavailable": "Ο πάροχος είναι απενεργοποιημένος ή το ζεύγος δεν είναι διαθέσιμο",
+      "No rate data": "Δεν υπάρχουν δεδομένα ισοτιμιών",
+    },
+    "vi": {
+      "Unavailable currencies": "Tiền tệ không khả dụng",
+      "Enable Bank of Russia rates (RUB)": "Bật tỷ giá Ngân hàng Nga (RUB)",
+      "Enable BCRA rates (ARS)": "Bật tỷ giá BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Bật tỷ giá TRM của Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Tỷ giá tham chiếu ECB cùng tỷ giá tùy chọn từ CBR, BCRA và TRM Colombia, biến động hằng ngày và xu hướng 30 ngày.",
+      "Provider disabled or pair unavailable": "Nhà cung cấp đã tắt hoặc cặp tiền không khả dụng",
+      "No rate data": "Không có dữ liệu tỷ giá",
+    },
+    "zh": {
+      "Unavailable currencies": "不可用货币",
+      "Enable Bank of Russia rates (RUB)": "启用俄罗斯银行汇率 (RUB)",
+      "Enable BCRA rates (ARS)": "启用 BCRA 汇率 (ARS)",
+      "Enable Banco de la República TRM (COP)": "启用哥伦比亚共和国银行 TRM 汇率 (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "欧洲央行参考汇率，可选使用俄罗斯央行、BCRA 和哥伦比亚 TRM 汇率，并显示每日变化和 30 天趋势。",
+      "Provider disabled or pair unavailable": "数据源已停用或货币对不可用",
+      "No rate data": "没有汇率数据",
+    },
+    "ja": {
+      "Unavailable currencies": "利用できない通貨",
+      "Enable Bank of Russia rates (RUB)": "ロシア銀行の為替レートを有効にする (RUB)",
+      "Enable BCRA rates (ARS)": "BCRA の為替レートを有効にする (ARS)",
+      "Enable Banco de la República TRM (COP)": "Banco de la República の TRM を有効にする (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "ECB参考レートに、任意のロシア中銀・BCRA・コロンビアTRMレート、日次変動、30日間の推移を表示します。",
+      "Provider disabled or pair unavailable": "プロバイダーが無効か、通貨ペアを利用できません",
+      "No rate data": "為替データがありません",
+    },
+    "ko": {
+      "Unavailable currencies": "사용할 수 없는 통화",
+      "Enable Bank of Russia rates (RUB)": "러시아 중앙은행 환율 사용 (RUB)",
+      "Enable BCRA rates (ARS)": "BCRA 환율 사용 (ARS)",
+      "Enable Banco de la República TRM (COP)": "Banco de la República TRM 사용 (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "ECB 기준 환율과 선택 가능한 러시아 중앙은행·BCRA·콜롬비아 TRM 환율, 일일 변동 및 30일 추세입니다.",
+      "Provider disabled or pair unavailable": "제공업체가 비활성화되었거나 통화쌍을 사용할 수 없습니다",
+      "No rate data": "환율 데이터가 없습니다",
+    },
+    "id": {
+      "Unavailable currencies": "Mata uang tidak tersedia",
+      "Enable Bank of Russia rates (RUB)": "Aktifkan kurs Bank Rusia (RUB)",
+      "Enable BCRA rates (ARS)": "Aktifkan kurs BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Aktifkan TRM Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Kurs referensi ECB dengan kurs opsional CBR, BCRA, dan TRM Kolombia, perubahan harian, serta tren 30 hari.",
+      "Provider disabled or pair unavailable": "Penyedia dinonaktifkan atau pasangan mata uang tidak tersedia",
+      "No rate data": "Data kurs tidak tersedia",
+    },
+    "th": {
+      "Unavailable currencies": "สกุลเงินที่ไม่พร้อมใช้งาน",
+      "Enable Bank of Russia rates (RUB)": "เปิดใช้อัตราแลกเปลี่ยนธนาคารกลางรัสเซีย (RUB)",
+      "Enable BCRA rates (ARS)": "เปิดใช้อัตราแลกเปลี่ยน BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "เปิดใช้อัตรา TRM ของ Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "อัตราอ้างอิง ECB พร้อมอัตราเสริมจาก CBR, BCRA และ TRM โคลอมเบีย การเปลี่ยนแปลงรายวัน และแนวโน้ม 30 วัน",
+      "Provider disabled or pair unavailable": "ปิดใช้งานผู้ให้บริการหรือไม่มีคู่สกุลเงินนี้",
+      "No rate data": "ไม่มีข้อมูลอัตราแลกเปลี่ยน",
+    },
+    "uk": {
+      "Unavailable currencies": "Недоступні валюти",
+      "Enable Bank of Russia rates (RUB)": "Увімкнути курси Банку Росії (RUB)",
+      "Enable BCRA rates (ARS)": "Увімкнути курси BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Увімкнути TRM Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Довідкові курси ЄЦБ з додатковими курсами ЦБ РФ, BCRA та колумбійським TRM, денною зміною і графіком за 30 днів.",
+      "Provider disabled or pair unavailable": "Джерело вимкнено або валютна пара недоступна",
+      "No rate data": "Немає даних про курс",
+    },
+    "hi": {
+      "Unavailable currencies": "अनुपलब्ध मुद्राएँ",
+      "Enable Bank of Russia rates (RUB)": "बैंक ऑफ़ रूस की दरें चालू करें (RUB)",
+      "Enable BCRA rates (ARS)": "BCRA की दरें चालू करें (ARS)",
+      "Enable Banco de la República TRM (COP)": "Banco de la República TRM चालू करें (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "वैकल्पिक CBR, BCRA और कोलंबियाई TRM संदर्भ दरों, दैनिक बदलाव और 30-दिन के रुझान के साथ ECB दरें।",
+      "Provider disabled or pair unavailable": "प्रदाता बंद है या मुद्रा जोड़ी उपलब्ध नहीं है",
+      "No rate data": "विनिमय दर का डेटा उपलब्ध नहीं है",
+    },
+    "cs": {
+      "Unavailable currencies": "Nedostupné měny",
+      "Enable Bank of Russia rates (RUB)": "Povolit kurzy Banky Ruska (RUB)",
+      "Enable BCRA rates (ARS)": "Povolit kurzy BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "Povolit TRM Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "Referenční kurzy ECB s volitelnými kurzy CBR, BCRA a kolumbijského TRM, denní změnou a 30denním trendem.",
+      "Provider disabled or pair unavailable": "Poskytovatel je vypnutý nebo měnový pár není dostupný",
+      "No rate data": "Nejsou k dispozici žádné kurzové údaje",
+    },
+    "ar": {
+      "Unavailable currencies": "عملات غير متاحة",
+      "Enable Bank of Russia rates (RUB)": "تفعيل أسعار بنك روسيا (RUB)",
+      "Enable BCRA rates (ARS)": "تفعيل أسعار BCRA (ARS)",
+      "Enable Banco de la República TRM (COP)": "تفعيل سعر TRM لبنك Banco de la República (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "أسعار مرجعية للبنك المركزي الأوروبي مع أسعار اختيارية من CBR وBCRA وTRM الكولومبي، والتغير اليومي واتجاه 30 يومًا.",
+      "Provider disabled or pair unavailable": "المزوّد معطّل أو زوج العملات غير متاح",
+      "No rate data": "لا توجد بيانات أسعار",
+    },
+    "zh-Hant": {
+      "Unavailable currencies": "無法使用的貨幣",
+      "Enable Bank of Russia rates (RUB)": "啟用俄羅斯銀行匯率 (RUB)",
+      "Enable BCRA rates (ARS)": "啟用 BCRA 匯率 (ARS)",
+      "Enable Banco de la República TRM (COP)": "啟用哥倫比亞共和國銀行 TRM 匯率 (COP)",
+      "ECB rates with optional CBR, BCRA and Colombian TRM reference rates, daily change and a 30-day trend.": "歐洲央行參考匯率，可選用俄羅斯央行、BCRA 與哥倫比亞 TRM 匯率，並顯示每日變化及 30 天趨勢。",
+      "Provider disabled or pair unavailable": "資料來源已停用或貨幣對無法使用",
+      "No rate data": "沒有匯率資料",
+    },
+  };
+  for (const [lang, entries] of Object.entries(FX_CATALOG)) CATALOG[lang] = { ...CATALOG[lang], ...entries };
+
+
   const PANEL = {
     'pt-BR': {
+      'Provider disabled or pair unavailable': 'Provedor desativado ou par indisponível',
+      'No rate data': 'Não há dados de cotação',
       // Control Deck buttons, trackpad hint, moon phases and GPU chips
       'Hold: sleep': 'Segure: repouso',
       'Hold: restart': 'Segure: reiniciar',
@@ -14521,6 +14830,8 @@
       'Up ': 'Ligado há ',
     },
     ro: {
+      'Provider disabled or pair unavailable': 'Furnizor dezactivat sau pereche indisponibilă',
+      'No rate data': 'Nu există date despre cursuri',
       'WorkBuddy check': 'Verificare WorkBuddy',
       'Hook': 'Hook',
       'Agent setting': 'Setare agent',
@@ -14535,6 +14846,8 @@
       '{n} sessions': '{n} sesiuni',
     },
     vi: {
+      'Provider disabled or pair unavailable': 'Nhà cung cấp đã bị tắt hoặc cặp tiền không khả dụng',
+      'No rate data': 'Không có dữ liệu tỷ giá',
       'A microphone could not be muted; retrying': 'Không tắt tiếng được một micrô; đang thử lại',
       'No microphone could be muted': 'Không tắt tiếng được micrô nào',
       'OBS virtual camera stopped': 'Đã dừng camera ảo OBS',
@@ -14934,33 +15247,34 @@
   }
 
   const MEDIA_REMOTE_CATALOG = {
-    tr: "Medya kaynaklarını göster",
-    de: "Medienquellen anzeigen",
-    fr: "Afficher les sources multimédias",
-    es: "Mostrar las fuentes multimedia",
-    it: "Mostra le sorgenti multimediali",
-    pt: "Mostrar fontes multimédia",
-    "pt-BR": "Mostrar fontes de mídia",
-    ro: "Afișează sursele media",
-    nl: "Mediabronnen tonen",
-    pl: "Pokaż źródła multimediów",
-    ru: "Показывать источники медиа",
-    el: "Εμφάνιση πηγών πολυμέσων",
-    vi: "Hiện nguồn phương tiện",
-    zh: "显示媒体来源",
-    ja: "メディアソースを表示",
-    ko: "미디어 소스 표시",
-    id: "Tampilkan sumber media",
-    th: "แสดงแหล่งสื่อ",
-    uk: "Показувати джерела медіа",
-    hi: "मीडिया स्रोत दिखाएँ",
-    cs: "Zobrazit zdroje médií",
-    ar: "إظهار مصادر الوسائط",
-    "zh-Hant": "顯示媒體來源",
+    tr: ["Medya kaynaklarını göster", "Widget başlığını gizle"],
+    de: ["Medienquellen anzeigen", "Widget-Titel ausblenden"],
+    fr: ["Afficher les sources multimédias", "Masquer le titre du widget"],
+    es: ["Mostrar las fuentes multimedia", "Ocultar el título del widget"],
+    it: ["Mostra le sorgenti multimediali", "Nascondi il titolo del widget"],
+    pt: ["Mostrar fontes multimédia", "Ocultar o título do widget"],
+    "pt-BR": ["Mostrar fontes de mídia", "Ocultar o título do widget"],
+    ro: ["Afișează sursele media", "Ascunde titlul widgetului"],
+    nl: ["Mediabronnen tonen", "Widgettitel verbergen"],
+    pl: ["Pokaż źródła multimediów", "Ukryj tytuł widżetu"],
+    ru: ["Показывать источники медиа", "Скрывать заголовок виджета"],
+    el: ["Εμφάνιση πηγών πολυμέσων", "Απόκρυψη τίτλου γραφικού στοιχείου"],
+    vi: ["Hiện nguồn phương tiện", "Ẩn tiêu đề tiện ích"],
+    zh: ["显示媒体来源", "隐藏小组件标题"],
+    ja: ["メディアソースを表示", "ウィジェットのタイトルを非表示"],
+    ko: ["미디어 소스 표시", "위젯 제목 숨기기"],
+    id: ["Tampilkan sumber media", "Sembunyikan judul widget"],
+    th: ["แสดงแหล่งสื่อ", "ซ่อนชื่อวิดเจ็ต"],
+    uk: ["Показувати джерела медіа", "Приховувати заголовок віджета"],
+    hi: ["मीडिया स्रोत दिखाएँ", "विजेट का शीर्षक छिपाएँ"],
+    cs: ["Zobrazit zdroje médií", "Skrýt název widgetu"],
+    ar: ["إظهار مصادر الوسائط", "إخفاء عنوان الأداة"],
+    fa: ["نمایش منابع رسانه", "پنهان کردن عنوان ویجت"],
+    "zh-Hant": ["顯示媒體來源", "隱藏小工具標題"],
   };
-  for (const [lang, showSources] of Object.entries(MEDIA_REMOTE_CATALOG)) {
+  for (const [lang, [showSources, hideTitle]] of Object.entries(MEDIA_REMOTE_CATALOG)) {
     if (!CATALOG[lang]) CATALOG[lang] = {};
-    Object.assign(CATALOG[lang], { 'Show media sources': showSources });
+    Object.assign(CATALOG[lang], { 'Show media sources': showSources, 'Hide widget title': hideTitle });
   }
 
   // Power controls: which buttons the widget shows (#1308)
@@ -14987,6 +15301,7 @@
     "hi": ["स्लीप बटन दिखाएँ", "रीस्टार्ट बटन दिखाएँ", "शट डाउन बटन दिखाएँ", "हाइबरनेट बटन दिखाएँ", "दबाए रखें: हाइबरनेट", "स्लीप, हाइबरनेट, रीस्टार्ट या शट डाउन की पुष्टि करने के लिए दबाए रखें; डेस्कटॉप पर अनुमति आवश्यक है।"],
     "cs": ["Zobrazit tlačítko režimu spánku", "Zobrazit tlačítko restartování", "Zobrazit tlačítko vypnutí", "Zobrazit tlačítko režimu hibernace", "Podržte: režim hibernace", "Podržením potvrďte režim spánku, hibernaci, restartování nebo vypnutí; vyžaduje povolení na počítači."],
     "ar": ["إظهار زر السكون", "إظهار زر إعادة التشغيل", "إظهار زر إيقاف التشغيل", "إظهار زر الإسبات", "اضغط مطولًا: إسبات", "اضغط مطولًا لتأكيد السكون أو الإسبات أو إعادة التشغيل أو إيقاف التشغيل؛ يتطلب التفعيل على سطح المكتب."],
+    "fa": ["نمایش دکمه خواب", "نمایش دکمه راه‌اندازی مجدد", "نمایش دکمه خاموش کردن", "نمایش دکمه هایبرنیت", "نگه دارید: هایبرنیت", "برای تأیید خواب، هایبرنیت، راه‌اندازی مجدد یا خاموش کردن نگه دارید؛ نیاز به فعال‌سازی در رایانه دارد."],
     "zh-Hant": ["顯示睡眠按鈕", "顯示重新啟動按鈕", "顯示關機按鈕", "顯示休眠按鈕", "按住：休眠", "按住以確認睡眠、休眠、重新啟動或關機；需在桌面端開啟。"],
   };
   for (const [lang, [sleep, restart, shutdown, hibernate, holdHibernate, desc]] of Object.entries(POWER_BUTTONS)) {
@@ -15026,6 +15341,7 @@
     hi: "चुने गए उपकरणों में से कोई भी कनेक्ट नहीं है",
     cs: "Žádné z vybraných zařízení není připojeno",
     ar: "لا يوجد جهاز متصل من الأجهزة المختارة",
+    fa: "هیچ‌یک از دستگاه‌های انتخاب‌شده متصل نیست",
     "zh-Hant": "所選裝置都未連接",
   };
   for (const [lang, text] of Object.entries(PICKED_DEVICES_PANEL)) {
@@ -15275,6 +15591,17 @@
       "Custom amount (ml)": "كمية مخصصة (مل)",
       "Log water": "تسجيل كمية الماء",
       "Time to drink water": "حان وقت شرب الماء"
+    },
+    "fa": {
+      "Water intake": "مصرف آب",
+      "Log daily water intake and get local reminders until you reach your goal.": "مصرف روزانه آب خود را ثبت کنید و تا رسیدن به هدف، یادآور دریافت کنید.",
+      "Daily goal (ml)": "هدف روزانه (میلی‌لیتر)",
+      "Reminder interval in minutes (0 = off)": "فاصله یادآور به دقیقه (0 = خاموش)",
+      "Play a reminder sound": "پخش صدای یادآور",
+      "{amount} remaining": "{amount} باقی‌مانده",
+      "Custom amount (ml)": "مقدار دلخواه (میلی‌لیتر)",
+      "Log water": "ثبت آب",
+      "Time to drink water": "زمان نوشیدن آب است"
     },
     "zh-Hant": {
       "Water intake": "飲水量",
@@ -15622,6 +15949,21 @@
         "Only in the phone app": "في تطبيق الهاتف فقط",
         "No alarm set": "لا يوجد منبّه مضبوط",
         "Tap to open the Clock app": "اضغط لفتح تطبيق الساعة"
+      }
+    },
+    "fa": {
+      "catalog": {
+        "Next alarm": "زنگ بعدی",
+        "The phone's next alarm (the one in the status bar), with a countdown; tap to open it in the app that set it, + to add an alarm. Phone app only.": "زنگ بعدی گوشی (همان که در نوار وضعیت است) همراه با شمارش معکوس؛ برای باز کردن در برنامه تنظیم‌کننده بزنید و برای افزودن زنگ + را بزنید. فقط در برنامه گوشی.",
+        "Title (empty = Next alarm)": "عنوان (خالی = زنگ بعدی)",
+        "Show the time left": "نمایش زمان باقی‌مانده"
+      },
+      "panel": {
+        "Next alarm": "زنگ بعدی",
+        "New alarm": "زنگ جدید",
+        "Only in the phone app": "فقط در برنامه گوشی",
+        "No alarm set": "زنگی تنظیم نشده",
+        "Tap to open the Clock app": "برای باز کردن برنامه ساعت بزنید"
       }
     },
     "zh-Hant": {
@@ -16151,6 +16493,21 @@
       "Red on rise": "الأحمر للارتفاع",
       "Green on rise": "الأخضر للارتفاع"
     },
+    "fa": {
+      "Some data may be stale": "برخی داده‌ها ممکن است به‌روز نباشد",
+      "Stocks": "سهام",
+      "Quotes and intraday charts for your watchlist.": "قیمت سهام و نمودارهای روزانه برای فهرست پیگیری شما.",
+      "Display mode": "حالت نمایش",
+      "Price list": "فهرست قیمت‌ها",
+      "Intraday charts": "نمودارهای روزانه",
+      "Chart grid (rows × columns)": "شبکه نمودارها (ردیف × ستون)",
+      "Stock watchlist": "فهرست پیگیری سهام",
+      "Symbols (one per line, up to 20)": "نمادها (در هر خط یکی، حداکثر ۲۰)",
+      "Use sh, sz or bj for mainland China, hk for Hong Kong, and us for US stocks.": "برای چین از sh، sz یا bj، برای هنگ‌کنگ از hk و برای سهام آمریکا از us استفاده کنید.",
+      "Price colours": "رنگ قیمت‌ها",
+      "Red on rise": "قرمز برای افزایش",
+      "Green on rise": "سبز برای افزایش"
+    },
     "zh-Hant": {
       "Some data may be stale": "部分資料可能已過時",
       "Stocks": "股票",
@@ -16205,6 +16562,7 @@
     hi: 'कार्य प्रगति और पिछले चरण के बदलाव दिखाएँ',
     cs: 'Zobrazit postup a změny z posledního běhu',
     ar: 'إظهار تقدم المهام وما غيّره الدور الأخير',
+    fa: 'نمایش پیشرفت کار و تغییرات نوبت آخر',
     'zh-Hant': '顯示任務進度與上一輪改動',
   };
   for (const [lang, strings] of Object.entries(STRINGS)) {
@@ -16237,6 +16595,7 @@
     hi: 'चरण सीधे सत्र पंक्ति पर',
     cs: 'Kroky přímo na řádku relace',
     ar: 'الخطوات مباشرة على صف الجلسة',
+    fa: 'مراحل مستقیماً روی ردیف نشست',
     'zh-Hant': '步驟直接顯示在工作階段列上',
   };
   const WORKBUDDY_ROW_DETAIL_OFF = {
@@ -16263,6 +16622,7 @@
     hi: 'बंद — केवल गिनती और चल रहा चरण',
     cs: 'Vypnuto — jen počet a probíhající krok',
     ar: 'إيقاف — العدد والخطوة الجارية فقط',
+    fa: 'خاموش — فقط تعداد و مرحله در حال اجرا',
     'zh-Hant': '關 — 僅顯示數量和目前步驟',
   };
   const WORKBUDDY_ROW_DETAIL_COMPACT = {
@@ -16289,6 +16649,7 @@
     hi: 'संक्षिप्त — पंक्ति पर खंड पट्टी',
     cs: 'Kompaktně — pruh segmentů na řádku',
     ar: 'مضغوط — شريط مقاطع على الصف',
+    fa: 'فشرده — یک نوار بخش‌بندی‌شده روی ردیف',
     'zh-Hant': '緊湊 — 列上顯示分段進度條',
   };
   const WORKBUDDY_ROW_DETAIL_FULL = {
@@ -16315,6 +16676,7 @@
     hi: 'पूर्ण — प्रत्येक चरण पंक्ति के नीचे',
     cs: 'Úplné — každý krok pod řádkem',
     ar: 'كامل — كل خطوة مدرجة تحت الصف',
+    fa: 'کامل — باز شدن همه مراحل زیر ردیف',
     'zh-Hant': '完整 — 每個步驟展開在列下方',
   };
   for (const [lang, strings] of Object.entries(STRINGS)) {
@@ -16353,6 +16715,7 @@
     hi: 'चरण, फ़ाइल और चैट नाम दिखाएँ (आपकी चैट से पढ़े जाते हैं)',
     cs: 'Zobrazit názvy kroků, souborů a chatů (čtou se z vašeho chatu)',
     ar: 'إظهار أسماء الخطوات والملفات والمحادثات (تُقرأ من محادثتك)',
+    fa: 'نمایش نام مراحل، فایل‌ها و گفتگوها (از گفتگوی شما خوانده می‌شوند)',
     'zh-Hant': '顯示步驟、檔案與工作階段名稱（從你的工作階段讀取）',
   };
   for (const [lang, strings] of Object.entries(STRINGS)) {
@@ -16385,6 +16748,7 @@
     hi: 'सत्र विवरण में टोकन और क्रेडिट का योग दिखाएँ (आज, इस महीने, सबसे अधिक उपयोग किए गए मॉडल)',
     cs: 'Zobrazit součty tokenů a kreditů v podrobnostech relace (dnes, tento měsíc, nejpoužívanější modely)',
     ar: 'إظهار مجاميع الرموز والرصيد في تفاصيل الجلسة (اليوم، هذا الشهر، النماذج الأكثر استخدامًا)',
+    fa: 'نمایش مجموع توکن‌ها و اعتبار در جزئیات نشست (امروز، این ماه، پرکاربردترین مدل‌ها)',
     'zh-Hant': '在工作階段詳細資料中顯示 token 與額度合計（今天、本月、最常用的模型）',
   };
   for (const [lang, strings] of Object.entries(STRINGS)) {
@@ -16414,6 +16778,7 @@
     "cs": "Povolit schvalování WorkBuddy na telefonu",
     "ro": "Permite aprobările WorkBuddy pe telefon",
     "ar": "السماح بموافقات WorkBuddy على الهاتف",
+    "fa": "اجازه تأییدیه‌های WorkBuddy روی گوشی",
     "zh-Hant": "允許在手機上審批 WorkBuddy 請求"
   };
   for (const [lang, label] of Object.entries(WORKBUDDY_APPROVAL_LABEL)) {
@@ -16442,6 +16807,7 @@
     "cs": "Povolit schvalování Vibe na telefonu",
     "ro": "Permite aprobările Vibe pe telefon",
     "ar": "السماح بموافقات Vibe على الهاتف",
+    "fa": "اجازه تأییدیه‌های Vibe روی گوشی",
     "zh-Hant": "允許在手機上審批 Vibe 請求"
   };
   for (const [lang, label] of Object.entries(VIBE_APPROVAL_LABEL)) {
@@ -16631,6 +16997,14 @@
       "Posts to show": "عدد المنشورات المعروضة",
       "Reads": "القراءات",
       "Comments": "التعليقات"
+    },
+    "fa": {
+      "Stock forum": "انجمن سهام",
+      "Recent East Money forum posts for a stock.": "تازه‌ترین پست‌های یک سهم در انجمن East Money.",
+      "Six-digit stock code": "کد شش‌رقمی سهم",
+      "Posts to show": "تعداد پست‌های نمایشی",
+      "Reads": "بازدید",
+      "Comments": "دیدگاه"
     },
     "zh-Hant": {
       "Stock forum": "股票論壇",
@@ -16992,6 +17366,21 @@
       "text": "إظهار نص الرسائل",
       "toast": "إشعار عند وصول إشارات ورسائل جديدة"
     },
+    "fa": {
+      "s.slack.enable": "اتصال Slack (برای ویجت Slack)",
+      "s.slack.hint": "برنامه Slack خودتان را از مانیفست موجود در docs/SLACK.md بسازید، در فضای کاری خود نصب کنید و User OAuth Token آن (با شروع xoxp-) را اینجا جای‌گذاری کنید. توکن فقط قابل نوشتن است: این صفحه دیگر آن را نشان نمی‌دهد. روی همین رایانه می‌ماند، فقط به slack.com فرستاده می‌شود و هرگز به گوشی یا گزارش‌ها نمی‌رود. راهنمای گام‌به‌گام: docs/SLACK.md.",
+      "s.slack.token": "توکن کاربر (User OAuth Token)",
+      "s.slack.removeToken": "حذف توکن ذخیره‌شده",
+      "s.slack.extraScopes": "این توکن دسترسی‌هایی دارد که ویجت به آن‌ها نیاز ندارد: {scopes}. برنامه را از مانیفست docs/SLACK.md بسازید.",
+      "w.slack.turnOn": "Slack را در تنظیمات › عمومی متصل کنید",
+      "w.slack.unread": "{count} خوانده‌نشده",
+      "w.slack.stale": "به‌روزرسانی Slack ناموفق بود؛ آخرین به‌روزرسانی: {age}",
+      "w.slack.refresh": "به‌روزرسانی",
+      "w.slack.none": "هیچ اشاره یا پیام مستقیم خوانده‌نشده‌ای نیست",
+      "desc": "اشاره‌ها و پیام‌های مستقیم خوانده‌نشده Slack: چه کسی، کجا و چه زمانی نوشته است (نیاز به برنامه Slack خودتان و توکن کاربری آن دارد؛ ببینید docs/SLACK.md).",
+      "text": "نمایش متن پیام‌ها",
+      "toast": "اعلان برای اشاره‌ها و پیام‌های جدید"
+    },
     "zh-Hant": {
       "s.slack.enable": "連線 Slack（用於 Slack 小工具）",
       "s.slack.hint": "用 docs/SLACK.md 中的資訊清單建立你自己的 Slack 應用程式，安裝到你的工作區，然後在這裡貼上它的 User OAuth Token（以 xoxp- 開頭）。權杖只能寫入：此頁面不會再顯示它。它保留在這台電腦上，只會傳送到 slack.com，絕不會傳到手機或寫入記錄檔。逐步說明：docs/SLACK.md。",
@@ -17038,6 +17427,7 @@
     hi: ['USB बैटरी रिमाइंडर', 'तीन सेकंड बाद रिमाइंडर बंद करें', 'डिवाइस को चार्जिंग से जोड़ें', 'डिवाइस को चार्जिंग से हटाएँ', '15 मिनट के लिए टालें', 'अगले USB कनेक्शन तक म्यूट करें'],
     cs: ['Připomínky nabíjení přes USB', 'Zavřít připomínky po třech sekundách', 'Připojte zařízení k napájení', 'Odpojte zařízení od napájení', 'Odložit o 15 minut', 'Ztlumit do příštího připojení USB'],
     ar: ['تذكيرات بطارية USB', 'إغلاق التذكيرات بعد ثلاث ثوانٍ', 'قم بتوصيل جهازك بالطاقة', 'افصل جهازك عن الطاقة', 'غفوة لمدة 15 دقيقة', 'كتم حتى اتصال USB التالي'],
+    fa: ['یادآورهای باتری USB', 'بستن یادآورها پس از سه ثانیه', 'دستگاه را به برق وصل کنید', 'دستگاه را از برق جدا کنید', 'تعویق به مدت ۱۵ دقیقه', 'بی‌صدا تا اتصال USB بعدی'],
     'zh-Hant': ['USB 電池提醒', '三秒後關閉提醒', '請接上裝置電源', '請拔除裝置電源', '暫停提醒 15 分鐘', '靜音至下次 USB 連線'],
   };
   for (const [lang, labels] of Object.entries(batteryReminders)) {
@@ -17069,6 +17459,7 @@
     hi: ['ड्राइवर {version}', 'फिर {time} पर {title}'],
     cs: ['Ovladač {version}', 'poté {title} v {time}'],
     ar: ['برنامج التشغيل {version}', 'ثم {title} في {time}'],
+    fa: ['درایور {version}', 'سپس {title} در {time}'],
     'zh-Hant': ['驅動程式 {version}', '接下來 {title} · {time}'],
   };
   for (const [lang, [driver, next]] of Object.entries(widgetDetails)) {
@@ -17103,6 +17494,7 @@
     hi: ['Ollama (डिफ़ॉल्ट रूप से बंद) को API कुंजी चाहिए: ollama.com/settings/keys पर बनाकर नीचे चिपकाएँ, या OLLAMA_API_KEY एनवायरनमेंट वेरिएबल सेट करें। कुंजी केवल लिखी जा सकती है: यह पेज उसे फिर कभी नहीं दिखाता। PhoneBox ollama.com से केवल तब पूछता है जब कोई सक्षम पेज Ollama कोटा दिखा रहा हो, और कुंजी कभी फ़ोन या लॉग में नहीं भेजता।', 'Ollama API कुंजी', 'सहेजी गई कुंजी हटाएँ'],
     cs: ['Ollama (ve výchozím stavu vypnutá) potřebuje klíč API: vytvořte ho na ollama.com/settings/keys a vložte níže, nebo nastavte proměnnou prostředí OLLAMA_API_KEY. Klíč lze jen zapsat: tato stránka ho už nikdy nezobrazí. PhoneBox se ollama.com ptá jen tehdy, když aktivní stránka zobrazuje kvóty Ollama, a klíč nikdy neposílá do telefonu ani do protokolu.', 'Klíč API Ollama', 'Odebrat uložený klíč'],
     ar: ['يحتاج Ollama (متوقف افتراضيًا) إلى مفتاح API: أنشئ مفتاحًا من ollama.com/settings/keys والصقه أدناه، أو عيّن متغير البيئة OLLAMA_API_KEY. المفتاح للكتابة فقط: لن تعرضه هذه الصفحة مرة أخرى. لا يتصل PhoneBox بـ ollama.com إلا عندما تعرض صفحة مفعّلة حصص Ollama، ولا يرسل المفتاح إلى الهاتف أو السجل أبدًا.', 'مفتاح API لـ Ollama', 'إزالة المفتاح المحفوظ'],
+    fa: ['Ollama (به‌صورت پیش‌فرض خاموش) به کلید API نیاز دارد: یکی در ollama.com/settings/keys بسازید و پایین بچسبانید یا متغیر محیطی OLLAMA_API_KEY را تنظیم کنید. کلید فقط قابل نوشتن است: این صفحه دیگر آن را نمایش نمی‌دهد. PhoneBox فقط زمانی که یک صفحه فعال سهمیه‌های Ollama را نمایش دهد از ollama.com پرس‌وجو می‌کند و هرگز کلید را به گوشی یا گزارش‌ها نمی‌فرستد.', 'کلید API برای Ollama', 'حذف کلید ذخیره‌شده'],
     'zh-Hant': ['Ollama（預設關閉）需要 API 金鑰：在 ollama.com/settings/keys 建立後貼到下方，或設定環境變數 OLLAMA_API_KEY。金鑰只能寫入：此頁面不會再顯示它。PhoneBox 只在已啟用的頁面顯示 Ollama 配額時才查詢 ollama.com，且絕不會把金鑰傳送到手機或寫入記錄檔。', 'Ollama API 金鑰', '移除已儲存的金鑰'],
   };
   for (const [lang, [hint, key, removeKey]] of Object.entries(ollamaHint)) {
@@ -17142,6 +17534,48 @@
     STRINGS[lang] = Object.assign(STRINGS[lang] || {}, { 's.quotas.zaiHint': hint, 's.quotas.zaiKey': key, 's.quotas.zaiRemoveKey': removeKey });
     CATALOG[lang] = { ...CATALOG[lang], 'Z.ai': 'Z.ai' };
   }
+  // OpenCode in the widgets' Providers lists (#1613): a product name, the same in every language.
+  for (const lang of Object.keys(STRINGS)) CATALOG[lang] = { ...CATALOG[lang], OpenCode: 'OpenCode' };
+
+  // MiniMax quotas: the hint under Settings > AI quotas & CodexBar, and the provider name in the widget catalog
+  // (a product name, the same in every language).
+  const minimaxHint = {
+    en: ['MiniMax (off by default) needs a Token Plan subscription key (a pay-as-you-go API key is refused): create one at platform.minimax.io and paste it below, or set the MINIMAX_API_KEY environment variable (MINIMAX_CN_API_KEY for the China site). The key is write-only: this page never shows it again. PhoneBox asks minimax.io (minimaxi.com for a China key) only while an enabled page shows MiniMax quotas, and never sends the key to the phone or the log.', 'MiniMax API key', 'Remove the saved key'],
+    tr: ['MiniMax (varsayılan olarak kapalı) bir Token Plan abonelik anahtarı gerektirir (kullandıkça öde API anahtarı reddedilir): platform.minimax.io adresinde oluşturup aşağıya yapıştırın veya MINIMAX_API_KEY ortam değişkenini ayarlayın (Çin sitesi için MINIMAX_CN_API_KEY). Anahtar yalnızca yazılabilir: bu sayfa onu bir daha göstermez. PhoneBox, minimax.io’ya (Çin anahtarıyla minimaxi.com’a) yalnızca etkin bir sayfa MiniMax kotalarını gösterirken sorar ve anahtarı asla telefona veya günlüğe göndermez.', 'MiniMax API anahtarı', 'Kayıtlı anahtarı kaldır'],
+    de: ['MiniMax (standardmäßig aus) braucht einen API-Schlüssel: Erstelle einen unter platform.minimax.io (Token Plan) und füge ihn unten ein, oder setze die Umgebungsvariable MINIMAX_API_KEY. Der Schlüssel ist nur schreibbar: Diese Seite zeigt ihn nie wieder an. PhoneBox fragt minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) nur, solange eine aktive Seite MiniMax-Kontingente zeigt, und sendet den Schlüssel nie an das Telefon oder ins Protokoll.', 'MiniMax-API-Schlüssel', 'Gespeicherten Schlüssel entfernen'],
+    fr: ['MiniMax (désactivé par défaut) a besoin d’une clé API : créez-en une sur platform.minimax.io (Token Plan) et collez-la ci-dessous, ou définissez la variable d’environnement MINIMAX_API_KEY. La clé est en écriture seule : cette page ne l’affiche plus jamais. PhoneBox n’interroge minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) que lorsqu’une page active affiche les quotas MiniMax, et n’envoie jamais la clé au téléphone ni au journal.', 'Clé API MiniMax', 'Supprimer la clé enregistrée'],
+    es: ['MiniMax (desactivado por defecto) necesita una clave de API: créala en platform.minimax.io (Token Plan) y pégala abajo, o define la variable de entorno MINIMAX_API_KEY. La clave es de solo escritura: esta página no vuelve a mostrarla. PhoneBox solo consulta minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) mientras una página activa muestra cuotas de MiniMax y nunca envía la clave al teléfono ni al registro.', 'Clave de API de MiniMax', 'Quitar la clave guardada'],
+    it: ['MiniMax (disattivato per impostazione predefinita) richiede una chiave API: creala su platform.minimax.io (Token Plan) e incollala qui sotto, oppure imposta la variabile d’ambiente MINIMAX_API_KEY. La chiave è di sola scrittura: questa pagina non la mostra più. PhoneBox interroga minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) solo mentre una pagina attiva mostra le quote di MiniMax e non invia mai la chiave al telefono né al registro.', 'Chiave API di MiniMax', 'Rimuovi la chiave salvata'],
+    pt: ['O MiniMax (desativado por predefinição) precisa de uma chave de API: crie uma em platform.minimax.io (Token Plan) e cole-a abaixo, ou defina a variável de ambiente MINIMAX_API_KEY. A chave é só de escrita: esta página nunca mais a mostra. O PhoneBox só consulta o minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) enquanto uma página ativa mostra quotas do MiniMax e nunca envia a chave para o telemóvel nem para o registo.', 'Chave de API do MiniMax', 'Remover a chave guardada'],
+    'pt-BR': ['O MiniMax (desativado por padrão) precisa de uma chave de API: crie uma em platform.minimax.io (Token Plan) e cole abaixo, ou defina a variável de ambiente MINIMAX_API_KEY. A chave é somente de escrita: esta página nunca mais a mostra. O PhoneBox só consulta o minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) enquanto uma página ativa mostra cotas do MiniMax e nunca envia a chave para o celular nem para o log.', 'Chave de API do MiniMax', 'Remover a chave salva'],
+    ro: ['MiniMax (dezactivat implicit) are nevoie de o cheie API: creați una la platform.minimax.io (Token Plan) și lipiți-o mai jos, sau setați variabila de mediu MINIMAX_API_KEY. Cheia poate fi doar scrisă: această pagină nu o mai afișează niciodată. PhoneBox interoghează minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) doar cât timp o pagină activă afișează cotele MiniMax și nu trimite niciodată cheia pe telefon sau în jurnal.', 'Cheie API MiniMax', 'Elimină cheia salvată'],
+    nl: ['MiniMax (standaard uit) heeft een API-sleutel nodig: maak er een aan op platform.minimax.io (Token Plan) en plak die hieronder, of stel de omgevingsvariabele MINIMAX_API_KEY in. De sleutel is alleen-schrijven: deze pagina toont hem nooit meer. PhoneBox vraagt minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) alleen zolang een actieve pagina MiniMax-quota toont, en stuurt de sleutel nooit naar de telefoon of het logboek.', 'MiniMax-API-sleutel', 'Opgeslagen sleutel verwijderen'],
+    pl: ['MiniMax (domyślnie wyłączona) wymaga klucza API: utwórz go na platform.minimax.io (Token Plan) i wklej poniżej albo ustaw zmienną środowiskową MINIMAX_API_KEY. Klucz można tylko zapisać: ta strona nigdy więcej go nie pokaże. PhoneBox odpytuje minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) tylko wtedy, gdy aktywna strona pokazuje limity MiniMax, i nigdy nie wysyła klucza na telefon ani do dziennika.', 'Klucz API MiniMax', 'Usuń zapisany klucz'],
+    ru: ['MiniMax (по умолчанию выключена) требует API-ключ: создайте его на platform.minimax.io (Token Plan) и вставьте ниже или задайте переменную окружения MINIMAX_API_KEY. Ключ доступен только для записи: эта страница больше его не покажет. PhoneBox обращается к minimax.io (MINIMAX_CN_API_KEY: minimaxi.com), только пока активная страница показывает лимиты MiniMax, и никогда не отправляет ключ на телефон или в журнал.', 'API-ключ MiniMax', 'Удалить сохранённый ключ'],
+    el: ['Το MiniMax (ανενεργό από προεπιλογή) χρειάζεται κλειδί API: δημιούργησε ένα στο platform.minimax.io (Token Plan) και επικόλλησέ το παρακάτω ή όρισε τη μεταβλητή περιβάλλοντος MINIMAX_API_KEY. Το κλειδί είναι μόνο για εγγραφή: αυτή η σελίδα δεν το ξαναδείχνει. Το PhoneBox ρωτά το minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) μόνο όσο μια ενεργή σελίδα δείχνει όρια του MiniMax και δεν στέλνει ποτέ το κλειδί στο τηλέφωνο ή στο αρχείο καταγραφής.', 'Κλειδί API του MiniMax', 'Αφαίρεση αποθηκευμένου κλειδιού'],
+    vi: ['MiniMax (tắt theo mặc định) cần một khóa API: tạo khóa tại platform.minimax.io (Token Plan) rồi dán vào bên dưới, hoặc đặt biến môi trường MINIMAX_API_KEY. Khóa chỉ ghi được: trang này sẽ không bao giờ hiển thị lại. PhoneBox chỉ hỏi minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) khi một trang đang bật hiển thị hạn mức MiniMax, và không bao giờ gửi khóa sang điện thoại hay ghi vào nhật ký.', 'Khóa API MiniMax', 'Xóa khóa đã lưu'],
+    zh: ['MiniMax（默认关闭）需要 API 密钥：在 platform.minimax.io (Token Plan) 创建后粘贴到下方，或设置环境变量 MINIMAX_API_KEY。密钥只能写入：此页面不会再显示它。PhoneBox 只在已启用的页面显示 MiniMax 配额时才查询 minimax.io (MINIMAX_CN_API_KEY: minimaxi.com)，且从不把密钥发送到手机或写入日志。', 'MiniMax API 密钥', '删除已保存的密钥'],
+    ja: ['MiniMax（既定ではオフ）には API キーが必要です。platform.minimax.io (Token Plan) で作成して下に貼り付けるか、環境変数 MINIMAX_API_KEY を設定してください。キーは書き込み専用で、このページに再表示されることはありません。PhoneBox は有効なページが MiniMax のクォータを表示している間だけ minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) に問い合わせ、キーをスマートフォンやログに送ることはありません。', 'MiniMax API キー', '保存したキーを削除'],
+    ko: ['MiniMax(기본값은 꺼짐)에는 API 키가 필요합니다. platform.minimax.io (Token Plan)에서 만든 뒤 아래에 붙여 넣거나 환경 변수 MINIMAX_API_KEY를 설정하세요. 키는 쓰기 전용이라 이 페이지에 다시 표시되지 않습니다. PhoneBox는 활성화된 페이지에 MiniMax 할당량이 표시될 때만 minimax.io (MINIMAX_CN_API_KEY: minimaxi.com)에 요청하며, 키를 휴대폰이나 로그로 보내지 않습니다.', 'MiniMax API 키', '저장된 키 삭제'],
+    id: ['MiniMax (nonaktif secara bawaan) memerlukan kunci API: buat di platform.minimax.io (Token Plan) lalu tempel di bawah, atau atur variabel lingkungan MINIMAX_API_KEY. Kunci hanya bisa ditulis: halaman ini tidak akan menampilkannya lagi. PhoneBox hanya menghubungi minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) selama halaman aktif menampilkan kuota MiniMax, dan tidak pernah mengirim kunci ke ponsel atau log.', 'Kunci API MiniMax', 'Hapus kunci tersimpan'],
+    th: ['MiniMax (ปิดอยู่โดยค่าเริ่มต้น) ต้องใช้คีย์ API: สร้างได้ที่ platform.minimax.io (Token Plan) แล้ววางด้านล่าง หรือตั้งค่าตัวแปรสภาพแวดล้อม MINIMAX_API_KEY คีย์นี้เขียนได้อย่างเดียว: หน้านี้จะไม่แสดงอีก PhoneBox จะสอบถาม minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) เฉพาะเมื่อหน้าที่เปิดใช้งานแสดงโควตา MiniMax เท่านั้น และไม่ส่งคีย์ไปยังโทรศัพท์หรือบันทึก', 'คีย์ API ของ MiniMax', 'ลบคีย์ที่บันทึกไว้'],
+    uk: ['MiniMax (типово вимкнено) потребує API-ключа: створіть його на platform.minimax.io (Token Plan) і вставте нижче або задайте змінну середовища MINIMAX_API_KEY. Ключ лише для запису: ця сторінка більше його не покаже. PhoneBox звертається до minimax.io (MINIMAX_CN_API_KEY: minimaxi.com), лише поки активна сторінка показує ліміти MiniMax, і ніколи не надсилає ключ на телефон чи в журнал.', 'API-ключ MiniMax', 'Видалити збережений ключ'],
+    hi: ['MiniMax (डिफ़ॉल्ट रूप से बंद) को API कुंजी चाहिए: platform.minimax.io (Token Plan) पर बनाकर नीचे चिपकाएँ, या MINIMAX_API_KEY एनवायरनमेंट वेरिएबल सेट करें। कुंजी केवल लिखी जा सकती है: यह पेज उसे फिर कभी नहीं दिखाता। PhoneBox minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) से केवल तब पूछता है जब कोई सक्षम पेज MiniMax कोटा दिखा रहा हो, और कुंजी कभी फ़ोन या लॉग में नहीं भेजता।', 'MiniMax API कुंजी', 'सहेजी गई कुंजी हटाएँ'],
+    cs: ['MiniMax (ve výchozím stavu vypnutá) potřebuje klíč API: vytvořte ho na platform.minimax.io (Token Plan) a vložte níže, nebo nastavte proměnnou prostředí MINIMAX_API_KEY. Klíč lze jen zapsat: tato stránka ho už nikdy nezobrazí. PhoneBox se minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) ptá jen tehdy, když aktivní stránka zobrazuje kvóty MiniMax, a klíč nikdy neposílá do telefonu ani do protokolu.', 'Klíč API MiniMax', 'Odebrat uložený klíč'],
+    ar: ['يحتاج MiniMax (متوقف افتراضيًا) إلى مفتاح API: أنشئ مفتاحًا من platform.minimax.io (Token Plan) والصقه أدناه، أو عيّن متغير البيئة MINIMAX_API_KEY. المفتاح للكتابة فقط: لن تعرضه هذه الصفحة مرة أخرى. لا يتصل PhoneBox بـ minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) إلا عندما تعرض صفحة مفعّلة حصص MiniMax، ولا يرسل المفتاح إلى الهاتف أو السجل أبدًا.', 'مفتاح API لـ MiniMax', 'إزالة المفتاح المحفوظ'],
+    fa: ['MiniMax (به‌صورت پیش‌فرض خاموش) به کلید اشتراک Token Plan نیاز دارد (کلید API پرداخت به‌ازای مصرف پذیرفته نمی‌شود): آن را در platform.minimax.io بسازید و در زیر بچسبانید، یا متغیر محیطی MINIMAX_API_KEY را تنظیم کنید (برای سایت چین MINIMAX_CN_API_KEY). کلید فقط‌نوشتنی است: این صفحه دیگر آن را نشان نمی‌دهد. PhoneBox فقط وقتی یک صفحه فعال سهمیه‌های MiniMax را نشان می‌دهد از minimax.io (برای کلید چین از minimaxi.com) می‌پرسد، و هرگز کلید را به گوشی یا گزارش‌ها نمی‌فرستد.', 'کلید API برای MiniMax', 'حذف کلید ذخیره‌شده'],
+    'zh-Hant': ['MiniMax（預設關閉）需要 API 金鑰：在 platform.minimax.io (Token Plan) 建立後貼到下方，或設定環境變數 MINIMAX_API_KEY。金鑰只能寫入：此頁面不會再顯示它。PhoneBox 只在已啟用的頁面顯示 MiniMax 配額時才查詢 minimax.io (MINIMAX_CN_API_KEY: minimaxi.com)，且絕不會把金鑰傳送到手機或寫入記錄檔。', 'MiniMax API 金鑰', '移除已儲存的金鑰'],
+  };
+
+  for (const [lang, [hint, key, removeKey]] of Object.entries(minimaxHint)) {
+    STRINGS[lang] = Object.assign(STRINGS[lang] || {}, { 's.quotas.minimaxHint': hint, 's.quotas.minimaxKey': key, 's.quotas.minimaxRemoveKey': removeKey });
+    CATALOG[lang] = { ...CATALOG[lang], MiniMax: 'MiniMax' };
+  }
+
+  // Command Code quotas: the provider's name in the widget catalog (a product name, the same in every language).
+  for (const lang of Object.keys(STRINGS)) {
+    CATALOG[lang] = { ...CATALOG[lang], 'Command Code': 'Command Code' };
+  }
   // The quota card's labels for Ollama's limits: a legacy plan's Session, and a current plan's Monthly credits
   // (Monthly is the label Grok's monthly credit window uses too), and a current plan's subtitle, the dollars left.
   const quotaLabels = {
@@ -17152,7 +17586,7 @@
     vi: ['Phiên', 'Hàng tháng', 'Còn ${n}', 'Đã mua ${n}'], zh: ['会话', '每月', '剩余 ${n}', '已购买 ${n}'], ja: ['セッション', '月間', '残り ${n}', '購入済み ${n}'],
     ko: ['세션', '월간', '${n} 남음', '구매 ${n}'], id: ['Sesi', 'Bulanan', 'Sisa ${n}', 'Dibeli ${n}'], th: ['เซสชัน', 'รายเดือน', 'เหลือ ${n}', 'ซื้อแล้ว ${n}'],
     uk: ['Сесія', 'Щомісячно', 'Залишилось ${n}', 'Придбано ${n}'], hi: ['सत्र', 'मासिक', '${n} शेष', 'खरीदा गया ${n}'], cs: ['Relace', 'Měsíční', 'Zbývá ${n}', 'Zakoupeno ${n}'],
-    ar: ['الجلسة', 'شهري', 'متبقٍ ${n}', 'تم الشراء ${n}'], 'zh-Hant': ['工作階段', '每月', '剩餘 ${n}', '已購買 ${n}'],
+    ar: ['الجلسة', 'شهري', 'متبقٍ ${n}', 'تم الشراء ${n}'], fa: ['نشست', 'ماهانه', '${n} باقی‌مانده', '${n} خریداری‌شده'], 'zh-Hant': ['工作階段', '每月', '剩餘 ${n}', '已購買 ${n}'],
   };
   for (const [lang, [session, monthly, left, purchased]] of Object.entries(quotaLabels)) {
     PANEL[lang] = { ...PANEL[lang], Session: session, Monthly: monthly, '${n} left': left, 'Purchased ${n}': purchased };
@@ -17183,10 +17617,76 @@
     hi: ['फ़ोन चुनें', 'कोई भी न चुना हो तो यह हर जुड़े हुए फ़ोन पर खुलता है।'],
     cs: ['Vybrat telefony', 'Když není zaškrtnutý žádný, otevře se na všech připojených telefonech.'],
     ar: ['اختيار الهواتف', 'إذا لم تحدد أي هاتف، تُفتح على كل الهواتف المتصلة.'],
+    fa: ['انتخاب گوشی‌ها', 'اگر هیچ‌کدام تیک نخورده باشد، در همه گوشی‌های متصل باز می‌شود.'],
     'zh-Hant': ['選擇手機', '未勾選任何手機時，會在所有已連線的手機上開啟。'],
   };
   for (const [lang, [pick, all]] of Object.entries(openOnPhonePick)) {
     STRINGS[lang] = Object.assign(STRINGS[lang] || {}, { 's.openOnPhone.pick': pick, 's.openOnPhone.all': all });
+  }
+
+  const networkSpeedUnits = {
+    en: ['Network speed units', 'Bytes per second', 'Bits per second'],
+    tr: ['Ağ hızı birimi', 'Saniyede bayt', 'Saniyede bit'],
+    de: ['Einheit für Netzwerkgeschwindigkeit', 'Byte pro Sekunde', 'Bit pro Sekunde'],
+    fr: ['Unité de débit réseau', 'Octets par seconde', 'Bits par seconde'],
+    es: ['Unidad de velocidad de red', 'Bytes por segundo', 'Bits por segundo'],
+    it: ['Unità di velocità della rete', 'Byte al secondo', 'Bit al secondo'],
+    pt: ['Unidade de velocidade da rede', 'Bytes por segundo', 'Bits por segundo'],
+    'pt-BR': ['Unidade de velocidade da rede', 'Bytes por segundo', 'Bits por segundo'],
+    ro: ['Unitatea pentru viteza rețelei', 'Octeți pe secundă', 'Biți pe secundă'],
+    nl: ['Eenheid voor netwerksnelheid', 'Bytes per seconde', 'Bits per seconde'],
+    pl: ['Jednostka szybkości sieci', 'Bajty na sekundę', 'Bity na sekundę'],
+    ru: ['Единица скорости сети', 'Байты в секунду', 'Биты в секунду'],
+    el: ['Μονάδα ταχύτητας δικτύου', 'Byte ανά δευτερόλεπτο', 'Bit ανά δευτερόλεπτο'],
+    vi: ['Đơn vị tốc độ mạng', 'Byte mỗi giây', 'Bit mỗi giây'],
+    zh: ['网速单位', '字节每秒', '比特每秒'],
+    ja: ['ネットワーク速度の単位', 'バイト毎秒', 'ビット毎秒'],
+    ko: ['네트워크 속도 단위', '초당 바이트', '초당 비트'],
+    id: ['Satuan kecepatan jaringan', 'Bita per detik', 'Bit per detik'],
+    th: ['หน่วยความเร็วเครือข่าย', 'ไบต์ต่อวินาที', 'บิตต่อวินาที'],
+    uk: ['Одиниця швидкості мережі', 'Байти за секунду', 'Біти за секунду'],
+    hi: ['नेटवर्क गति की इकाई', 'बाइट प्रति सेकंड', 'बिट प्रति सेकंड'],
+    cs: ['Jednotka rychlosti sítě', 'Bajty za sekundu', 'Bity za sekundu'],
+    ar: ['وحدة سرعة الشبكة', 'بايت في الثانية', 'بت في الثانية'],
+    fa: ['واحد سرعت شبکه', 'بایت بر ثانیه', 'بیت بر ثانیه'],
+    'zh-Hant': ['網路速度單位', '位元組／秒', '位元／秒'],
+  };
+  for (const [lang, [label, bytes, bits]] of Object.entries(networkSpeedUnits)) {
+    STRINGS[lang] = Object.assign(STRINGS[lang] || {}, {
+      's.net.speedUnit': label, 's.net.speedUnit.bytes': bytes, 's.net.speedUnit.bits': bits,
+    });
+  }
+
+  // The panel's network rates in bits per second (fmtRate in main.js), in each language's usual spelling
+  // (English has no PANEL table: its literals are the text)
+  const networkBitUnits = {
+    tr: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    de: ['kbit/s', 'Mbit/s', 'Gbit/s', 'bit/s'],
+    fr: ['kbit/s', 'Mbit/s', 'Gbit/s', 'bit/s'],
+    es: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    it: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    pt: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    'pt-BR': ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    ro: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    nl: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    pl: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    ru: ['Кбит/с', 'Мбит/с', 'Гбит/с', 'бит/с'],
+    el: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    vi: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    zh: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    ja: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    ko: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    id: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    th: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    uk: ['Кбіт/с', 'Мбіт/с', 'Гбіт/с', 'біт/с'],
+    hi: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    cs: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    ar: ['Kbit/ث', 'Mbit/ث', 'Gbit/ث', 'bit/ث'],
+    fa: ['Kbps', 'Mbps', 'Gbps', 'bps'],
+    'zh-Hant': ['Kbps', 'Mbps', 'Gbps', 'bps'],
+  };
+  for (const [lang, [kilo, mega, giga, bit]] of Object.entries(networkBitUnits)) {
+    PANEL[lang] = { ...PANEL[lang], Kbps: kilo, Mbps: mega, Gbps: giga, bps: bit };
   }
 
   delete window.PhoneBoxLocaleData;
@@ -17266,6 +17766,39 @@
     return dict[text];
   }
 
+  // Exchange-rate panel states are used by every locale, including locales whose other
+  // panel entries are loaded later from locale data.
+  const EXCHANGE_PANEL = {
+    tr: ['Sağlayıcı devre dışı veya döviz çifti kullanılamıyor', 'Kur verisi yok'],
+    de: ['Anbieter deaktiviert oder Währungspaar nicht verfügbar', 'Keine Kursdaten'],
+    fr: ['Fournisseur désactivé ou paire indisponible', 'Aucune donnée de taux'],
+    es: ['Proveedor desactivado o par no disponible', 'No hay datos de cambio'],
+    it: ['Fornitore disattivato o coppia non disponibile', 'Nessun dato sui tassi'],
+    pt: ['Provedor desativado ou par indisponível', 'Sem dados de câmbio'],
+    'pt-BR': ['Provedor desativado ou par indisponível', 'Não há dados de cotação'],
+    ro: ['Furnizor dezactivat sau pereche indisponibilă', 'Nu există date despre cursuri'],
+    nl: ['Provider uitgeschakeld of valutapaar niet beschikbaar', 'Geen koersgegevens'],
+    pl: ['Dostawca wyłączony lub para niedostępna', 'Brak danych o kursach'],
+    ru: ['Источник отключён или валютная пара недоступна', 'Нет данных о курсах'],
+    el: ['Ο πάροχος είναι απενεργοποιημένος ή το ζεύγος δεν είναι διαθέσιμο', 'Δεν υπάρχουν δεδομένα ισοτιμιών'],
+    vi: ['Nhà cung cấp đã bị tắt hoặc cặp tiền không khả dụng', 'Không có dữ liệu tỷ giá'],
+    zh: ['提供方已停用或货币对不可用', '没有汇率数据'],
+    ja: ['プロバイダーが無効か、通貨ペアを利用できません', '為替データがありません'],
+    ko: ['제공업체가 비활성화되었거나 통화 쌍을 사용할 수 없습니다', '환율 데이터가 없습니다'],
+    id: ['Penyedia dinonaktifkan atau pasangan tidak tersedia', 'Tidak ada data nilai tukar'],
+    th: ['ผู้ให้บริการถูกปิดใช้งานหรือไม่มีคู่สกุลเงินนี้', 'ไม่มีข้อมูลอัตราแลกเปลี่ยน'],
+    uk: ['Постачальник вимкнено або валютна пара недоступна', 'Немає даних про курси'],
+    hi: ['प्रदाता अक्षम है या मुद्रा जोड़ी उपलब्ध नहीं है', 'विनिमय दर का कोई डेटा नहीं है'],
+    cs: ['Poskytovatel je vypnutý nebo měnový pár není dostupný', 'Nejsou k dispozici žádné údaje o kurzu'],
+    ar: ['المزوّد معطّل أو زوج العملات غير متاح', 'لا توجد بيانات لأسعار الصرف'],
+    'zh-Hant': ['提供者已停用或貨幣對無法使用', '沒有匯率資料'],
+  };
+  for (const [lang, [unavailable, noData]] of Object.entries(EXCHANGE_PANEL)) {
+    if (!PANEL[lang]) PANEL[lang] = {};
+    PANEL[lang]['Provider disabled or pair unavailable'] = unavailable;
+    PANEL[lang]['No rate data'] = noData;
+  }
+
   /** Translate a panel literal by its English text (see PANEL); anything missing stays English. */
   function tp(text) {
     if (!text) return text;
@@ -17321,6 +17854,41 @@
 
   active = resolveLang(pref);
   applyLanguageAttributes();
+
+  // Cline quotas: the hint under Settings > AI quotas & CodexBar, and the provider name in the widget catalog
+  // (a product name, the same in every language).
+  const clineHint = {
+    'en': 'Cline (off by default) uses the sign-in of the Cline CLI on this computer (cline auth). PhoneBox reads that token without refreshing it, and asks api.cline.bot only while an enabled page shows Cline quotas.',
+    'tr': 'Cline (varsayılan olarak kapalı) bu bilgisayardaki Cline CLI oturumunu kullanır (cline auth). PhoneBox bu belirteci yenilemeden okur ve yalnızca etkin bir sayfa Cline kotalarını gösterirken api.cline.bot adresine sorar.',
+    'de': 'Cline (standardmäßig aus) nutzt die Anmeldung der Cline CLI auf diesem Computer (cline auth). PhoneBox liest dieses Token, ohne es zu erneuern, und fragt api.cline.bot nur, solange eine aktive Seite Cline-Kontingente zeigt.',
+    'fr': 'Cline (désactivé par défaut) utilise la connexion du CLI Cline sur cet ordinateur (cline auth). PhoneBox lit ce jeton sans le renouveler et interroge api.cline.bot uniquement lorsqu’une page active affiche les quotas Cline.',
+    'es': 'Cline (desactivado por defecto) usa el inicio de sesión del CLI de Cline en este equipo (cline auth). PhoneBox lee ese token sin renovarlo y solo consulta api.cline.bot mientras una página activa muestra cuotas de Cline.',
+    'it': 'Cline (disattivato per impostazione predefinita) usa l’accesso della CLI di Cline su questo computer (cline auth). PhoneBox legge quel token senza rinnovarlo e interroga api.cline.bot solo mentre una pagina attiva mostra le quote di Cline.',
+    'pt': 'O Cline (desativado por predefinição) usa a sessão iniciada da CLI do Cline neste computador (cline auth). O PhoneBox lê esse token sem o renovar e só consulta api.cline.bot enquanto uma página ativa mostra quotas do Cline.',
+    'pt-BR': 'O Cline (desativado por padrão) usa o login da CLI do Cline neste computador (cline auth). O PhoneBox lê esse token sem renová-lo e só consulta api.cline.bot enquanto uma página ativa mostra cotas do Cline.',
+    'ro': 'Cline (dezactivat implicit) folosește autentificarea CLI-ului Cline de pe acest computer (cline auth). PhoneBox citește acel token fără a-l reînnoi și întreabă api.cline.bot doar cât timp o pagină activă afișează cotele Cline.',
+    'nl': 'Cline (standaard uit) gebruikt de aanmelding van de Cline CLI op deze computer (cline auth). PhoneBox leest dat token zonder het te vernieuwen en vraagt api.cline.bot alleen zolang een actieve pagina Cline-quota toont.',
+    'pl': 'Cline (domyślnie wyłączony) korzysta z logowania CLI Cline na tym komputerze (cline auth). PhoneBox odczytuje ten token bez jego odnawiania i pyta api.cline.bot tylko wtedy, gdy aktywna strona pokazuje limity Cline.',
+    'ru': 'Cline (по умолчанию выключен) использует вход Cline CLI на этом компьютере (cline auth). PhoneBox читает этот токен, не обновляя его, и обращается к api.cline.bot, только пока активная страница показывает лимиты Cline.',
+    'el': 'Το Cline (απενεργοποιημένο από προεπιλογή) χρησιμοποιεί τη σύνδεση του Cline CLI σε αυτόν τον υπολογιστή (cline auth). Το PhoneBox διαβάζει αυτό το token χωρίς να το ανανεώνει και ρωτά το api.cline.bot μόνο όσο μια ενεργή σελίδα δείχνει όρια Cline.',
+    'vi': 'Cline (tắt theo mặc định) dùng đăng nhập của Cline CLI trên máy này (cline auth). PhoneBox đọc token đó mà không làm mới nó, và chỉ hỏi api.cline.bot khi một trang đang bật hiển thị hạn mức Cline.',
+    'zh': 'Cline（默认关闭）使用本机上 Cline CLI 的登录（cline auth）。PhoneBox 读取该令牌但不刷新它，并且只在已启用的页面显示 Cline 配额时才查询 api.cline.bot。',
+    'ja': 'Cline（既定ではオフ）は、このコンピューター の Cline CLI のサインイン（cline auth）を使います。PhoneBox はそのトークンを更新せずに読み取り、有効なページが Cline のクォータを表示している間だけ api.cline.bot に問い合わせます。',
+    'ko': 'Cline(기본값은 꺼짐)은 이 컴퓨터의 Cline CLI 로그인(cline auth)을 사용합니다. PhoneBox는 그 토큰을 갱신하지 않고 읽으며, 활성화된 페이지가 Cline 할당량을 표시할 때만 api.cline.bot에 요청합니다.',
+    'id': 'Cline (nonaktif secara bawaan) memakai login Cline CLI di komputer ini (cline auth). PhoneBox membaca token itu tanpa memperbaruinya, dan hanya menghubungi api.cline.bot selama halaman aktif menampilkan kuota Cline.',
+    'th': 'Cline (ปิดไว้โดยค่าเริ่มต้น) ใช้การเข้าสู่ระบบของ Cline CLI บนเครื่องนี้ (cline auth) PhoneBox อ่านโทเคนนั้นโดยไม่ต่ออายุ และจะสอบถาม api.cline.bot เฉพาะเมื่อหน้าที่เปิดใช้งานแสดงโควตา Cline เท่านั้น',
+    'uk': 'Cline (типово вимкнено) використовує вхід Cline CLI на цьому комп’ютері (cline auth). PhoneBox читає цей токен, не оновлюючи його, і звертається до api.cline.bot, лише поки активна сторінка показує ліміти Cline.',
+    'hi': 'Cline (डिफ़ॉल्ट रूप से बंद) इस कंप्यूटर पर Cline CLI के साइन-इन (cline auth) का उपयोग करता है। PhoneBox उस टोकन को ताज़ा किए बिना पढ़ता है, और api.cline.bot से तभी पूछता है जब कोई सक्षम पेज Cline कोटा दिखा रहा हो।',
+    'cs': 'Cline (ve výchozím stavu vypnutý) používá přihlášení Cline CLI na tomto počítači (cline auth). PhoneBox ten token čte, ale neobnovuje, a ptá se api.cline.bot jen tehdy, když aktivní stránka zobrazuje kvóty Cline.',
+    'ar': 'يستخدم Cline (متوقف افتراضيًا) تسجيل دخول Cline CLI على هذا الجهاز (cline auth). يقرأ PhoneBox هذا الرمز دون تجديده، ولا يتصل بـ api.cline.bot إلا عندما تعرض صفحة مفعّلة حصص Cline.',
+    'fa': 'Cline (به‌صورت پیش‌فرض خاموش) از ورود Cline CLI روی همین رایانه استفاده می‌کند (cline auth). PhoneBox آن توکن را بدون تازه‌سازی می‌خواند، و فقط وقتی یک صفحه فعال سهمیه‌های Cline را نشان می‌دهد از api.cline.bot می‌پرسد.',
+    'zh-Hant': 'Cline（預設關閉）使用本機上的 Cline CLI 登入（cline auth）。PhoneBox 會讀取該權杖但不更新它，並且只在已啟用的頁面顯示 Cline 配額時才查詢 api.cline.bot。',
+  };
+
+  for (const [lang, hint] of Object.entries(clineHint)) {
+    STRINGS[lang] = Object.assign(STRINGS[lang] || {}, { 's.quotas.clineHint': hint });
+    CATALOG[lang] = { ...CATALOG[lang], Cline: 'Cline' };
+  }
 
   window.PhoneBoxI18n = Object.freeze({
     LANGUAGES,

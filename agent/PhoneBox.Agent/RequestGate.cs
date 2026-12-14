@@ -10,14 +10,27 @@ namespace PhoneBox.Agent;
 /// <item>The phone's USB tunnel ends on a port of its own (UsbLink): every app on the phone can reach the tunnel, so it is
 /// TLS with the certificate the app pins (handed over adb), needs the key the PhoneBox app made (read over adb), and serves
 /// only the phone API.</item>
-/// <item>The optional Wi-Fi port only serves the phone API, only over TLS, and only with the paired token.</item>
+/// <item>The optional Wi-Fi port only serves the phone API, only over TLS, and only with the paired token. With the
+/// browser panel on (#41), it also serves the panel's files and, to a paired browser's cookie from the panel's own origin,
+/// a narrower list of paths (see <see cref="BrowserPanel"/>).</item>
 /// </list>
 /// </summary>
 /// <param name="lanPort">The Wi-Fi listener's port, or null when the agent did not open one.</param>
 /// <param name="spotifyCallback">True for the browser's return from the Spotify sign-in, which a foreign site starts.</param>
+/// <param name="browsers">The paired browsers; null: no browser panel (tests of the other ports).</param>
+/// <param name="ownHosts">The names and addresses a browser may use for this computer (see <see cref="BrowserPanel.OwnHosts"/>).</param>
 internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink usb, int? lanPort, ConfigStore config,
-    Func<HttpContext, bool> spotifyCallback, ILogger log)
+    Func<HttpContext, bool> spotifyCallback, ILogger log, BrowserSessions? browsers = null, Func<IReadOnlySet<string>>? ownHosts = null)
 {
+    /// <summary>
+    /// True while a browser panel request captured earlier may still go on: the switch is on, the browser still paired and
+    /// the path still on its list. A live stream asks again every second, so Revoke or turning the panel off ends it.
+    /// </summary>
+    public bool BrowserAllowed(int port, bool isHttps, BrowserPanel.Request request) =>
+        browsers is not null && ownHosts is not null && isHttps && lanPort is { } wifi && port == wifi
+        && BrowserPanel.Decide(config.Get().Lan, browsers, ownHosts(), request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()).Verdict
+            == BrowserPanel.Verdict.Session;
+
     /// <summary>
     /// True when the request came from the iOS companion app, either by the explicit <c>X-PhoneBox-Platform: ios</c>
     /// header or by an Apple device identifier in <c>X-PhoneBox-Model</c> (for builds before the platform header existed).
@@ -51,13 +64,46 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
     /// same ones <see cref="InvokeAsync"/> makes. A stream that stays open asks again with what its request carried, so a
     /// key that is revoked (a new Wi-Fi key, Wi-Fi turned off, a phone unplugged) ends it. Never true for the local port.
     /// </summary>
-    public bool PhoneAllowed(int port, bool isHttps, string method, PathString path, string origin, string? authorization)
+    public bool PhoneAllowed(int port, bool isHttps, string method, PathString path, string origin, string? authorization, string? deviceId)
     {
         if (!isHttps) return false;
-        if (port == usb.Port) return usb.Authorize(method, path, origin, authorization) == UsbLink.Access.Allowed;
+        var id = deviceId?.Trim();
+        if (!PhoneRegistry.IsValidId(id))
+            return port == usb.Port && isHttps && usb.Authorize(method, path, origin, authorization) == UsbLink.Access.Allowed
+                && LegacyPairRefresh(port, method, path, id, authorization);
+        if (config.Get().IsPhoneBlocked(id))
+        {
+            if (port == usb.Port) usb.ForgetAuthorization(authorization, id!);
+            return false;
+        }
+        if (port == usb.Port)
+        {
+            if (usb.Authorize(method, path, origin, authorization) != UsbLink.Access.Allowed) return false;
+            usb.RememberDevice(authorization, id!);
+            return true;
+        }
         if (lanPort is { } wifi && port == wifi)
             return Lan.AuthorizeRequest(config.Get().Lan, method, path, origin, authorization, null) == Lan.LanAccess.Phone;
         return false;
+    }
+
+    /// <summary>
+    /// An app from before #1376 refreshes its Wi-Fi pairing over USB (GET /api/pair, about once a minute) without
+    /// X-PhoneBox-Device. That one request is let through without an id, for a USB key that has come with device ids before
+    /// and none of them blocked: a key no phone has spoken for yet waits until the app's other requests have named it.
+    /// </summary>
+    internal bool LegacyPairRefresh(int port, string method, PathString path, string? deviceId, string? authorization)
+    {
+        if (port != usb.Port || !string.IsNullOrEmpty(deviceId) || !HttpMethods.IsGet(method) || path != "/api/pair") return false;
+        var ids = usb.DevicesOf(authorization);
+        if (ids.Count == 0) return false;
+        var cfg = config.Get();
+        if (ids.FirstOrDefault(cfg.IsPhoneBlocked) is { } blocked)
+        {
+            usb.ForgetAuthorization(authorization, blocked);
+            return false;
+        }
+        return true;
     }
 
     public async Task InvokeAsync(HttpContext ctx, Func<Task> next)
@@ -78,6 +124,27 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
             // The phone's key opens the panel API; the separate webhook key opens only the webhook endpoints, in a header
             // or, for senders that cannot set headers, in ?token= (URLs end up in logs, so it must not be the phone's key).
             var lan = config.Get().Lan;
+            if (browsers is not null && ownHosts is not null)
+            {
+                // the browser panel: its files, its pairing claim and its cookie (never with an Authorization header)
+                var (verdict, status, _) = BrowserPanel.Decide(lan, browsers, ownHosts(), BrowserPanel.Request.From(ctx.Request),
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                if (verdict != BrowserPanel.Verdict.NotBrowser)
+                {
+                    BrowserPanel.SecureHeaders(ctx.Response);
+                    if (verdict == BrowserPanel.Verdict.Denied)
+                    {
+                        ctx.Response.StatusCode = status;
+                        return;
+                    }
+                    if (verdict == BrowserPanel.Verdict.Claim)
+                        ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 1024;
+                    // a browser is not the phone: whatever it sends, it registers no device, sets no app version and does
+                    // not mark the phone as there (approval prompts still need the phone app)
+                    await next();
+                    return;
+                }
+            }
             var access = Lan.AuthorizeRequest(lan, ctx.Request.Method, ctx.Request.Path, origin,
                 ctx.Request.Headers.Authorization, ctx.Request.Query["token"]);
             if (access == Lan.LanAccess.Denied)
@@ -98,23 +165,57 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
         else
         {
             var host = ctx.Request.Host.Host;
-            if ((host != "127.0.0.1" && host != "localhost") || (origin != "" && !sameOrigins.Contains(origin))
+            // a browser extension the user listed in the camera settings (#1570): the browser-tab camera's two paths only
+            var extension = origin != "" && CameraFeeds.ExtensionAllowed(config.Get().Cameras, origin, ctx.Request.Path);
+            if ((host != "127.0.0.1" && host != "localhost") || (origin != "" && !sameOrigins.Contains(origin) && !extension)
                 || IsBridgePath(ctx.Request.Path)
-                || (!spotifyCallback(ctx) && BrowserGuard.IsForeign(ctx.Request.Headers["Sec-Fetch-Site"], ctx.Request.Headers["Sec-Fetch-Mode"], ctx.Request.Method, ctx.Request.Path)))
+                || (!spotifyCallback(ctx) && !extension && BrowserGuard.IsForeign(ctx.Request.Headers["Sec-Fetch-Site"], ctx.Request.Headers["Sec-Fetch-Mode"], ctx.Request.Method, ctx.Request.Path)))
             {
                 ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
             }
+            if (extension)
+            {
+                // a listed extension is not the phone: its headers must not mark a phone as connected, register a device
+                // or set the app version, whatever it sends
+                ctx.Response.Headers.CacheControl = "no-store";
+                ctx.Response.Headers["X-Frame-Options"] = "DENY";
+                await next();
+                return;
+            }
+        }
+        var deviceId = ctx.Request.Headers.TryGetValue("X-PhoneBox-Device", out var device) ? device.ToString().Trim() : null;
+        var fromPhonePort = ctx.Connection.LocalPort == usb.Port || (lanPort is { } phoneLan && ctx.Connection.LocalPort == phoneLan);
+        if (fromPhonePort)
+        {
+            if (!PhoneRegistry.IsValidId(deviceId))
+            {
+                if (!LegacyPairRefresh(ctx.Connection.LocalPort, ctx.Request.Method, ctx.Request.Path, deviceId, ctx.Request.Headers.Authorization))
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+                deviceId = null; // an app that names no device registers none
+            }
+            else if (config.Get().IsPhoneBlocked(deviceId))
+            {
+                if (ctx.Connection.LocalPort == usb.Port)
+                    usb.ForgetAuthorization(ctx.Request.Headers.Authorization, deviceId!);
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+            else if (ctx.Connection.LocalPort == usb.Port)
+                usb.RememberDevice(ctx.Request.Headers.Authorization, deviceId!);
         }
         // any request from the app shows the phone is there, not only a state poll: an app on the live stream polls
         // nothing, and a stream that is not yet (or no longer) open must not hide the phone from a permission prompt (#497)
         if (ctx.Request.Headers.ContainsKey("X-PhoneBox-App"))
             Interlocked.Exchange(ref ApprovalStore.PhoneLastSeen, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-        if (ctx.Request.Headers.TryGetValue("X-PhoneBox-Device", out var device))
+        if (deviceId is not null)
         {
-            var problem = PhoneRegistry.Touch(device.ToString(), ctx.Request.Headers["X-PhoneBox-Model"].ToString(),
+            var problem = PhoneRegistry.Touch(deviceId, ctx.Request.Headers["X-PhoneBox-Model"].ToString(),
                 ctx.Connection.LocalPort == usb.Port ? "USB" : ctx.Connection.LocalPort == localPort ? "local" : "Wi-Fi", ctx.Request.Headers["X-PhoneBox-WebView"].ToString(),
-                ctx.Request.Headers["X-PhoneBox-WebView-Engine"].ToString());
+                ctx.Request.Headers["X-PhoneBox-WebView-Engine"].ToString(), ctx.Request.Headers["X-PhoneBox-App"].ToString());
             if (problem is not null) log.LogWarning("WebView: {Problem}", problem);
         }
         // Only Android app versions are compared against the APK release in UpdateService.Status(): the iOS app has its

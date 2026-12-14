@@ -1,4 +1,4 @@
-import { API, PANEL_HEADERS, cfg, curPage, h, loadConfig, pages, t } from '../main.js';
+import { API, PANEL_HEADERS, cfg, curPage, h, haptic, loadConfig, pages, t } from '../main.js';
 import { W } from '../registry.js';
 
 // ---------------------------------------------------------------- camera
@@ -9,6 +9,9 @@ import { W } from '../registry.js';
 // swapped in, so the picture never goes blank between frames.
 // The camera can also be the computer's own screen (#1131): then a pulsing "Screen" sign is up while its picture is,
 // because everything on that screen reaches this phone.
+// With "Tap to enlarge" (#1628) a tap shows the camera over the whole page and a second tap (or Back, or Escape) puts it
+// back. While one camera is enlarged the other Camera widgets stop asking for pictures, so the agent stops pulling them
+// (the 4-camera limit and the computer's CPU stay as they were), and they start again when it is put back.
 const DEFAULT_FPS = 5; // CameraFeeds.DefaultFps
 const STATES = {
   pick: 'w.camera.pick', starting: 'w.camera.starting', 'no-ffmpeg': 'w.camera.noFfmpeg', unreachable: 'w.camera.unreachable',
@@ -18,6 +21,8 @@ const STATES = {
 };
 // states that only a change in the settings ends: asked again less often
 const SETTLED = ['pick', 'unknown', 'screen-off', 'screen-wifi'];
+let enlarged = null; // the Camera widget shown over the whole page, if any
+const resumes = new Set(); // each Camera widget's way to start asking again once no camera is enlarged
 
 W.camera = {
   needs: ['tick'],
@@ -47,9 +52,12 @@ W.camera = {
       live.classList.toggle('on', on);
     };
 
-    // document.hidden: the app went to the background (another app, screen off)
-    const visible = () => alive && box.isConnected && !document.hidden && !document.body.classList.contains('night')
+    const self = {};
+    // on its page and not under the night screen, whether or not the app is in the foreground
+    const onPage = () => alive && box.isConnected && !document.body.classList.contains('night')
       && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    // document.hidden: the app went to the background (another app, screen off). Another camera enlarged: paused
+    const visible = () => onPage() && !document.hidden && (!enlarged || enlarged === self);
     const say = (text) => { note.textContent = text || ''; note.hidden = !text; };
     const clear = () => {
       for (let i = 0; i < 2; i++) {
@@ -132,11 +140,45 @@ W.camera = {
       }
     };
 
+    // Tap to enlarge: the picture, its caption and its signs move into a layer over the whole page and back, so the
+    // widget keeps its place in the layout and the same two image layers go on showing the pictures
+    let view = null, watch = null;
+    const shrink = () => {
+      if (!view) return;
+      clearInterval(watch);
+      while (view.firstChild) box.append(view.firstChild);
+      view.remove();
+      view = null;
+      if (enlarged === self) enlarged = null;
+      for (const resume of resumes) resume();
+    };
+    const enlarge = () => {
+      if (view || enlarged || !onPage()) return;
+      enlarged = self;
+      view = h('div', 'cam cam-big');
+      view.setAttribute('role', 'dialog');
+      view.setAttribute('aria-modal', 'true');
+      while (box.firstChild) view.append(box.firstChild);
+      view.addEventListener('click', () => { haptic(); shrink(); });
+      document.body.append(view);
+      // another page, the night screen or a Smart Stack turning away puts it back; the page's updates don't reach a
+      // widget whose page is gone, so this looks for itself
+      watch = setInterval(() => { if (!onPage()) shrink(); }, 400);
+    };
+    if (o.enlarge === true) {
+      box.classList.add('cam-tap');
+      box.addEventListener('click', () => { haptic(); enlarge(); });
+    }
+    const resume = () => { if (visible()) loop(); };
+    resumes.add(resume);
+
     return {
       update() { if (visible()) loop(); },
       destroy() {
         alive = false;
+        resumes.delete(resume);
         if (inflight) inflight.abort();
+        shrink();
         clear();
       },
     };

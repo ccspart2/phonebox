@@ -264,5 +264,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "panel.torch": "手電筒",
       "panel.torchOff": "輕觸以關閉手電筒"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.night.torch": "چراغ‌قوه روی صفحه شب",
+      "s.night.torch.off": "خاموش",
+      "s.night.torch.flash": "فلاش گوشی (صفحه سفید در صورت نبود فلاش)",
+      "s.night.torch.screen": "صفحه سفید",
+      "s.night.torchMin": "خاموش کردن خودکار پس از (دقیقه)",
+      "panel.torch": "چراغ‌قوه",
+      "panel.torchOff": "برای خاموش کردن چراغ‌قوه بزنید"
+    }
   }
 }));

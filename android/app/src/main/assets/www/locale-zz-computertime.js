@@ -736,5 +736,36 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Apps shown": "顯示的應用程式數",
       "Show the 7-day chart": "顯示 7 天圖表"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.computerTime.title": "زمان استفاده از رایانه",
+      "s.computerTime.enable": "ثبت مدت فعال بودن هر برنامه در پیش‌زمینه (برای ویجت زمان استفاده از رایانه)",
+      "s.computerTime.hint": "فقط نام برنامه‌ها و زمان روزانه، روی همین رایانه، به مدت ۳۰ روز نگه داشته می‌شوند: بدون عنوان پنجره، نشانی وب یا سند. زمان هنگام کار با رایانه شمرده می‌شود، نه در بیکاری، قفل یا خواب. گوشی فقط مجموع و برنامه‌های برتر را می‌گیرد. خاموش کردن آن ثبت را متوقف و پاک کردن داده‌های ثبت‌شده را حذف می‌کند.",
+      "s.computerTime.idle": "توقف شمارش پس از (دقیقه بدون صفحه‌کلید یا ماوس)",
+      "s.computerTime.ignore": "برنامه‌های نادیده‌گرفته‌شده، در هر خط یکی",
+      "s.computerTime.ignoreHint": "برنامه نادیده‌گرفته‌شده اصلاً ثبت نمی‌شود و موارد ثبت‌شده قبلی‌اش هنگام ذخیره پاک می‌شوند. برای نادیده گرفتن روی یک برنامه ثبت‌شده کلیک کنید:",
+      "s.computerTime.ignoreApp": "نادیده گرفتن {app}",
+      "s.computerTime.none": "هنوز چیزی ثبت نشده",
+      "s.computerTime.clear": "پاک کردن زمان‌های ثبت‌شده",
+      "s.computerTime.clearConfirm": "همه زمان‌های ثبت‌شده برنامه‌ها پاک شوند؟",
+      "s.computerTime.cleared": "زمان‌های ثبت‌شده پاک شدند",
+      "w.computerTime.title": "زمان رایانه",
+      "w.computerTime.today": "امروز",
+      "w.computerTime.week": "۷ روز",
+      "w.computerTime.turnOn": "زمان استفاده از رایانه را در تنظیمات › عمومی روی رایانه روشن کنید",
+      "w.computerTime.windowsOnly": "زمان استفاده از رایانه نیازمند رایانه Windows است",
+      "w.computerTime.nothing": "هنوز چیزی ثبت نشده",
+      "w.computerTime.notHere": "ابتدا تنظیمات را ذخیره کنید یا PhoneBox را روی رایانه به‌روزرسانی کنید"
+    },
+    "catalog": {
+      "Computer time": "زمان استفاده از رایانه",
+      "How long you used each app on the computer: today's total, the top apps and the last 7 days. Off until you switch it on in Settings › General › Computer time. Windows only.": "مدت استفاده شما از هر برنامه روی رایانه: مجموع امروز، برنامه‌های برتر و ۷ روز گذشته. تا زمانی که در تنظیمات › عمومی › زمان استفاده از رایانه روشنش نکنید خاموش است. فقط Windows.",
+      "Start with": "شروع با",
+      "Today": "امروز",
+      "Last 7 days": "۷ روز گذشته",
+      "Apps shown": "تعداد برنامه‌های نمایشی",
+      "Show the 7-day chart": "نمایش نمودار ۷ روزه"
+    }
   }
 }));

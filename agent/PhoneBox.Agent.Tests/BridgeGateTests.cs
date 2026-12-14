@@ -112,10 +112,11 @@ public sealed class BridgeGateTests : IAsyncLifetime
         _ => $"https://127.0.0.1:{_wifi}{path}",
     };
 
-    private static HttpRequestMessage Message(HttpMethod method, string url, string? key, string? text = null)
+    private static HttpRequestMessage Message(HttpMethod method, string url, string? key, string? text = null, string? device = "phone1")
     {
         var m = new HttpRequestMessage(method, url);
         if (key is not null) m.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        if (device is not null) m.Headers.Add("X-PhoneBox-Device", device);
         if (text is not null) m.Content = new StringContent("{\"text\":\"" + text + "\"}", Encoding.UTF8, "application/json");
         return m;
     }
@@ -268,5 +269,17 @@ public sealed class BridgeGateTests : IAsyncLifetime
         Assert.Contains("data: {\"seq\":1,\"text\":\"copied on the Mac\"}", lines);
         WriteConfig(wifiOn: true, wifiKey: WifiKey, clipboard: false);
         await reader.ReadToEndAsync(timeout.Token); // the switch must close the connection
+    }
+
+    [Theory]
+    [InlineData("usb", UsbKey)]
+    [InlineData("wifi", WifiKey)]
+    public async Task PhonePortRequestsWithoutDeviceHeaderAreRefused(string via, string key)
+    {
+        using var post = await _http!.SendAsync(Message(HttpMethod.Post, Url(via, "/api/bridge/clipboard"), key, "hello", device: null));
+        Assert.Equal(HttpStatusCode.Forbidden, post.StatusCode);
+        using var stream = await _http.SendAsync(Message(HttpMethod.Get, Url(via, "/api/bridge/stream"), key, device: null), HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal(HttpStatusCode.Forbidden, stream.StatusCode);
+        Assert.Equal(0, _pb.Writes);
     }
 }

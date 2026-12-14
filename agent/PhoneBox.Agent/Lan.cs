@@ -96,8 +96,55 @@ public static class Lan
         }
     }
 
-    /// <summary>Addresses the phone can try: private LAN IPv4 addresses first, then Tailscale (100.64.0.0/10).</summary>
-    public static IReadOnlyList<string> Addresses()
+    internal static bool AcceptedExtraAddress(IPAddress address)
+    {
+        if (address.AddressFamily != AddressFamily.InterNetwork) return false;
+        var b = address.GetAddressBytes();
+        return b[0] == 10
+            || (b[0] == 172 && b[1] is >= 16 and <= 31)
+            || (b[0] == 192 && b[1] == 168)
+            || (b[0] == 100 && b[1] is >= 64 and <= 127);
+    }
+
+    /// <summary>The phone reads at most this many addresses from the pairing details.</summary>
+    internal const int MaxHosts = 8;
+
+    /// <summary>Configured extras kept, so at least two detected addresses still fit within <see cref="MaxHosts"/>.</summary>
+    internal const int MaxExtraHosts = 6;
+
+    /// <summary>The configured extra addresses: private LAN and Tailscale IPv4 only, without duplicates, at most <see cref="MaxExtraHosts"/>.</summary>
+    internal static List<string> NormalizeExtraHosts(IEnumerable<string>? hosts)
+    {
+        var result = new List<string>();
+        foreach (var host in hosts ?? [])
+        {
+            if (host is null) continue;
+            if (!IPAddress.TryParse(host.Trim(), out var address) || !AcceptedExtraAddress(address)) continue;
+            var normalized = address.ToString();
+            if (!result.Contains(normalized)) result.Add(normalized);
+            if (result.Count == MaxExtraHosts) break;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The addresses offered to the phone: the configured extras first (at most <see cref="MaxExtraHosts"/>), then the
+    /// detected private LAN addresses, then Tailscale, at most <see cref="MaxHosts"/> in all. The extras never fill the
+    /// whole list, so a detected address is always offered when there is one, and a detected Tailscale address keeps the
+    /// last place when the LAN addresses would push it out: a phone away from home may reach only that one.
+    /// </summary>
+    internal static IReadOnlyList<string> MergeAddresses(IReadOnlyList<string> lan,
+        IReadOnlyList<string> tailscale, IEnumerable<string>? extraHosts)
+    {
+        var extras = NormalizeExtraHosts(extraHosts);
+        var detected = lan.Concat(tailscale).Where(a => !extras.Contains(a)).Distinct().Take(MaxHosts - extras.Count).ToList();
+        var vpn = tailscale.FirstOrDefault(a => !extras.Contains(a));
+        if (vpn is not null && detected.Count > 1 && !detected.Contains(vpn)) detected[^1] = vpn;
+        return extras.Concat(detected).ToList();
+    }
+
+    /// <summary>Addresses the phone can try: configured extras, then private LAN IPv4 addresses, then Tailscale (100.64.0.0/10).</summary>
+    public static IReadOnlyList<string> Addresses(IEnumerable<string>? extraHosts = null)
     {
         var lan = new List<string>();
         var tailscale = new List<string>();
@@ -117,7 +164,7 @@ public static class Lan
                 else if (b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168)) lan.Add(ua.Address.ToString());
             }
         }
-        return lan.Concat(tailscale).Distinct().ToList();
+        return MergeAddresses(lan, tailscale, extraHosts);
     }
 
     /// <summary>
@@ -176,6 +223,8 @@ public static class Lan
         || path == "/api/github-stars"
         // the Bambu printer widget: the printers' names, connection states and reports (read-only; /api/bambu/test stays local)
         || path == "/api/bambu"
+        // a printer's camera: the picture of the printer a Bambu widget names (the address and the code stay on the computer)
+        || path == "/api/bambu/camera"
         // the OctoPrint printer widget: the printers' names, connection states and print states (read-only; /api/octoprint/test stays local)
         || path == "/api/octoprint"
         // the Website status widget: each site's id, name and last result (read-only; never the address; /api/websites/test stays local)
@@ -183,6 +232,15 @@ public static class Lan
         // the Task board widget: card titles, due dates, board, list and label names (read-only; never the key, the token or a
         // link), and opening a card on the PC by id, which the agent checks against the widget's own option and its own list
         || path == "/api/trello" || path == "/api/trello/open"
+        // the Gitea widget: the pull requests' repository, number, title, author and CI state (read-only; never the address
+        // or the token)
+        || path == "/api/gitea"
+        // the Mail widget: each account's name and unread counts (read-only; never the server, user name or password;
+        // /api/mail/test stays local)
+        || path == "/api/mail"
+        // the Jellyfin widget: titles, progress and who plays on what (read-only; never the address or the key), and a poster
+        // by an id from that answer, so the phone never talks to the server itself; /api/jellyfin/test stays local
+        || path == "/api/jellyfin" || path == "/api/jellyfin/poster"
         // the Computer time widget: the totals and the top apps' names that one widget shows (read-only; off unless switched
         // on in Settings). The list of all recorded apps and Clear, /api/computer-time/apps and /clear, stay local
         || path == "/api/computer-time"

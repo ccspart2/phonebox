@@ -4,7 +4,8 @@ namespace PhoneBox.Agent;
 
 internal static class StackWidgets
 {
-    internal sealed record Child(string Id, string Type, bool Enabled, Dictionary<string, JsonElement>? Options);
+    /// <summary>A Smart Stack card. <paramref name="AttentionOnly"/>: shown only while it asks for attention (#1491).</summary>
+    internal sealed record Child(string Id, string Type, bool Enabled, Dictionary<string, JsonElement>? Options, bool AttentionOnly = false);
     public static IReadOnlyList<Child> Children(WidgetConfig parent)
     {
         if (parent.Type != "stack" || parent.Options is null || !parent.Options.TryGetValue("widgets", out var raw)) return [];
@@ -22,7 +23,8 @@ internal static class StackWidgets
                     (!x.TryGetProperty("enabled", out var on) || on.ValueKind != JsonValueKind.False)
                         && (!x.TryGetProperty("active", out var active) || active.ValueKind != JsonValueKind.False),
                     x.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Object
-                        ? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(options) : null
+                        ? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(options) : null,
+                    x.TryGetProperty("attentionOnly", out var only) && only.ValueKind == JsonValueKind.True
                 )).ToList();
         }
         catch (JsonException) { return []; }
@@ -72,6 +74,7 @@ internal static class StackWidgets
                 type = typeName,
                 enabled,
                 options = PublicOptions(new WidgetConfig { Type = typeName, Options = childOptions }),
+                attentionOnly = item.TryGetProperty("attentionOnly", out var only) && only.ValueKind == JsonValueKind.True,
             });
             index++;
         }

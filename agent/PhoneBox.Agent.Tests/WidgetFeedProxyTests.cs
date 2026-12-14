@@ -19,6 +19,9 @@ public sealed class WidgetFeedProxyTests
     [InlineData("https://hacker-news.firebaseio.com/v0/topstories.json", true)]
     [InlineData("https://api.frankfurter.dev/v1/latest", true)]
     [InlineData("https://api.coingecko.com/api/v3/coins/markets", true)]
+    [InlineData("https://www.cbr.ru/scripts/XML_dynamic.asp", true)]
+    [InlineData("https://api.bcra.gob.ar/estadisticascambiarias/v1.0/Cotizaciones/USD", true)]
+    [InlineData("https://totoro.banrep.gov.co/sdmx/rest/data/BANREP.CIE,DF_TRM,1.0/", true)]
     [InlineData("http://api.open-meteo.com/v1/forecast", false)]
     [InlineData("https://api.open-meteo.com:8443/v1/forecast", false)]
     [InlineData("https://user:pass@api.open-meteo.com/v1/forecast", false)]
@@ -28,6 +31,16 @@ public sealed class WidgetFeedProxyTests
     [InlineData("", false)]
     public void TryValidateTargetEnforcesHttpsDefaultPortAndAllowlist(string url, bool expected)
         => Assert.Equal(expected, WidgetFeedProxy.TryValidateTarget(url, out _));
+
+    [Theory]
+    [InlineData("https://api.open-meteo.com/v1/forecast", 10)]
+    [InlineData("https://api.frankfurter.dev/v1/latest", 10)]
+    [InlineData("https://api.coingecko.com/api/v3/coins/markets", 10)]
+    [InlineData("https://www.cbr.ru/scripts/XML_dynamic.asp", 15)]
+    [InlineData("https://api.bcra.gob.ar/estadisticascambiarias/v1.0/Cotizaciones/USD", 15)]
+    [InlineData("https://totoro.banrep.gov.co/sdmx/rest/data/BANREP.CIE,DF_TRM,1.0/", 15)]
+    public void OnlyTheCentralBankSourcesGetTheLongerTimeout(string url, int seconds)
+        => Assert.Equal(TimeSpan.FromSeconds(seconds), WidgetFeedProxy.TimeoutFor(new Uri(url)));
 
     [Theory]
     [InlineData("127.0.0.1", false)]

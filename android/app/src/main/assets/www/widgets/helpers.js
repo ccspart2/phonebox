@@ -7,6 +7,8 @@ export const inflight = {};
 // prices or rates for the whole interval.
 const staleAnswers = new WeakSet();
 export const fresh = (data) => !staleAnswers.has(data);
+const staleDaily = new Set();
+export const dailyFresh = (key) => !staleDaily.has(key);
 /** fetch() + JSON with a localStorage cache; returns stale data when offline (fresh() tells it apart). */
 export function cached(key, url, maxAgeMs) {
   const c = store.get('nc:' + key, null);
@@ -25,6 +27,71 @@ export function cached(key, url, maxAgeMs) {
       if (!c) throw e;
       if (c.data && typeof c.data === 'object') staleAnswers.add(c.data);
       return c.data;
+    })
+    .finally(() => { clearTimeout(timer); delete inflight[key]; });
+  return inflight[key];
+}
+
+
+// The agent's feed proxy gives the central banks 18 s; the panel waits a little longer, never more than 20 s.
+const PROVIDER_WAIT_MS = 20_000;
+
+/** Fetches and caches validated text responses for a bounded interval; stale data is marked for retry. */
+export function cachedText(key, url, maxAgeMs, validate = null) {
+  const cacheKey = 'nc:' + key;
+  const c = store.get(cacheKey, null);
+  const cachedData = typeof c?.data?.text === 'string' ? c.data : null;
+  if (cachedData && c.url === url && Date.now() - c.at < maxAgeMs) return Promise.resolve(cachedData);
+  if (inflight[key]) return inflight[key];
+  const ctl = new AbortController();
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => { ctl.abort(); reject(new Error('timeout')); }, PROVIDER_WAIT_MS);
+  });
+  const request = safeFetch(url, { signal: ctl.signal })
+    .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+    .then((text) => {
+      if (validate) validate(text);
+      return { text };
+    });
+  inflight[key] = Promise.race([request, deadline])
+    .then((data) => { store.set(cacheKey, { at: Date.now(), url, data }); return data; })
+    .catch((e) => {
+      if (cachedData) { staleAnswers.add(cachedData); return cachedData; }
+      throw e;
+    })
+    .finally(() => { clearTimeout(timer); delete inflight[key]; });
+  return inflight[key];
+}
+
+/** Fetches a provider history at most once per local calendar day after a successful response. */
+export function cachedDaily(key, url, responseType = 'json', validate = null) {
+  const now = new Date();
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const cacheKey = 'nc:' + key;
+  const c = store.get(cacheKey, null);
+  if (c?.day === day && c.data) { staleDaily.delete(key); return Promise.resolve(c.data); }
+  if (inflight[key]) return inflight[key];
+  // Do not cache an attempt before it succeeds: transient network/provider failures must be retryable.
+  const ctl = new AbortController();
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => { ctl.abort(); reject(new Error('timeout')); }, PROVIDER_WAIT_MS);
+  });
+  const request = safeFetch(url, { signal: ctl.signal })
+    .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return responseType === 'text' ? r.text() : r.json(); });
+  inflight[key] = Promise.race([request, deadline])
+    .then((data) => {
+      if (validate) validate(data);
+      store.set(cacheKey, { day, data });
+      staleDaily.delete(key);
+      return data;
+    })
+    .catch((e) => {
+      // Keep any older successful cache untouched, but expose its stale status so the widget retries soon.
+      if (c?.data) { staleDaily.add(key); return c.data; }
+      staleDaily.delete(key);
+      throw e;
     })
     .finally(() => { clearTimeout(timer); delete inflight[key]; });
   return inflight[key];

@@ -1,7 +1,14 @@
+using System.Net;
+using System.Net.WebSockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using PhoneBox.Agent;
 using Xunit;
 
@@ -257,6 +264,112 @@ public class TrackpadTests : IDisposable
         finally
         {
             if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public async Task OpenWebSocketClosesPromptlyWhenPhoneIsDisconnected()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "phonebox-trackpad-ws-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var cfgPath = Path.Combine(root, "config.json");
+        const string wifiKey = "wifi-key-0123456789abcdef0123456789abcdef";
+        var deviceId = "tpPhone" + Guid.NewGuid().ToString("N")[..8];
+        File.WriteAllText(cfgPath, JsonSerializer.Serialize(new
+        {
+            lan = new { enabled = true, token = wifiKey },
+            pages = new[] { new { id = "home", enabled = true, widgets = new[] { new { type = "trackpad", options = new { control = true } } } } },
+        }));
+
+        X509Certificate2? cert = null;
+        WebApplication? app = null;
+        ClientWebSocket? ws = null;
+        try
+        {
+            var store = new ConfigStore(cfgPath);
+            cert = Lan.Certificate(root);
+            int local = 0, usbPort = 0, wifiPort = 0;
+            UsbLink? usb = null;
+            for (var attempt = 0; ; attempt++)
+            {
+                (local, usbPort, wifiPort) = (UsbLink.FreeLoopbackPort(), UsbLink.FreeLoopbackPort(), UsbLink.FreeLoopbackPort());
+                if (local == usbPort || local == wifiPort || usbPort == wifiPort) continue;
+                var builder = WebApplication.CreateSlimBuilder();
+                builder.Logging.ClearProviders();
+                builder.WebHost.UseKestrelHttpsConfiguration();
+                builder.WebHost.ConfigureKestrel(k =>
+                {
+                    k.Listen(IPAddress.Loopback, local);
+                    k.Listen(IPAddress.Loopback, usbPort, l => l.UseHttps(cert));
+                    k.Listen(IPAddress.Loopback, wifiPort, l => l.UseHttps(cert));
+                });
+                builder.Services.AddSingleton(store);
+                var candidate = builder.Build();
+                usb = new UsbLink(usbPort, "pin");
+                var gate = new RequestGate(local, [$"http://127.0.0.1:{local}"], usb, wifiPort, store, _ => false, NullLogger.Instance);
+                candidate.UseWebSockets();
+                candidate.UseRouting();
+                candidate.Use(gate.InvokeAsync);
+                candidate.Map("/api/trackpad", (HttpContext ctx) =>
+                {
+                    var (port, https, method, path, origin, auth, dev) = (
+                        ctx.Connection.LocalPort, ctx.Request.IsHttps, ctx.Request.Method, ctx.Request.Path,
+                        ctx.Request.Headers.Origin.ToString(), ctx.Request.Headers.Authorization.ToString(),
+                        ctx.Request.Headers["X-PhoneBox-Device"].ToString());
+                    return TrackpadHandler.HandleEndpoint(ctx, () => gate.PhoneAllowed(port, https, method, path, origin, auth, dev));
+                });
+                try { await candidate.StartAsync(); app = candidate; break; }
+                catch (IOException) when (attempt < 5) { await candidate.DisposeAsync(); }
+            }
+
+            var thumbprint = cert.Thumbprint;
+            ws = new ClientWebSocket();
+            ws.Options.RemoteCertificateValidationCallback = (_, c, _, _) => c is not null && c.GetCertHashString() == thumbprint;
+            ws.Options.SetRequestHeader("Authorization", $"Bearer {wifiKey}");
+            ws.Options.SetRequestHeader("X-PhoneBox-Device", deviceId);
+            using var connectCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await ws.ConnectAsync(new Uri($"wss://127.0.0.1:{wifiPort}/api/trackpad"), connectCts.Token);
+
+            // Works while authorized.
+            var msg = Encoding.UTF8.GetBytes("""{"type":"move","dx":4,"dy":-3}""");
+            await ws.SendAsync(msg, WebSocketMessageType.Text, endOfMessage: true, connectCts.Token);
+            for (var i = 0; i < 40 && _calls.Count == 0; i++) await Task.Delay(25);
+            Assert.Single(_calls);
+
+            // Disconnecting the phone closes the idle open WebSocket promptly.
+            var disconnected = PhoneAccess.SetBlocked(store, deviceId, blocked: true, usb: usb);
+            Assert.Equal(200, disconnected.Status);
+
+            using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            var recvBuf = new byte[256];
+            try
+            {
+                var recv = await ws.ReceiveAsync(recvBuf, closeTimeout.Token);
+                Assert.Equal(WebSocketMessageType.Close, recv.MessageType);
+            }
+            catch (WebSocketException)
+            {
+                // Underlying connection aborted/closed by server is also valid closure.
+            }
+
+            // Reconnecting afterwards with the old key or a new device header fails.
+            using var retry = new ClientWebSocket();
+            retry.Options.RemoteCertificateValidationCallback = (_, c, _, _) => c is not null && c.GetCertHashString() == thumbprint;
+            retry.Options.SetRequestHeader("Authorization", $"Bearer {wifiKey}");
+            retry.Options.SetRequestHeader("X-PhoneBox-Device", "newrandomid");
+            retry.Options.CollectHttpResponseDetails = true;
+            // its own deadline, and the refusal must be the agent's answer, not a timeout or a TLS failure
+            using var retryTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await Assert.ThrowsAsync<WebSocketException>(() => retry.ConnectAsync(new Uri($"wss://127.0.0.1:{wifiPort}/api/trackpad"), retryTimeout.Token));
+            Assert.Equal(HttpStatusCode.Forbidden, retry.HttpStatusCode);
+        }
+        finally
+        {
+            PhoneRegistry.Remove(deviceId);
+            ws?.Dispose();
+            if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
+            cert?.Dispose();
+            try { Directory.Delete(root, true); } catch (IOException) { }
         }
     }
 }

@@ -84,19 +84,21 @@ test('the agent keeps a band in half-dB steps, a midpoint going to the even step
   expect((await command(page, 'op=band&id=10&value=5')).ok).toBe(false);
 });
 
-test('the vertical faders still rise upwards in an Arabic (right-to-left) interface', async ({ page }) => {
-  await show(page, 'linux', { language: 'ar' });
-  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  const faders = page.locator('.deck-eq-band input[type="range"]');
-  await expect(faders).toHaveCount(10);
-  // the right-to-left rule for sliders (direction: ltr) must not win over the vertical faders' own direction
-  expect(await faders.first().evaluate((e) => getComputedStyle(e).direction)).toBe('rtl');
-  expect(await faders.first().evaluate((e) => getComputedStyle(e).writingMode)).toBe('vertical-lr');
-});
+for (const language of ['ar', 'fa']) {
+  test(`the vertical faders still rise upwards in a right-to-left interface (${language})`, async ({ page }) => {
+    await show(page, 'linux', { language });
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    const faders = page.locator('.deck-eq-band input[type="range"]');
+    await expect(faders).toHaveCount(10);
+    // the right-to-left rule for sliders (direction: ltr) must not win over the vertical faders' own direction
+    expect(await faders.first().evaluate((e) => getComputedStyle(e).direction)).toBe('rtl');
+    expect(await faders.first().evaluate((e) => getComputedStyle(e).writingMode)).toBe('vertical-lr');
+  });
+}
 
 test('the PipeWire-missing message and the control option are translated in every language', () => {
   // the agent's message goes through the panel's PANEL table (empty() calls tp()), and the option label through the
-  // catalog: neither can be left in English in any of the 23 interface languages
+  // catalog: neither can be left in English in any of the 24 interface languages
   const fs = require('fs'), path = require('path');
   const dir = path.join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'assets', 'www');
   const files = fs.readdirSync(dir).filter((f) => /^locale-(?!zz-|workbuddy).*\.js$/.test(f));
@@ -106,7 +108,7 @@ test('the PipeWire-missing message and the control option are translated in ever
       const text = fs.readFileSync(path.join(dir, f), 'utf8');
       for (const m of text.matchAll(new RegExp('^\\s*"' + key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '": "((?:[^"\\\\]|\\\\.)*)",?$', 'gm'))) values.push(m[1]);
     }
-    expect(values.length, key).toBe(23);
+    expect(values.length, key).toBe(24);
     expect(values.filter((v) => v === key), key).toEqual([]);
   }
 });

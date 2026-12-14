@@ -38,7 +38,7 @@ public sealed partial class AudioControl
     // only macOS reads through osascript; on Linux a missing reading is a sink that is briefly gone and is retried at once
     private readonly bool _slowReadsForUncontrollable;
 
-    public AudioControl() : this(Read, null, null, OperatingSystem.IsMacOS(), OperatingSystem.IsMacOS() ? () => MacAudioProbe.SelectedOutput()?.Id : null) { }
+    public AudioControl() : this(Read, null, null, OperatingSystem.IsMacOS(), OperatingSystem.IsMacOS() ? MacAudioProbe.SelectedOutputId : null) { }
 
     /// <summary>For tests: a fake reader (and optionally setter and mute toggle) instead of osascript / wpctl / pactl.</summary>
     internal AudioControl(Func<AudioSnapshot?> read, Func<int, int?>? set = null, Func<bool>? toggleMute = null, bool slowReadsForUncontrollable = false,

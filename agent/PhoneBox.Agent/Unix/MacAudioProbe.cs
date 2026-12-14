@@ -189,6 +189,15 @@ internal static class MacAudioProbe
         finally { CFRelease(cfString); }
     }
 
+    /// <summary>The selected output's device id alone (one property read): enough to notice that another output was
+    /// chosen, which <see cref="AudioControl.Snapshot"/> checks on every call, without its name, volume and mute.</summary>
+    public static uint? SelectedOutputId()
+    {
+        if (!OperatingSystem.IsMacOS()) return null;
+        try { return UInt(1, DefaultOutput, Global, 0) is { } device and not 0 ? device : null; }
+        catch { return null; }
+    }
+
     public static (uint Id, string Name, int? Volume, bool? Muted)? SelectedOutput()
     {
         if (!OperatingSystem.IsMacOS()) return null;

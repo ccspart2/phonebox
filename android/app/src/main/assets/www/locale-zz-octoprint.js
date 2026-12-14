@@ -406,5 +406,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "OctoPrint printer": "OctoPrint 印表機",
       "Printers run by OctoPrint (OctoPi) on your network: progress, time left and finish time, the file and the nozzle, bed and chamber temperatures. Set them up in Settings › General › OctoPrint printers (see docs/OCTOPRINT.md).": "你網路中由 OctoPrint（OctoPi）管理的印表機：進度、剩餘時間與完成時間、檔案，以及噴嘴、熱床與腔體溫度。請在 設定 › 一般 › OctoPrint 印表機 中設定（請參閱 docs/OCTOPRINT.md）。"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.octoprint.title": "چاپگرهای OctoPrint",
+      "s.octoprint.enable": "خواندن چاپگرهای OctoPrint (برای ویجت چاپگر OctoPrint)",
+      "s.octoprint.hint": "برای چاپگرهای تحت OctoPrint مانند OctoPi روی Raspberry Pi. ایجنت فقط کار و دماها را از طریق شبکه محلی و فقط هنگام نمایش ویجت می‌خواند؛ هرگز فرمانی نمی‌فرستد، پس نمی‌تواند چاپی را شروع، متوقف یا تغییر دهد. نشانی IP (پورت ۸۰ در OctoPi و ۵۰۰۰ در نصب دستی) و کلید API از OctoPrint › Settings › Application Keys را وارد کرده و آزمایش را بزنید. کلید هرگز به گوشی نمی‌رسد. ببینید docs/OCTOPRINT.md.",
+      "s.octoprint.key": "کلید API",
+      "s.octoprint.testOk": "متصل شد: OctoPrint {version}، چاپگر {state}.",
+      "w.octoprint.turnOn": "چاپگرهای OctoPrint را در تنظیمات › عمومی روشن کنید",
+      "w.octoprint.disconnected": "متصل نیست",
+      "w.octoprint.err.auth": "OctoPrint کلید API را نپذیرفت. در OctoPrint › Settings › Application Keys کلیدی بسازید و در تنظیمات › عمومی › چاپگرهای OctoPrint وارد کنید.",
+      "w.octoprint.err.notOctoPrint": "پاسخی رسید، اما OctoPrint نبود. پورت را بررسی کنید (۸۰ در OctoPi و ۵۰۰۰ در نصب دستی)."
+    },
+    "catalog": {
+      "OctoPrint printer": "چاپگر OctoPrint",
+      "Printers run by OctoPrint (OctoPi) on your network: progress, time left and finish time, the file and the nozzle, bed and chamber temperatures. Set them up in Settings › General › OctoPrint printers (see docs/OCTOPRINT.md).": "چاپگرهای تحت OctoPrint (OctoPi) در شبکه شما: پیشرفت، زمان باقی‌مانده و پایان، فایل و دمای نازل، بستر و محفظه. در تنظیمات › عمومی › چاپگرهای OctoPrint تنظیم کنید (ببینید docs/OCTOPRINT.md)."
+    }
   }
 }));

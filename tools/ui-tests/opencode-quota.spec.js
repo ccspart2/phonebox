@@ -12,6 +12,27 @@ test('Settings: ticking OpenCode adds it to the shared list', async ({ page }) =
   expect(await page.evaluate(() => cfg.codexBar.providers)).toEqual(['claude', 'opencode']);
 });
 
+// The widget's own Providers list (widgets.json) offers OpenCode as well, so a widget that does not follow the shared
+// list can pick it, and the Quota ring can be set to it.
+test('the widget Providers lists offer OpenCode', async ({ page }) => {
+  await page.goto('/settings/#pages');
+  await page.waitForFunction(() => typeof cfg === 'object' && cfg && typeof optionField === 'function' && typeof widgetDef === 'function' && widgetDef('quotas'));
+  const draw = (type, key) => page.evaluate(({ type, key }) => {
+    document.getElementById('probe')?.remove();
+    const box = document.createElement('div');
+    box.id = 'probe';
+    box.append(optionField({ type, options: {} }, widgetDef(type).options.find((o) => o.key === key)));
+    document.body.prepend(box);
+  }, { type, key });
+  for (const type of ['clock', 'quotas', 'codexbar']) {
+    await draw(type, 'providers');
+    await expect(page.locator('#probe').getByRole('checkbox', { name: 'OpenCode' })).toBeVisible();
+  }
+  await page.evaluate(() => { cfg.codexBar = { ...(cfg.codexBar || {}), providers: ['opencode'] }; });
+  await draw('quotaring', 'provider');
+  await expect(page.locator('#probe').getByRole('option', { name: 'OpenCode' })).toHaveCount(1);
+});
+
 test('a quotas widget that follows the shared list shows the OpenCode card', async ({ page }) => {
   await page.setViewportSize({ width: 780, height: 360 });
   await page.goto('/panel/style.css');

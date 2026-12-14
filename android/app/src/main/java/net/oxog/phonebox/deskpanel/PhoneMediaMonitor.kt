@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
@@ -35,6 +36,8 @@ object PhoneMediaMonitor {
     private class Held(val controller: MediaController) {
         var state: PlaybackState? = null
         var metadata: MediaMetadata? = null
+        var queue: List<QueueEntry> = emptyList() // the app's play queue, turned into plain entries once per change
+        var queueTitle = ""
         lateinit var callback: MediaController.Callback
     }
 
@@ -53,6 +56,10 @@ object PhoneMediaMonitor {
     @Volatile private var artData: String? = null
     @Volatile private var chosen: MediaController? = null
     @Volatile private var artId = 0
+
+    /** The shown session's queue for the Phone queue widget, with its controller so a tap goes to the queue it saw. */
+    private class QueueReading(val controller: MediaController, val entries: List<QueueEntry>, val title: String, val activeId: Long)
+    @Volatile private var queueReading: QueueReading? = null
 
     /**
      * Called on the main thread with the song as JSON ("null" for none) whenever the panel should update. Set only while the
@@ -107,6 +114,7 @@ object PhoneMediaMonitor {
         context = null
         release()
         chosen = null
+        queueReading = null
         val hadSong = reading.track != null
         reading = Reading(null, 0)
         coverGen++ // a cover still being encoded is dropped
@@ -125,15 +133,24 @@ object PhoneMediaMonitor {
             val h = Held(c)
             // read once now; from here on the callbacks carry what changed
             try { h.state = c.playbackState; h.metadata = c.metadata } catch (_: Exception) {}
+            try { h.queue = entries(c.queue); h.queueTitle = PhoneMediaModel.cut(c.queueTitle?.toString()) } catch (_: Exception) {}
             h.callback = object : MediaController.Callback() {
                 override fun onPlaybackStateChanged(state: PlaybackState?) { h.state = state; refresh() }
                 override fun onMetadataChanged(metadata: MediaMetadata?) { h.metadata = metadata; refresh() }
-                override fun onSessionDestroyed() { h.state = null; h.metadata = null; refresh() }
+                override fun onQueueChanged(queue: List<MediaSession.QueueItem>?) { h.queue = entries(queue); refresh() }
+                override fun onQueueTitleChanged(title: CharSequence?) { h.queueTitle = PhoneMediaModel.cut(title?.toString()); refresh() }
+                override fun onSessionDestroyed() { h.state = null; h.metadata = null; h.queue = emptyList(); refresh() }
             }
             try { c.registerCallback(h.callback, main) } catch (_: Exception) {}
             h
         }
         refresh()
+    }
+
+    /** A queue as plain entries: its id, title and subtitle (the artist, in the apps that fill it). */
+    private fun entries(queue: List<MediaSession.QueueItem>?): List<QueueEntry> = queue.orEmpty().map { q ->
+        val d = q.description
+        QueueEntry(q.queueId, PhoneMediaModel.cut(d?.title?.toString()), PhoneMediaModel.cut(d?.subtitle?.toString()))
     }
 
     private fun titleOf(md: MediaMetadata?): String =
@@ -149,6 +166,9 @@ object PhoneMediaMonitor {
         val at = PhoneMediaModel.pick(app.packageName, facts)
         val picked = if (at < 0) null else held[at]
         chosen = picked?.controller
+        // kept before the check below: a new active track arrives with a playback state that may say nothing new otherwise
+        queueReading = picked?.let { QueueReading(it.controller, it.queue, it.queueTitle,
+            it.state?.activeQueueItemId ?: MediaSession.QueueItem.UNKNOWN_ID.toLong()) }
         val track = picked?.let { try { build(app, it) } catch (_: Exception) { null } }
         val now = SystemClock.elapsedRealtime()
         val before = reading
@@ -260,6 +280,24 @@ object PhoneMediaMonitor {
         if (Build.VERSION.SDK_INT < 23) false
         else { audio(app).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0); true }
     } catch (_: Exception) { false }
+
+    /** The shown song's play queue for the Phone queue widget, as JSON ({"none":true} while no song is shown). */
+    fun queue(): String {
+        val q = queueReading
+        val track = reading.track
+        return if (q == null || track == null) PhoneMediaModel.queueJson(null, null, 0, emptyList())
+        else PhoneMediaModel.queueJson(track, q.title, q.activeId, q.entries)
+    }
+
+    /**
+     * Plays track [id] of the shown song's queue. Only an id that is in that queue now is sent to the app, so
+     * the page cannot make the app skip to anything else. False when nothing is there or the app refuses.
+     */
+    fun playQueued(id: Long): Boolean {
+        val q = queueReading ?: return false
+        if (q.entries.none { it.id == id }) return false
+        return try { q.controller.transportControls.skipToQueueItem(id); true } catch (_: Exception) { false }
+    }
 
     /** A button of the Now playing widget pressed while the phone's song is shown. False when nothing is there to control. */
     fun control(action: String, ms: Long): Boolean {

@@ -23,5 +23,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "hi": { "catalog": { "Minimum network chart scale (KB/s, 0 = automatic)": "नेटवर्क चार्ट का न्यूनतम पैमाना (KB/s, 0 = अपने आप)" } },
   "cs": { "catalog": { "Minimum network chart scale (KB/s, 0 = automatic)": "Minimální měřítko síťového grafu (KB/s, 0 = automaticky)" } },
   "ar": { "catalog": { "Minimum network chart scale (KB/s, 0 = automatic)": "المقياس الأدنى للمخطط البياني للشبكة (KB/ث، 0 = تلقائي)" } },
-  "zh-Hant": { "catalog": { "Minimum network chart scale (KB/s, 0 = automatic)": "網路圖表最小刻度（KB/s，0 = 自動）" } }
+  "zh-Hant": { "catalog": { "Minimum network chart scale (KB/s, 0 = automatic)": "網路圖表最小刻度（KB/s，0 = 自動）" } },
+  "fa": {
+    "catalog": {
+      "Minimum network chart scale (KB/s, 0 = automatic)": "کمینه مقیاس نمودار شبکه (KB/s، 0 = خودکار)"
+    }
+  }
 }));

@@ -34,6 +34,62 @@ public sealed class SpectrumLinuxTests : IDisposable
         return new ConfigStore(path);
     }
 
+    private ConfigStore NowPlayingConfig()
+    {
+        var path = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, """{"controls":{"linuxLevels":true},"pages":[{"id":"p","enabled":true,"widgets":[{"id":"s","type":"spectrum","options":{"source":"nowplaying"}}]}]}""");
+        return new ConfigStore(path);
+    }
+
+    [Fact]
+    public void NowPlayingModeReadsOnlyThePlayersOwnStream()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var started = new List<string>();
+        using var spectrum = new SpectrumAnalyzer(NowPlayingConfig(), NullLogger<SpectrumAnalyzer>.Instance)
+        {
+            Pactl = Pactl(pipeWire: true), StartParec = a => { lock (started) started.Add(string.Join(' ', a)); return null; },
+            PlayerStreams = () => ["42", "43"],
+        };
+        Assert.True(spectrum.Want());
+        var args = Assert.Single(started);
+        Assert.Contains("--monitor-stream=42", args);
+        Assert.DoesNotContain("--device=", args);
+        // the same guards as the output's capture: never moved or linked to a microphone
+        Assert.Contains("--property=node.dont-reconnect=true", args);
+        Assert.Contains("--property=node.dont-fallback=true", args);
+    }
+
+    [Fact]
+    public void NowPlayingModeWithNothingPlayingShowsSilenceAndFollowsAPlayerThatStarts()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var started = new List<string>();
+        IReadOnlyList<string> streams = [];
+        using var spectrum = new SpectrumAnalyzer(NowPlayingConfig(), NullLogger<SpectrumAnalyzer>.Instance)
+        {
+            Pactl = Pactl(pipeWire: true), StartParec = a => { lock (started) started.Add(string.Join(' ', a)); return null; },
+            PlayerStreams = () => streams,
+        };
+        Assert.True(spectrum.Want());
+        Assert.True(spectrum.Active); // running, without a capture: nothing of the rest of the computer is read
+        lock (started) Assert.Empty(started);
+        Assert.True(SpinWait.SpinUntil(() => spectrum.Frame() is { } f && f.All(b => b == 0), 2000));
+        streams = ["7"];
+        Assert.True(SpinWait.SpinUntil(() => { lock (started) return started.Any(a => a.Contains("--monitor-stream=7")); }, 3000));
+    }
+
+    [Fact]
+    public void ThePlayersUnpausedStreamComesFirstAndNoneWhilePaused()
+    {
+        DeckSession S(string id, bool active) => new(id, "Firefox", 300, "sink", 50, false, 0, "firefox", active);
+        DeckSession[] mixer = [S("10", active: false), S("11", active: true), new("12", "Discord", 400, "sink", 50, false, 0, "Discord")];
+        var playing = new MediaSnapshot("Firefox", "Video", "", "", true, 0, 0, 0, false) { SourceId = "firefox" };
+        Assert.Equal(["11", "10"], ControlDeck.PlayerStreams(playing, mixer));
+        Assert.Empty(ControlDeck.PlayerStreams(playing with { Playing = false }, mixer));
+        Assert.Empty(ControlDeck.PlayerStreams(playing with { SourceId = null }, mixer));
+    }
+
     [Fact]
     public void TheMonitorIsTheDefaultOutputsListedOneOnPipeWireOnly()
     {
@@ -109,6 +165,20 @@ public sealed class SpectrumLinuxTests : IDisposable
         using var spectrum = new SpectrumAnalyzer(Config(linuxLevels: true), NullLogger<SpectrumAnalyzer>.Instance);
         spectrum.ReadFrames(new Pieces(data, 5, 3));
         Assert.Equal([0.5f, -0.5f], spectrum.RingSnapshot(2));
+    }
+
+    [Fact]
+    public void AReaderOfAStoppedCaptureWritesNothing()
+    {
+        // a swipe to another player stops the old parec; bytes its reader still had must not show as the new player's
+        var data = new byte[8];
+        BitConverter.TryWriteBytes(data.AsSpan(0), (short)16384); BitConverter.TryWriteBytes(data.AsSpan(2), (short)16384);
+        BitConverter.TryWriteBytes(data.AsSpan(4), (short)16384); BitConverter.TryWriteBytes(data.AsSpan(6), (short)16384);
+        using var spectrum = new SpectrumAnalyzer(Config(linuxLevels: true), NullLogger<SpectrumAnalyzer>.Instance);
+        spectrum.ReadFrames(new Pieces(data, 8), capture: 1); // the current capture is 0
+        Assert.Equal([0f, 0f], spectrum.RingSnapshot(2));
+        spectrum.ReadFrames(new Pieces(data, 8), capture: 0);
+        Assert.Equal([0.5f, 0.5f], spectrum.RingSnapshot(2));
     }
 
     [Fact]
@@ -279,6 +349,27 @@ public sealed class SpectrumLinuxTests : IDisposable
 
     /// <summary>Against this computer's PipeWire, only when asked: PHONEBOX_LIVE_SPECTRUM=1 (and optionally
     /// PHONEBOX_LIVE_SPECTRUM_SINK, an output that is playing, in place of the default one).</summary>
+    [Fact]
+    public async Task LiveNowPlayingOnThisComputer()
+    {
+        // PHONEBOX_LIVE_SPECTRUM_STREAM: a playing application stream's index (pactl list sink-inputs)
+        if (Environment.GetEnvironmentVariable("PHONEBOX_LIVE_SPECTRUM") != "1") return;
+        var stream = Environment.GetEnvironmentVariable("PHONEBOX_LIVE_SPECTRUM_STREAM");
+        IReadOnlyList<string> streams = stream is null ? [] : [stream];
+        using var spectrum = new SpectrumAnalyzer(NowPlayingConfig(), NullLogger<SpectrumAnalyzer>.Instance) { PlayerStreams = () => streams };
+        Assert.True(spectrum.Want());
+        var loudest = 0;
+        for (var i = 0; i < 8; i++)
+        {
+            await Task.Delay(250);
+            if (spectrum.Frame() is { } f) loudest = Math.Max(loudest, f.Max());
+        }
+        Assert.True(spectrum.Active);
+        Console.WriteLine("loudest band: " + loudest);
+        if (stream is not null) Assert.True(loudest > 0, "the player's own stream shows bars");
+        else Assert.Equal(0, loudest); // nothing plays: whatever else the computer plays does not move the bars
+    }
+
     [Fact]
     public async Task LiveOnThisComputer()
     {

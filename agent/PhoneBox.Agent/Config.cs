@@ -45,11 +45,17 @@ public sealed class AgentConfig
     /// On, it still runs only while a panel shows GPU data, and on Linux only while the GPU is awake (#1474).
     /// </summary>
     public bool NvidiaSmi { get; set; } = true;
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string? MediaArtworkOrigin { get; set; }
     public WeatherConfig Weather { get; set; } = new();
     public PingConfig Ping { get; set; } = new();
     public NightConfig Night { get; set; } = new();
     public DisplayConfig Display { get; set; } = new();
     public LanConfig Lan { get; set; } = new();
+    /// <summary>Settings › Phone connection › Wi-Fi ADB: connect remembered phones again by themselves.</summary>
+    public WifiAdbConfig WifiAdb { get; set; } = new();
+    /// <summary>Settings › Display › Kiosk: follow the computer's lock, sleep and resume on Windows.</summary>
+    public WindowsSessionConfig WindowsSession { get; set; } = new();
     public UpdateConfig Updates { get; set; } = new();
     public ClaudeConfig Claude { get; set; } = new();
     /// <summary>Symbols for the Stocks widget watchlist.</summary>
@@ -60,6 +66,9 @@ public sealed class AgentConfig
     public CursorConfig Cursor { get; set; } = new();
     /// <summary>Clipboard sharing with the paired phone (macOS only; off by default).</summary>
     public BridgeConfig Bridge { get; set; } = new();
+    /// <summary>Linux system notifications forwarded to the panel (off by default).</summary>
+    [JsonConverter(typeof(ComputerNotificationsSectionJsonConverter))]
+    public ComputerNotificationsConfig ComputerNotifications { get; set; } = new();
     /// <summary>Optional sources of the Device batteries widget.</summary>
     [JsonConverter(typeof(BatteriesSectionJsonConverter))]
     public BatteriesConfig Batteries { get; set; } = new();
@@ -72,6 +81,28 @@ public sealed class AgentConfig
     public AntigravityConfig Antigravity { get; set; } = new();
     /// <summary>Mistral Vibe sessions on the AI sessions widget (off by default).</summary>
     public VibeConfig Vibe { get; set; } = new();
+    /// <summary>zcode sessions on the AI sessions widget (off by default). They are read from the agent folders under
+    /// ~/.zcode/cli/agents; nothing is asked of the network.</summary>
+    [JsonPropertyName("zcode")]
+    [JsonConverter(typeof(LenientSectionJsonConverter<ZcodeConfig>))]
+    public ZcodeConfig Zcode { get; set; } = new();
+    /// <summary>MiniMax Code sessions on the AI sessions widget (off by default). They are read from the session folders
+    /// under ~/.minimax/v2/sessions; nothing is asked of the network.</summary>
+    [JsonPropertyName("minimaxCode")]
+    [JsonConverter(typeof(LenientSectionJsonConverter<MiniMaxCodeConfig>))]
+    public MiniMaxCodeConfig MiniMaxCode { get; set; } = new();
+    /// <summary>Command Code sessions on the AI sessions widget (off by default). They are read from the session files
+    /// under ~/.commandcode/projects; nothing is asked of the network.</summary>
+    [JsonPropertyName("commandCode")]
+    [JsonConverter(typeof(LenientSectionJsonConverter<CommandCodeConfig>))]
+    public CommandCodeConfig CommandCode { get; set; } = new();
+    /// <summary>Hermes Agent sessions on the AI sessions widget (off by default).</summary>
+    [JsonConverter(typeof(HermesSectionJsonConverter))]
+    public HermesConfig Hermes { get; set; } = new();
+    /// <summary>Cline sessions on the AI sessions widget (off by default). They are read from the session records
+    /// Cline writes in its own data folder; nothing is asked of the network.</summary>
+    [JsonPropertyName("cline")]
+    public ClineConfig Cline { get; set; } = new();
     /// <summary>Usage stats of the local llama-swap LLM router; off until its address is entered.</summary>
     [JsonConverter(typeof(LlamaSwapSectionJsonConverter))]
     public LlamaSwapConfig LlamaSwap { get; set; } = new();
@@ -84,6 +115,13 @@ public sealed class AgentConfig
     public ChargeConfig Charge { get; set; } = new();
     /// <summary>Per-phone settings when several phones use this agent: name, pages, home page, and screen-protection overrides.</summary>
     public List<PhoneConfig> Phones { get; set; } = [];
+    internal const int MaxBlockedPhones = 50;
+    /// <summary>Device ids (X-PhoneBox-Device) disconnected and blocked from connecting until re-allowed.</summary>
+    [JsonConverter(typeof(LenientStringListJsonConverter))]
+    public List<string> BlockedPhoneIds { get; set; } = [];
+
+    internal bool IsPhoneBlocked(string? deviceId) =>
+        !string.IsNullOrWhiteSpace(deviceId) && BlockedPhoneIds.Contains(deviceId, StringComparer.Ordinal);
     /// <summary>iCalendar feeds for the Agenda widget; the URLs are secrets and never go to the phone.</summary>
     public List<CalendarSource> Calendars { get; set; } = [];
     /// <summary>RSS and Atom feeds for the Feeds widget; like the calendars, the addresses never go to the phone.</summary>
@@ -111,6 +149,10 @@ public sealed class AgentConfig
 
     /// <summary>Z.ai (GLM Coding Plan) quotas: the API key is write-only and stays on this computer (ZAI_API_KEY is used without one).</summary>
     public ZaiConfig Zai { get; set; } = new();
+
+    /// <summary>MiniMax Token Plan quotas: the subscription key is write-only and stays on this computer (MINIMAX_API_KEY is used without one).</summary>
+    [JsonPropertyName("minimax")]
+    public MiniMaxConfig MiniMax { get; set; } = new();
     /// <summary>An MQTT broker the agent connects to (off by default). Like the Home Assistant token, none of it goes to the phone.</summary>
     public MqttConfig Mqtt { get; set; } = new();
     /// <summary>Klipper printers on the local network, read through Moonraker (off by default). The phone gets their names and state, never their addresses or API keys.</summary>
@@ -124,10 +166,22 @@ public sealed class AgentConfig
 
     /// <summary>Trello for the Task board widget and the "a Trello card is due" rule (off by default). The key and the token are write-only and never reach the phone.</summary>
     public TrelloConfig Trello { get; set; } = new();
+    /// <summary>The user's own Gitea server for the Gitea widget (off by default). The address and the access token stay on this computer.</summary>
+    public GiteaConfig Gitea { get; set; } = new();
+
+    /// <summary>IMAP accounts whose unread messages the Mail widget and the "unread mail" rule count (off by default). Passwords are write-only; the phone gets names and counts only.</summary>
+    public MailConfig Mail { get; set; } = new();
+    /// <summary>The Jellyfin server of the Jellyfin widget (off by default). The phone gets titles and posters, never the address, the API key or a user's id.</summary>
+    public JellyfinConfig Jellyfin { get; set; } = new();
     /// <summary>Time per app, recorded on this computer for the Computer time widget (Windows; off by default). The phone cannot change it and gets only the totals its widget shows.</summary>
     public ComputerTimeConfig ComputerTime { get; set; } = new();
     /// <summary>The phone's microphone, played into a virtual audio cable (Windows; off by default).</summary>
     public PhoneMicConfig PhoneMic { get; set; } = new();
+    /// <summary>Installed plugins the user reviewed (#40): on or off, and the hash of the files approved. Written only by
+    /// the plugin store (<see cref="ConfigStore.UpdatePlugins"/>); a settings save keeps the stored value. Never sent to
+    /// the phone.</summary>
+    [JsonConverter(typeof(PluginApprovalsConverter))]
+    public Dictionary<string, PluginApproval> Plugins { get; set; } = new(StringComparer.Ordinal);
 
     private PhoneConfig? PhoneFor(string? deviceId) =>
         string.IsNullOrWhiteSpace(deviceId) ? null : Phones.FirstOrDefault(p => p.Id == deviceId);
@@ -206,8 +260,9 @@ public sealed class AgentConfig
             return new { s.Id, s.Label, s.Icon, s.Color, iconSize = s.IconSize, toggle = s.Toggle || s.Cmd is "builtin:mute" or PhoneDevices.MicCmd, hold = s.LongPress is not null, cycle = s.Cmd == "builtin:cycle" && s.Cycle is { Count: > 0 }, iconRev = pic?.Rev, iconUpload = pic?.Upload == true };
         }),
         // names, what a rule reacts to and its action (the phone keeps a rule's page and, for the "night" action,
-        // shows the night screen while the rule is active); what a rule matches on stays here
-        rules = Rules.Select(r => new { r.Id, r.Name, r.Enabled, r.When, r.Then }),
+        // shows the night screen while the rule is active); what a rule matches on stays here. A rule with a group of
+        // conditions names its first trigger, which the phone draws an icon for
+        rules = Rules.Select(r => new { r.Id, r.Name, r.Enabled, When = r.Leaves().FirstOrDefault()?.When ?? r.When, r.Then }),
         charge = new { Charge.Enabled, Charge.Min, Charge.Max, Charge.Reminders, Charge.ReminderAutoDismiss },
         // OpenCode prompts: how long the Allow always button waits before it can be pressed (it saves a pattern)
         opencode = new { OpenCode.AlwaysCountdownSec },
@@ -270,6 +325,28 @@ public sealed class AgentConfig
     /// Z.ai is not in the default provider list, so this stays false until someone picks it.
     /// </summary>
     public bool ShowZaiQuota() => ShowProviderQuota("zai");
+
+    /// True when an enabled page (including enabled Smart Stack children) shows MiniMax quotas: a Quotas or CodexBar
+    /// widget, or a Clock with its status line, whose providers include MiniMax, or a Quota ring set to MiniMax.
+    /// MiniMax is not in the default provider list, so this stays false until someone picks it.
+    /// </summary>
+    public bool ShowMiniMaxQuota() => ShowProviderQuota("minimax");
+
+    /// <summary>
+    /// True when an enabled page (including enabled Smart Stack children) shows Command Code quotas: a Quotas or CodexBar
+    /// widget, or a Clock with its status line, whose providers include Command Code, or a Quota ring set to Command Code.
+    /// Command Code is not in the default provider list, so this stays false until someone picks it.
+    /// </summary>
+    public bool ShowCommandCodeQuota() => ShowProviderQuota("commandcode");
+
+    /// <summary>
+    /// True when an enabled page (including enabled Smart Stack children) shows Cline quotas: a Quotas or CodexBar
+    /// widget whose providers include Cline. Cline has no limits, so it shows on no quota ring and on no clock's
+    /// status line, and nothing is asked for those.
+    /// Cline is not in the default provider list, so this stays false until someone picks it.
+    /// </summary>
+    public bool ShowClineQuota() => Widgets(enabledPagesOnly: true)
+        .Any(w => w.Type is "codexbar" or "quotas" && WidgetIncludesProvider(w, "cline"));
 
     /// <summary>
     /// True when an enabled page (including enabled Smart Stack children) shows Vibe quotas: a Quotas or CodexBar
@@ -396,9 +473,12 @@ public sealed class DisplayConfig
     public string Language { get; set; } = "auto";
     /// <summary>The codes the panel and the settings page are translated into (i18n.js). Casing matters for pt-BR:
     /// it is a distinct entry from pt, not a variant of it, so it must survive a save in this exact form.</summary>
-    internal static readonly string[] Languages = ["auto", "en", "tr", "de", "fr", "es", "it", "pt", "pt-BR", "ro", "nl", "pl", "ru", "el", "vi", "zh", "ja", "ko", "id", "th", "uk", "hi", "cs", "ar", "zh-Hant"];
+    internal static readonly string[] Languages = ["auto", "en", "tr", "de", "fr", "es", "it", "pt", "pt-BR", "ro", "nl", "pl", "ru", "el", "vi", "zh", "ja", "ko", "id", "th", "uk", "hi", "cs", "ar", "fa", "zh-Hant"];
     public bool ShowSeconds { get; set; } = true;
     public string WeekStart { get; set; } = "monday";
+    /// <summary>Display unit for network rates: bytes or bits per second.</summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string NetworkSpeedUnit { get; set; } = "bytes";
     /// <summary>false ("14:05", default), true ("2:05 PM") or "auto" (follow the phone).</summary>
     [JsonConverter(typeof(Hour12JsonConverter))]
     public string Hour12 { get; set; } = "false";
@@ -406,6 +486,11 @@ public sealed class DisplayConfig
     public int IdleReturnSec { get; set; } = 90;
     /// <summary>Vibrate when a session finishes or needs input.</summary>
     public bool Vibrate { get; set; } = true;
+    /// <summary>
+    /// High-risk Allow / Always / approve* need a second tap on the phone (today's behaviour, on by default).
+    /// Turning it off removes only that second tap; the high-risk banner and the countdown stay (#1379).
+    /// </summary>
+    public bool ConfirmHighRiskSecondTap { get; set; } = true;
     /// <summary>Pattern for a finished session: default (two pulses), single or long.</summary>
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string FinishVibrationPattern { get; set; } = "default";
@@ -471,7 +556,7 @@ public sealed class DisplayConfig
     /// page holds more widgets. Off by default: turning it on changes how an arranged tablet looks.
     /// </summary>
     public bool TabletRows { get; set; }
-    /// <summary>default, amoled, midnight, warm, graphite, white, instrument, terminal, neumorphism or depth.</summary>
+    /// <summary>default, amoled, midnight, warm, graphite, white, instrument, terminal, neumorphism, depth or system (white in a light system theme, default in a dark one).</summary>
     public string Theme { get; set; } = "default";
     /// <summary>Reduce motion and fast widget refreshes on e-ink displays.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
@@ -548,15 +633,34 @@ public sealed class DisplayConfig
     public List<string>? RotationPages { get; set; }
 }
 
+public sealed class WifiAdbConfig
+{
+    /// <summary>
+    /// Connect the phones remembered by a manual Wi-Fi ADB Connect again when they drop off, finding a changed port through
+    /// adb's mDNS list (see <see cref="AdbAutoConnect"/>). Does nothing until a phone is remembered. Off by default, like
+    /// the other features that change what the agent does on the network; a malformed value reads as off.
+    /// </summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool AutoConnect { get; set; }
+}
+
 public sealed class LanConfig
 {
     /// <summary>Also accept the phone over Wi-Fi (HTTPS + token, paired over USB). Requires an agent restart.</summary>
     public bool Enabled { get; set; }
     public int Port { get; set; } = 8766;
+    /// <summary>Extra private IPv4 addresses offered to paired phones before the detected ones (at most 6, see <see cref="Lan.MaxExtraHosts"/>).</summary>
+    public List<string> ExtraHosts { get; set; } = [];
     /// <summary>Shared secret handed to the phone over USB. Empty = generate a new one (forces re-pairing).</summary>
     public string? Token { get; set; }
     /// <summary>Separate key for the webhook API from other machines (push/notify/goto/refresh only). May appear in URLs.</summary>
     public string? WebhookToken { get; set; }
+    /// <summary>The browser panel (#41): serve the panel at https://&lt;address&gt;:&lt;port&gt;/panel/ to browsers paired with
+    /// a code from Settings (see BrowserPanel.cs). Off by default; needs Wi-Fi on.</summary>
+    public bool BrowserPanel { get; set; }
+    /// <summary>Extra names a browser may open the panel at, such as this computer's Tailscale name
+    /// (pc.tailnet.ts.net); the detected addresses and this computer's own name are always accepted.</summary>
+    public List<string> BrowserHosts { get; set; } = [];
 }
 
 public sealed class UpdateConfig
@@ -683,6 +787,39 @@ public sealed class AntigravityConfig
     public bool ShareSessionTitles { get; set; }
 }
 
+public sealed class ZcodeConfig
+{
+    /// <summary>Show recent zcode sessions on the AI sessions widget (off by default).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Sessions { get; set; }
+    /// <summary>Show each zcode session's title on the phone. The title is the agent's own description, so it stays off
+    /// the phone until you turn it on, like Vibe's and Antigravity's.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareSessionTitles { get; set; }
+}
+
+public sealed class MiniMaxCodeConfig
+{
+    /// <summary>Show recent MiniMax Code sessions on the AI sessions widget (off by default).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Sessions { get; set; }
+    /// <summary>Show each MiniMax Code session's title on the phone. The title is the one MiniMax Code wrote for the
+    /// session, so it stays off the phone until you turn it on, like Vibe's and Antigravity's.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareSessionTitles { get; set; }
+}
+
+public sealed class CommandCodeConfig
+{
+    /// <summary>Show recent Command Code sessions on the AI sessions widget (off by default).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Sessions { get; set; }
+    /// <summary>Show each Command Code session's title on the phone. The title is the session's own name, or its first
+    /// question, so it stays off the phone until you turn it on, like Vibe's and Antigravity's.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareSessionTitles { get; set; }
+}
+
 public sealed class VibeConfig
 {
     /// <summary>Show recent Mistral Vibe sessions on the AI sessions widget (off by default).</summary>
@@ -699,6 +836,39 @@ public sealed class VibeConfig
     /// A value that is not a number reads as 90 instead of failing the whole file.</summary>
     [JsonConverter(typeof(VibeTimeoutSecJsonConverter))]
     public int TimeoutSec { get; set; } = 90;
+}
+
+public sealed class HermesConfig
+{
+    /// <summary>Show recent Hermes Agent sessions on the AI sessions widget (off by default).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Sessions { get; set; }
+    /// <summary>Show each Hermes session's title on the phone. The title is the session name Hermes wrote, so it
+    /// stays off the phone until you turn it on, like Pi's and Vibe's.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareSessionTitles { get; set; }
+    /// <summary>Read the Hermes office for the office widget: one row per profile (state, tokens, cost) and the
+    /// kanban boards under the Hermes home. Read read-only, and nothing is read while it is off (off by default,
+    /// like the sessions).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Office { get; set; }
+    /// <summary>Show kanban task titles on the phone. A task title is a sentence someone wrote about their work, so
+    /// it stays off the phone until this is on; the board's counts travel either way. Off by default.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareTaskTitles { get; set; }
+    /// <summary>Maximum kanban tasks sent per board (1-200). Higher values send more data to the phone; off-by-default-ish
+    /// small cap keeps a big board from flooding a panel. Defaults to 24.</summary>
+    [JsonConverter(typeof(HermesTaskLimitJsonConverter))]
+    public int TaskLimit { get; set; } = 24;
+}
+
+public sealed class ClineConfig
+{
+    /// <summary>Show recent Cline sessions on the AI sessions widget (off by default).</summary>
+    public bool Sessions { get; set; }
+    /// <summary>Show each Cline session's title on the phone. The title is the one Cline wrote for the session, or
+    /// its first question, so it stays off the phone until you turn it on, like Pi's and Vibe's.</summary>
+    public bool ShareSessionTitles { get; set; }
 }
 
 /// <summary>WorkBuddy: permission prompts reuse the Claude Code hook protocol (its own settings file),
@@ -823,6 +993,32 @@ public sealed class BridgeConfig
     public static bool PlatformHasBridge => OperatingSystem.IsMacOS();
 }
 
+/// <summary>
+/// Computer notifications: mirror system notifications from Linux apps on the panel (off by default).
+/// Text is held in memory only and never logged; it is shown on paired phones only, and never persisted on them.
+/// </summary>
+public sealed class ComputerNotificationsConfig
+{
+    /// <summary>Enable forwarding Linux system notifications to the panel. Anything but true reads as off.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Enabled { get; set; } = false;
+
+    /// <summary>
+    /// Allow-list of app names (exact, case-insensitive match), one per line, no wildcards. Empty by default, and while
+    /// it is empty nothing is read. A hand-edited value that is not an array reads as empty, so the file still loads.
+    /// </summary>
+    [JsonConverter(typeof(AppListJsonConverter))]
+    public List<string> Apps { get; set; } = [];
+
+    /// <summary>Show only the title (app + summary), without the body text. Anything but true reads as off.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool TitleOnly { get; set; } = false;
+
+    /// <summary>The longest app name the allow-list keeps; a longer one is dropped rather than shortened, which would
+    /// allow a different app.</summary>
+    public const int MaxAppName = 100;
+}
+
 public sealed class PageConfig
 {
     public AppearanceConfig? Appearance { get; set; }
@@ -920,52 +1116,127 @@ public sealed class GridPlace
 /// An automation rule: when something happens on the PC, do something on the panel. With <see cref="WhileActive"/>
 /// the effect lasts only as long as the condition (the phone goes back to its page, a pushed value is removed).
 /// </summary>
-public sealed class RuleConfig
+/// <summary>
+/// One condition of a rule: a trigger (<see cref="When"/> with its <see cref="Match"/>, <see cref="Value"/>,
+/// <see cref="Op"/> and <see cref="Arg"/>), or a group ("all" / "any") of <see cref="Conditions"/>. A rule is a condition
+/// itself, so a rule without a group reads exactly as before.
+/// </summary>
+public class RuleCondition
 {
-    public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
-    public bool Enabled { get; set; } = true;
-    /// <summary>session-waiting, session-busy, media-playing, process-running, app-in-front, mic-in-use, camera-in-use, obs-live, calendar-event, calendar-soon, cpu-above, cpu-temp-above, phone-battery-temp-above, idle, time, push.</summary>
+    // the order the settings file has always had, with a rule's own fields around its condition's
+    /// <summary>A trigger (see <see cref="RuleConfig.Triggers"/>), or "all" / "any" for a group of <see cref="Conditions"/>.</summary>
+    [JsonPropertyOrder(4)]
     public string When { get; set; } = "session-waiting";
     /// <summary>App / process names ("zoom|Teams"), a time window ("22:00-07:00") or a push key, depending on <see cref="When"/>.</summary>
+    [JsonPropertyOrder(5)]
     public string? Match { get; set; }
     /// <summary>CPU percent, idle minutes, or the minutes before a calendar event starts.</summary>
+    [JsonPropertyOrder(6)]
     public double? Value { get; set; }
-    /// <summary>goto, notify, push, shortcut or night (the phone shows its night screen while the rule is active).</summary>
-    public string Then { get; set; } = "goto";
-    public string? Page { get; set; }
-    public string? Text { get; set; }
-    public string? Level { get; set; }
-    public string? Key { get; set; }
-    public string? PushValue { get; set; }
-    public bool WhileActive { get; set; } = true;
-    /// <summary>Shortcut id for the "shortcut" action.</summary>
-    public string? Shortcut { get; set; }
-
-    /// <summary>0-9; a page switch of a higher rule wins and is not replaced by a lower one while it lasts.</summary>
-    public int Priority { get; set; } = 5;
-    /// <summary>The condition has to hold this many seconds before the rule acts (0 = at once; the CPU rule defaults to 15).</summary>
-    public int ForSec { get; set; }
-    /// <summary>After acting, the rule waits this many minutes before it may act again.</summary>
-    public int CooldownMin { get; set; }
-    /// <summary>Only on these days ("mon,tue,wed,thu,fri"); null = every day.</summary>
-    public string? Days { get; set; }
-    /// <summary>Only in this time window ("09:00-18:00"); null = all day.</summary>
-    public string? During { get; set; }
-    /// <summary>Seconds the phone counts down before switching pages; null = the phone's setting, 0 = at once.</summary>
-    public int? CountdownSec { get; set; }
     /// <summary>
     /// Push trigger: compare the value instead of "is on" (&gt;, &gt;=, &lt;, &lt;=, =, !=) with <see cref="Arg"/>, or
     /// "stale": the value has not been updated for <see cref="Arg"/> seconds (or is not there at all).
     /// </summary>
+    [JsonPropertyOrder(22)]
     public string? Op { get; set; }
+    [JsonPropertyOrder(23)]
     public string? Arg { get; set; }
+    /// <summary>
+    /// Push trigger with &gt;, &gt;=, &lt; or &lt;=: once the value has crossed <see cref="Arg"/>, the condition holds until
+    /// it crosses back over this one (above 35, released below 32). Null releases at <see cref="Arg"/>.
+    /// </summary>
+    [JsonPropertyOrder(24)]
+    public string? ReleaseArg { get; set; }
+    /// <summary>The condition holds while its trigger or group does not.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    [JsonPropertyOrder(25)]
+    public bool Not { get; set; }
+    /// <summary>For "all" / "any": the conditions of the group.</summary>
+    [JsonPropertyOrder(26)]
+    public List<RuleCondition>? Conditions { get; set; }
+
+    /// <summary>"all" or "any".</summary>
+    [JsonIgnore]
+    public bool IsGroup => When is "all" or "any";
+
+    /// <summary>The triggers of this condition: itself, or every trigger inside its groups.</summary>
+    public IEnumerable<RuleCondition> Leaves()
+    {
+        if (!IsGroup) { yield return this; yield break; }
+        foreach (var c in Conditions ?? [])
+            if (c is not null)
+                foreach (var leaf in c.Leaves()) yield return leaf;
+    }
+
+    /// <summary>Whether any trigger of this condition is <paramref name="trigger"/>, nested ones included.</summary>
+    public bool Uses(string trigger) => Leaves().Any(l => l.When == trigger);
+
+    /// <summary>Groups inside groups, the rule's own group counting as the first.</summary>
+    public const int MaxDepth = 3;
+    /// <summary>Conditions in one rule, groups included.</summary>
+    public const int MaxConditions = 20;
+    public static readonly string[] Groups = ["all", "any"];
+}
+
+public sealed class RuleConfig : RuleCondition
+{
+    [JsonPropertyOrder(1)]
+    public string Id { get; set; } = "";
+    [JsonPropertyOrder(2)]
+    public string Name { get; set; } = "";
+    [JsonPropertyOrder(3)]
+    public bool Enabled { get; set; } = true;
+    /// <summary>goto, notify, push, shortcut or night (the phone shows its night screen while the rule is active).</summary>
+    [JsonPropertyOrder(7)]
+    public string Then { get; set; } = "goto";
+    [JsonPropertyOrder(8)]
+    public string? Page { get; set; }
+    [JsonPropertyOrder(9)]
+    public string? Text { get; set; }
+    [JsonPropertyOrder(10)]
+    public string? Level { get; set; }
+    [JsonPropertyOrder(11)]
+    public string? Key { get; set; }
+    [JsonPropertyOrder(12)]
+    public string? PushValue { get; set; }
+    [JsonPropertyOrder(13)]
+    public bool WhileActive { get; set; } = true;
+    /// <summary>Shortcut id for the "shortcut" action.</summary>
+    [JsonPropertyOrder(14)]
+    public string? Shortcut { get; set; }
+
+    /// <summary>0-9; a page switch of a higher rule wins and is not replaced by a lower one while it lasts.</summary>
+    [JsonPropertyOrder(15)]
+    public int Priority { get; set; } = 5;
+    /// <summary>The condition has to hold this many seconds before the rule acts (0 = at once; the CPU rule defaults to 15).</summary>
+    [JsonPropertyOrder(16)]
+    public int ForSec { get; set; }
+    /// <summary>The rule stays active this many seconds after its condition ends (0 = the usual 4 s release).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    [JsonPropertyOrder(17)]
+    public int HoldSec { get; set; }
+    /// <summary>After acting, the rule waits this many minutes before it may act again.</summary>
+    [JsonPropertyOrder(18)]
+    public int CooldownMin { get; set; }
+    /// <summary>Only on these days ("mon,tue,wed,thu,fri"); null = every day.</summary>
+    [JsonPropertyOrder(19)]
+    public string? Days { get; set; }
+    /// <summary>Only in this time window ("09:00-18:00"); null = all day.</summary>
+    [JsonPropertyOrder(20)]
+    public string? During { get; set; }
+    /// <summary>Seconds the phone counts down before switching pages; null = the phone's setting, 0 = at once.</summary>
+    [JsonPropertyOrder(21)]
+    public int? CountdownSec { get; set; }
     /// <summary>Notify action: chime even when <see cref="DisplayConfig.NotifySound"/> is off; false follows that option.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
+    [JsonPropertyOrder(27)]
     public bool Sound { get; set; }
+    /// <summary>Why the rule was turned off when the file was read (a file edited by hand), for the log; never saved.</summary>
+    [JsonIgnore]
+    public string? LoadProblem { get; set; }
 
     public static readonly string[] Triggers = ["session-waiting", "session-busy", "media-playing", "process-running", "app-in-front", "mic-in-use", "camera-in-use", "obs-live", "calendar-event", "calendar-soon",
-        "cpu-above", "cpu-temp-above", "phone-battery-temp-above", "idle", "time", "push", "quota-above", "review-requested", "ci-failed", "battery-low", "ping-high", "website-down", "trello-due", "always"];
+        "cpu-above", "cpu-temp-above", "phone-battery-temp-above", "phone-battery-below", "phone-battery-above", "idle", "time", "push", "quota-above", "review-requested", "ci-failed", "battery-low", "ping-high", "website-down", "trello-due", "mail-unread", "always"];
     public static readonly string[] Actions = ["goto", "notify", "push", "shortcut", "night"];
 }
 
@@ -1124,6 +1395,33 @@ public sealed class ZaiConfig
     }
 }
 
+public sealed class MiniMaxConfig
+{
+    /// <summary>
+    /// A MiniMax Token Plan key (a subscription key, not a pay-as-you-go API key) for the MiniMax quota card. Settings
+    /// may write it but never read it. Empty: the agent uses the MINIMAX_API_KEY environment variable instead (or
+    /// MINIMAX_CN_API_KEY for the China site).
+    /// </summary>
+    public string? ApiKey { get; set; }
+
+    /// <summary>The settings page's copy: "apiKeySet" instead of the key, as for the Ollama key.</summary>
+    internal static void Redact(System.Text.Json.Nodes.JsonObject config)
+    {
+        if (config["minimax"] is not System.Text.Json.Nodes.JsonObject minimax) return;
+        var set = minimax["apiKey"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var k) && k.Length > 0;
+        minimax.Remove("apiKey");
+        minimax["apiKeySet"] = set;
+    }
+
+    /// <summary>A save without a key (the page never had it) keeps the stored one; "" clears it.</summary>
+    internal static bool KeepApiKey(AgentConfig? proposed, MiniMaxConfig stored)
+    {
+        if (proposed?.MiniMax is not { ApiKey: null } minimax || stored.ApiKey is null) return false;
+        minimax.ApiKey = stored.ApiKey;
+        return true;
+    }
+}
+
 public sealed class HomeAssistantConfig
 {
     public string? Url { get; set; }
@@ -1237,7 +1535,7 @@ public sealed partial class ConfigStore(string path)
 
     /// <summary>
     /// Puts back each write-only secret the settings page leaves out of a save: the MQTT password, the Slack token, the
-    /// Ollama API key, the Klipper and OctoPrint printers' API keys, the Bambu Lab printers' access codes and the Trello key and token. Every check runs on its own; true when any
+    /// Ollama and Jellyfin API keys, the Klipper and OctoPrint printers' API keys, the Bambu Lab printers' access codes, the Trello key and token the mail accounts' passwords and the Gitea access token. Every check runs on its own; true when any
     /// put one back, so the body is written again from <paramref name="proposed"/>.
     /// </summary>
     internal static bool KeepWriteOnly(AgentConfig? proposed, AgentConfig current)
@@ -1246,11 +1544,15 @@ public sealed partial class ConfigStore(string path)
         kept |= SlackConfig.KeepToken(proposed, current.Slack);
         kept |= OllamaConfig.KeepApiKey(proposed, current.Ollama);
         kept |= ZaiConfig.KeepApiKey(proposed, current.Zai);
+        kept |= MiniMaxConfig.KeepApiKey(proposed, current.MiniMax);
         kept |= KlipperConfig.KeepApiKeys(proposed, current.Klipper);
         kept |= BambuConfig.KeepAccessCodes(proposed, current.Bambu);
         kept |= OctoPrintConfig.KeepApiKeys(proposed, current.OctoPrint);
         kept |= TrelloConfig.KeepSecrets(proposed, current.Trello);
         kept |= PowerwallConfig.KeepPassword(proposed, current.Powerwall);
+        kept |= GiteaConfig.KeepSecrets(proposed, current.Gitea);
+        kept |= MailConfig.KeepPasswords(proposed, current.Mail);
+        kept |= JellyfinConfig.KeepApiKey(proposed, current.Jellyfin);
         return kept;
     }
 
@@ -1262,7 +1564,7 @@ public sealed partial class ConfigStore(string path)
     private DateTime _seen = DateTime.MinValue; // write time of the file as last looked at, readable or not
     private CacheSnapshot? _snapshot;
 
-    private sealed record CacheSnapshot(AgentConfig Config, long CheckedAtTimestamp);
+    private sealed record CacheSnapshot(AgentConfig Config, long Version, long CheckedAtTimestamp);
 
     public ConfigStore(string path, TimeSpan statInterval) : this(path, statInterval, TimeProvider.System) { }
 
@@ -1297,6 +1599,25 @@ public sealed partial class ConfigStore(string path)
     /// </summary>
     public string VersionText => Version.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// <see cref="Version"/> from the short stat cache that <see cref="Get()"/> uses: at most the stat interval old, without
+    /// a stat of the file on every call. For the phone's state frame (#1620), which only has to notice a change; a save's
+    /// conflict check keeps using the live <see cref="Version"/>.
+    /// </summary>
+    public long CachedVersion
+    {
+        get
+        {
+            if (CachedSnapshot() is { } cached) return cached.Version;
+            lock (_lock)
+            {
+                if (CachedSnapshot() is { } lockedCached) return lockedCached.Version;
+                RefreshLocked();
+                return _seen.Ticks;
+            }
+        }
+    }
+
     public AgentConfig Get() => Get(force: false);
 
     private AgentConfig Get(bool force)
@@ -1310,11 +1631,13 @@ public sealed partial class ConfigStore(string path)
         }
     }
 
-    private AgentConfig? Cached()
+    private AgentConfig? Cached() => CachedSnapshot()?.Config;
+
+    private CacheSnapshot? CachedSnapshot()
     {
         if (_statInterval <= TimeSpan.Zero || Volatile.Read(ref _snapshot) is not { } snapshot) return null;
         var elapsed = _timeProvider.GetElapsedTime(snapshot.CheckedAtTimestamp);
-        return elapsed >= TimeSpan.Zero && elapsed < _statInterval ? snapshot.Config : null;
+        return elapsed >= TimeSpan.Zero && elapsed < _statInterval ? snapshot : null;
     }
 
     private void RefreshLocked()
@@ -1340,7 +1663,7 @@ public sealed partial class ConfigStore(string path)
     private void PublishSnapshotLocked()
     {
         if (_statInterval > TimeSpan.Zero)
-            Volatile.Write(ref _snapshot, new CacheSnapshot(_config, _timeProvider.GetTimestamp()));
+            Volatile.Write(ref _snapshot, new CacheSnapshot(_config, _seen.Ticks, _timeProvider.GetTimestamp()));
     }
 
     /// <summary>Save refused: the file changed after the caller loaded it (<see cref="Save"/> with an expected version).</summary>
@@ -1386,6 +1709,69 @@ public sealed partial class ConfigStore(string path)
     /// </summary>
     public string? Save(string json, long? expectedVersion = null) => Save(json, expectedVersion, out _);
 
+    /// <summary>
+    /// Changes the plugin approvals (and nothing else) under the settings lock: <paramref name="change"/> gets a copy of
+    /// the current ones and returns the new ones, or null to write nothing. Returns an error message or null.
+    /// </summary>
+    public string? UpdatePlugins(Func<Dictionary<string, PluginApproval>, Dictionary<string, PluginApproval>?> change)
+    {
+        lock (_lock)
+        {
+            RefreshLocked();
+            var before = _seen.Ticks;
+            // a newer file that could not be read is never overwritten with the settings read before it: the user's
+            // hand edit would be lost (a missing file has nothing to lose)
+            if (_stamp != _seen && File.Exists(path)) { _pluginScope.Value?.Fail(); return "The settings file could not be read; the plugin change was not saved."; }
+            var copy = _config.Plugins.ToDictionary(x => x.Key, x => x.Value.Clone(), StringComparer.Ordinal);
+            if (change(copy) is not { } next) { _pluginScope.Value?.Note(before, before); return null; }
+            // only the approvals change: the rest is written back as it was read, without the settings page's checks,
+            // so a setting those checks would refuse (a hand-edited shortcut) cannot block switching a plugin off
+            var cfg = JsonSerializer.Deserialize<AgentConfig>(JsonSerializer.Serialize(_config, WriteOpts), ReadOpts)!;
+            cfg.Plugins = next;
+            try { var after = WriteLocked(cfg); _pluginScope.Value?.Note(before, after); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _pluginScope.Value?.Fail(); return "The settings could not be written: " + ex.Message; }
+            return null;
+        }
+    }
+
+    private readonly AsyncLocal<PluginVersionScope?> _pluginScope = new();
+
+    /// <summary>
+    /// Records, for the plugin changes made on this thread until it is disposed, the settings version each
+    /// <see cref="UpdatePlugins"/> saw under the settings lock before it wrote, and the one its write produced (a change
+    /// that wrote nothing records the same version twice). So the pair is exactly what the plugin change did, and a
+    /// Settings save that slipped in around it cannot be taken for part of it.
+    /// </summary>
+    public PluginVersionScope TrackPluginVersions()
+    {
+        var scope = new PluginVersionScope(this);
+        _pluginScope.Value = scope;
+        return scope;
+    }
+
+    public sealed class PluginVersionScope(ConfigStore owner) : IDisposable
+    {
+        private long? _first, _last;
+        private bool _broken;
+
+        internal void Note(long before, long after)
+        {
+            // a second update that did not start where the first one ended has another save between them
+            if (_first is null) _first = before;
+            else if (_last != before) _broken = true;
+            _last = after;
+        }
+
+        internal void Fail() => _broken = true;
+
+        /// <summary>The version the plugin change started from and the one it ended at, as text; null when nothing was
+        /// recorded, an update failed, or a save by someone else came between two of its updates.</summary>
+        public (string Before, string After)? Versions => _broken || _first is null || _last is null ? null
+            : (_first.Value.ToString(CultureInfo.InvariantCulture), _last.Value.ToString(CultureInfo.InvariantCulture));
+
+        public void Dispose() { if (ReferenceEquals(owner._pluginScope.Value, this)) owner._pluginScope.Value = null; }
+    }
+
     /// <summary>Same as <see cref="Save(string, long?)"/>, and reports the version it wrote while it still holds the lock.</summary>
     public string? Save(string json, long? expectedVersion, out long savedVersion)
     {
@@ -1394,6 +1780,10 @@ public sealed partial class ConfigStore(string path)
         try { cfg = JsonSerializer.Deserialize<AgentConfig>(json, ReadOpts) ?? throw new JsonException("empty"); }
         catch (JsonException ex) { return "Invalid JSON: " + ex.Message; }
 
+        // before Normalize, which would quietly drop what the editor got wrong
+        foreach (var r in cfg.Rules ?? [])
+            if (r is not null && (RuleConfig.Triggers.Contains(r.When) || RuleCondition.Groups.Contains(r.When)) && RuleProblem(r) is { } ruleProblem)
+                return ruleProblem;
         var staleIds = Get(force: true).Shortcuts.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         cfg = Normalize(cfg, staleIds);
         foreach (var s in cfg.Shortcuts)
@@ -1411,6 +1801,10 @@ public sealed partial class ConfigStore(string path)
         foreach (var cam in cfg.Cameras.Sources)
             if (cam.Kind == CameraFeeds.RtspKind && !CameraFeeds.ValidUrl(cam.Url))
                 return $"Camera '{(cam.Name.Length > 0 ? cam.Name : "(no name)")}': the address must start with rtsp:// or rtsps://";
+        if (cfg.Cameras.Extensions.Count > CameraFeeds.MaxExtensions) return $"There are more than {CameraFeeds.MaxExtensions} browser extensions";
+        foreach (var ext in cfg.Cameras.Extensions)
+            if (CameraFeeds.ExtensionOrigin(ext) != ext)
+                return $"Browser extension '{ext}': an extension ID is 32 letters from a to p, as chrome://extensions shows it";
         if (cfg.Weather.Lat is < -90 or > 90 || cfg.Weather.Lon is < -180 or > 180) return "Invalid weather location";
         if (!HhMm().IsMatch(cfg.Night.Start ?? "") || !HhMm().IsMatch(cfg.Night.End ?? "")) return "Night mode times must be in HH:MM format";
 
@@ -1418,25 +1812,37 @@ public sealed partial class ConfigStore(string path)
         {
             var before = File.GetLastWriteTimeUtc(path);
             if (expectedVersion is { } expected && before.Ticks != expected) return Conflict;
-            var directory = System.IO.Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            var tmp = path + ".tmp";
-            // owner-only on macOS/Linux: the file holds the Wi-Fi, webhook and Home Assistant keys
-            AppPaths.WriteAllTextPrivate(tmp, JsonSerializer.Serialize(cfg, WriteOpts));
-            if (File.Exists(path)) AppPaths.CopyPrivate(path, path + ".bak");
-            File.Move(tmp, path, overwrite: true);
-            Advance(before);
-            _config = cfg;
-            _stamp = _seen = File.GetLastWriteTimeUtc(path);
-            PublishSnapshotLocked();
-            savedVersion = _seen.Ticks;
+            // the plugin approvals come only from UpdatePlugins: any other save (the settings page, a script's PUT, a
+            // phone-side edit) keeps the stored ones, whatever its body says
+            RefreshLocked();
+            cfg.Plugins = _config.Plugins;
+            savedVersion = WriteLocked(cfg);
         }
         return null;
+    }
+
+    /// <summary>Writes <paramref name="cfg"/> as the settings file (under the lock) and returns its version.</summary>
+    private long WriteLocked(AgentConfig cfg)
+    {
+        var before = File.GetLastWriteTimeUtc(path);
+        var directory = System.IO.Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        var tmp = path + ".tmp";
+        // owner-only on macOS/Linux: the file holds the Wi-Fi, webhook and Home Assistant keys
+        AppPaths.WriteAllTextPrivate(tmp, JsonSerializer.Serialize(cfg, WriteOpts));
+        if (File.Exists(path)) AppPaths.CopyPrivate(path, path + ".bak");
+        File.Move(tmp, path, overwrite: true);
+        Advance(before);
+        _config = cfg;
+        _stamp = _seen = File.GetLastWriteTimeUtc(path);
+        PublishSnapshotLocked();
+        return _seen.Ticks;
     }
 
     /// <summary>Fills in defaults: builds pages from templates, migrates old pages, generates unique ids.</summary>
     internal static AgentConfig Normalize(AgentConfig c, IReadOnlySet<string>? staleIds = null)
     {
+        c.MediaArtworkOrigin = NormalizeMediaArtworkOrigin(c.MediaArtworkOrigin);
         if (!AgentEndpoint.Valid(c.Port)) c.Port = AgentEndpoint.DefaultPort;
         if (c.LibreHardwareMonitorPort is < 1 or > 65535)
             c.LibreHardwareMonitorPort = AgentConfig.DefaultLibreHardwareMonitorPort;
@@ -1444,9 +1850,10 @@ public sealed partial class ConfigStore(string path)
         c.Weather.Unit = WeatherUnitJsonConverter.Normalize(c.Weather.Unit);
         c.Weather.Model = WeatherModelJsonConverter.Normalize(c.Weather.Model);
         c.CodexBar ??= new();
+        c.Plugins ??= new(StringComparer.Ordinal);
         // The same ids as the checkboxes in settings.html (cb_claude, cb_codex, cb_antigravity, cb_grok, cb_ollama, cb_vibe,
-        // cb_opencode, cb_zai). OpenCode's quota comes from CodexBar (codexbar usage --provider opencode) (#1295).
-        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "zai").Distinct().ToArray();
+        // cb_opencode, cb_zai, cb_minimax, cb_commandcode, cb_cline). OpenCode's quota comes from CodexBar (codexbar usage --provider opencode) (#1295).
+        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "zai" or "minimax" or "commandcode" or "cline").Distinct().ToArray();
         c.CodexBar.PageSize = Math.Clamp(c.CodexBar.PageSize, 0, 6);
         c.CodexBar.RotateInterval = Math.Clamp(c.CodexBar.RotateInterval, 2, 300);
         c.Night ??= new();
@@ -1466,6 +1873,8 @@ public sealed partial class ConfigStore(string path)
             ? Cap(plexToken, 256) : null;
         c.IgnoredDeviceSerials = (c.IgnoredDeviceSerials ?? []).Select(s => s?.Trim())
             .OfType<string>().Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+        c.BlockedPhoneIds = (c.BlockedPhoneIds ?? []).Select(s => s?.Trim())
+            .Where(PhoneRegistry.IsValidId).Cast<string>().Distinct(StringComparer.Ordinal).Take(AgentConfig.MaxBlockedPhones).ToList();
         c.Stocks = (c.Stocks ?? []).Select(StockService.NormalizeCode).OfType<string>()
             .Distinct(StringComparer.Ordinal).Take(20).ToList();
         c.WorkBuddy ??= new();
@@ -1474,9 +1883,10 @@ public sealed partial class ConfigStore(string path)
         c.Display.Appearance?.Normalize();
         c.Display.CustomFontWeights = c.Display.CustomFontWeights?.Normalized();
         c.Display.WidgetFill = Math.Clamp(c.Display.WidgetFill, 0, 100);
-        c.Display.Theme = c.Display.Theme is "amoled" or "midnight" or "warm" or "graphite" or "white" or "instrument" or "terminal" or "neumorphism" or "depth" ? c.Display.Theme : "default";
+        c.Display.Theme = c.Display.Theme is "amoled" or "midnight" or "warm" or "graphite" or "white" or "instrument" or "terminal" or "neumorphism" or "depth" or "system" ? c.Display.Theme : "default";
         c.Display.Hour12 = Hour12JsonConverter.Normalize(c.Display.Hour12);
         c.Display.WeekStart = c.Display.WeekStart is "auto" or "sunday" ? c.Display.WeekStart : "monday";
+        c.Display.NetworkSpeedUnit = c.Display.NetworkSpeedUnit is "bits" ? "bits" : "bytes";
         c.Display.PageBar = c.Display.PageBar is "dots" or "auto" or "bar" or "hidden" ? c.Display.PageBar : "dots";
         c.Display.PageBarSide = c.Display.PageBarSide is "bottom" or "left" or "right" ? c.Display.PageBarSide : "bottom";
         c.Display.ControlsSide = c.Display.ControlsSide is "left" or "right" ? c.Display.ControlsSide : "none";
@@ -1508,6 +1918,8 @@ public sealed partial class ConfigStore(string path)
         c.Display.Standby = c.Display.Standby?.Trim().ToLowerInvariant() switch { "power" => "power", "data" => "data", _ => "off" };
         c.Display.StandbyGraceSec = Math.Clamp(c.Display.StandbyGraceSec, 3, 600);
         c.Lan ??= new();
+        c.WifiAdb ??= new();
+        c.WindowsSession ??= new();
         c.Updates ??= new();
         c.Ping ??= new();
         c.Ping.Host = c.Ping.Host?.Trim() ?? "";
@@ -1528,8 +1940,22 @@ public sealed partial class ConfigStore(string path)
         c.GentleShell ??= new();
         c.Antigravity ??= new();
         c.Vibe ??= new(); // a hand-edited "vibe": null must not break the Vibe monitors
+        c.Zcode ??= new(); // a hand-edited "zcode": null must not break the session monitor
+        c.MiniMaxCode ??= new(); // a hand-edited "minimaxCode": null must not break the session monitor
+        c.Hermes ??= new(); // a hand-edited "hermes": null must not break the sessions read
+        c.Cline ??= new(); // a hand-edited "cline": null must not break the Cline sessions
         c.OpenCode ??= new();
+        c.CommandCode ??= new(); // a hand-edited "commandCode": null must not break the session monitor
         c.Bridge ??= new(); // a hand-edited "bridge": null must not break /api/config or the clipboard poll
+        c.ComputerNotifications ??= new();
+        // Normalize computerNotifications: trim app names, drop empty and overlong ones (shortening one would allow a
+        // different app), deduplicate (case-insensitive), cap list at 200; a null list reads as empty
+        c.ComputerNotifications.Apps = (c.ComputerNotifications.Apps ?? [])
+            .Select(a => (a ?? "").Trim())
+            .Where(a => a.Length is > 0 and <= ComputerNotificationsConfig.MaxAppName)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(200)
+            .ToList();
         c.LlamaSwap ??= new();
         c.LlamaSwap.Url = NormalizeLlamaSwapUrl(c.LlamaSwap.Url);
         c.LlamaSwap.RefreshSeconds = Math.Clamp(c.LlamaSwap.RefreshSeconds, 10, 3600);
@@ -1539,6 +1965,8 @@ public sealed partial class ConfigStore(string path)
         c.WorkBuddy.AlwaysCountdownSec = Math.Clamp(c.WorkBuddy.AlwaysCountdownSec, 0, 60);
         if (string.IsNullOrWhiteSpace(c.Updates.Repo)) c.Updates.Repo = "ersinkoc/phonebox";
         c.Lan.Port = Math.Clamp(c.Lan.Port, 1024, 65535);
+        c.Lan.ExtraHosts = Lan.NormalizeExtraHosts(c.Lan.ExtraHosts);
+        c.Lan.BrowserHosts = PhoneBox.Agent.BrowserPanel.NormalizeHosts(c.Lan.BrowserHosts);
         if (string.IsNullOrWhiteSpace(c.Lan.Token)) c.Lan.Token = NewToken();
         if (string.IsNullOrWhiteSpace(c.Lan.WebhookToken)) c.Lan.WebhookToken = NewToken();
         c.Night.Brightness = Math.Clamp(c.Night.Brightness, 0.01, 1);
@@ -1639,6 +2067,9 @@ public sealed partial class ConfigStore(string path)
         c.OctoPrint = OctoPrintConfig.Normalized(c.OctoPrint);
         c.Websites = WebsiteConfig.Normalized(c.Websites);
         c.Trello = TrelloConfig.Normalized(c.Trello);
+        c.Gitea = GiteaConfig.Normalized(c.Gitea);
+        c.Mail = MailConfig.Normalized(c.Mail);
+        c.Jellyfin = JellyfinConfig.Normalized(c.Jellyfin);
         c.ComputerTime = ComputerTimeConfig.Normalized(c.ComputerTime);
         c.PhoneMic ??= new();
         var mic = c.PhoneMic;
@@ -1660,6 +2091,8 @@ public sealed partial class ConfigStore(string path)
         c.Ollama.ApiKey = string.IsNullOrWhiteSpace(c.Ollama.ApiKey) ? null : c.Ollama.ApiKey.Trim();
         c.Zai ??= new();
         c.Zai.ApiKey = string.IsNullOrWhiteSpace(c.Zai.ApiKey) ? null : c.Zai.ApiKey.Trim();
+        c.MiniMax ??= new();
+        c.MiniMax.ApiKey = string.IsNullOrWhiteSpace(c.MiniMax.ApiKey) ? null : c.MiniMax.ApiKey.Trim();
         if (string.IsNullOrWhiteSpace(c.Obs.Url)) c.Obs.Url = ObsConfig.DefaultUrl;
         c.HomeAssistant ??= new();
         c.HomeAssistant.Url = string.IsNullOrWhiteSpace(c.HomeAssistant.Url) ? null : c.HomeAssistant.Url.Trim().TrimEnd('/');
@@ -1709,6 +2142,11 @@ public sealed partial class ConfigStore(string path)
         var screens = 0;
         c.Cameras.Sources = (c.Cameras.Sources ?? []).Where(x => x is not null
             && (x.Kind?.Trim() == CameraFeeds.DesktopKind ? screens++ == 0 : x.Kind?.Trim() == CameraFeeds.TabKind || !string.IsNullOrWhiteSpace(x.Url))).Take(100).ToList();
+        // an extension the user trusts to send a tab: kept as chrome-extension://<id> whether the ID was typed with it or not;
+        // anything else stays as typed so the save can say which line is wrong (and the gate never matches it)
+        c.Cameras.Extensions = (c.Cameras.Extensions ?? []).Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => CameraFeeds.ExtensionOrigin(x) ?? (x.Trim() is { Length: > 100 } longExt ? longExt[..100] : x.Trim()))
+            .Distinct(StringComparer.Ordinal).Take(100).ToList();
         var cameraIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var cam in c.Cameras.Sources)
         {
@@ -1732,7 +2170,8 @@ public sealed partial class ConfigStore(string path)
         c.Charge.Entity = string.IsNullOrWhiteSpace(c.Charge.Entity) ? null : c.Charge.Entity.Trim();
 
         var ruleIds = new HashSet<string>();
-        c.Rules = (c.Rules ?? []).Where(r => r is not null && RuleConfig.Triggers.Contains(r.When) && RuleConfig.Actions.Contains(r.Then)).Take(50).ToList();
+        c.Rules = (c.Rules ?? []).Where(r => r is not null && (RuleConfig.Triggers.Contains(r.When) || RuleCondition.Groups.Contains(r.When))
+            && RuleConfig.Actions.Contains(r.Then)).Take(50).ToList();
         foreach (var r in c.Rules)
         {
             r.Name = r.Name?.Trim() ?? "";
@@ -1741,24 +2180,115 @@ public sealed partial class ConfigStore(string path)
             var unique = id;
             for (var i = 2; !ruleIds.Add(unique); i++) unique = $"{id}-{i}";
             r.Id = unique;
-            if (r.Value is { } v) r.Value = r.When == "calendar-soon" ? RuleEngine.CalendarSoonMinutes(v)
-                : Math.Clamp(v, 0, r.When switch { "idle" => 1440, "ping-high" => 10000, _ => 100 });
+            // a file edited by hand: a rule whose conditions the settings page would refuse is kept, but off, so it
+            // never acts on half of what was meant (Save refuses it with the same message)
+            if (RuleProblem(r) is { } problem)
+            {
+                if (r.Enabled) r.LoadProblem = problem; // the rule engine logs it
+                r.Enabled = false;
+            }
+            var budget = RuleCondition.MaxConditions;
+            NormalizeCondition(r, 0, ref budget);
             r.Level = r.Level is "ok" or "warn" or "error" ? r.Level : "info";
             r.Priority = Math.Clamp(r.Priority, 0, 9);
             r.ForSec = Math.Clamp(r.ForSec, 0, 3600);
+            r.HoldSec = Math.Clamp(r.HoldSec, 0, 3600);
             r.CooldownMin = Math.Clamp(r.CooldownMin, 0, 1440);
             if (r.CountdownSec is { } cd) r.CountdownSec = Math.Clamp(cd, 0, 30);
             r.Days = RuleEngine.NormalizeDays(r.Days);
             r.During = string.IsNullOrWhiteSpace(r.During) ? null : r.During.Trim();
-            r.Op = r.Op is ">" or ">=" or "<" or "<=" or "=" or "!=" or "stale" ? r.Op : null;
-            // seconds without an update: 1 s to a day, a minute when the box was left empty or holds text ("Infinity" too)
-            if (r.Op == "stale")
-                r.Arg = (double.TryParse(r.Arg, NumberStyles.Float, CultureInfo.InvariantCulture, out var staleSec) && double.IsFinite(staleSec) && staleSec > 0
-                    ? Math.Clamp(Math.Round(staleSec), 1, 86400) : 60).ToString(CultureInfo.InvariantCulture);
             r.Shortcut = string.IsNullOrWhiteSpace(r.Shortcut) ? null : r.Shortcut.Trim();
             if (r.Page is { } page) r.Page = PageId(page);
         }
         return c;
+    }
+
+    /// <summary>
+    /// Cleans one condition and, for a group, its conditions: a trigger's value, operator and seconds as before; a group
+    /// keeps only known triggers and groups, at most <see cref="RuleCondition.MaxDepth"/> groups deep and
+    /// <see cref="RuleCondition.MaxConditions"/> conditions in all. Returns false when nothing usable is left of a group.
+    /// </summary>
+    private static bool NormalizeCondition(RuleCondition r, int depth, ref int budget)
+    {
+        budget--;
+        if (r.IsGroup)
+        {
+            r.Match = null; r.Value = null; r.Op = null; r.Arg = null; r.ReleaseArg = null;
+            var kept = new List<RuleCondition>();
+            if (depth < RuleCondition.MaxDepth)
+                foreach (var child in r.Conditions ?? [])
+                {
+                    if (budget <= 0) break;
+                    if (child is null || !(RuleConfig.Triggers.Contains(child.When) || RuleCondition.Groups.Contains(child.When))) continue;
+                    if (NormalizeCondition(child, depth + 1, ref budget)) kept.Add(child);
+                }
+            r.Conditions = kept;
+            if (kept.Count > 0) return true;
+            // nothing usable left: the rule's own group becomes a condition that never holds (RuleProblem has turned
+            // the rule off already); a group inside one is dropped
+            r.When = "always"; r.Conditions = null; r.Not = true;
+            return depth == 0;
+        }
+        r.Conditions = null;
+        if (r.Value is { } v) r.Value = r.When == "calendar-soon" ? RuleEngine.CalendarSoonMinutes(v)
+            : Math.Clamp(v, 0, r.When switch { "idle" => 1440, "ping-high" => 10000, _ => 100 });
+        r.Op = r.Op is ">" or ">=" or "<" or "<=" or "=" or "!=" or "stale" ? r.Op : null;
+        // seconds without an update: 1 s to a day, a minute when the box was left empty or holds text ("Infinity" too)
+        if (r.Op == "stale")
+            r.Arg = (double.TryParse(r.Arg, NumberStyles.Float, CultureInfo.InvariantCulture, out var staleSec) && double.IsFinite(staleSec) && staleSec > 0
+                ? Math.Clamp(Math.Round(staleSec), 1, 86400) : 60).ToString(CultureInfo.InvariantCulture);
+        // a release value only for a push comparison with numbers, and only on the side the value comes back from
+        r.ReleaseArg = r.When == "push" && ReleaseValue(r.Op, r.Arg, r.ReleaseArg, out var release) is null && release is { } rel
+            ? rel.ToString(CultureInfo.InvariantCulture) : null;
+        return true;
+    }
+
+    /// <summary>
+    /// Checks a push comparison's release value: null when it is fine or not set (<paramref name="release"/> is then the
+    /// number, or null), otherwise what is wrong with it.
+    /// </summary>
+    internal static string? ReleaseValue(string? op, string? arg, string? releaseArg, out double? release)
+    {
+        release = null;
+        if (string.IsNullOrWhiteSpace(releaseArg)) return null;
+        if (op is not (">" or ">=" or "<" or "<=")) return "a release value needs above, at least, below or at most";
+        if (!double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out var a) || !double.IsFinite(a))
+            return "a release value needs a number to compare with";
+        if (!double.TryParse(releaseArg.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var b) || !double.IsFinite(b))
+            return "the release value must be a number";
+        var up = op is ">" or ">=";
+        if (up ? b > a : b < a)
+            return up ? $"the release value must be at or below {a.ToString(CultureInfo.InvariantCulture)}"
+                : $"the release value must be at or above {a.ToString(CultureInfo.InvariantCulture)}";
+        release = b;
+        return null;
+    }
+
+    /// <summary>
+    /// What is wrong with a rule's conditions, as the settings page shows it, or null: an unknown trigger inside a group,
+    /// an empty group, groups nested too deep, too many conditions, or a release value that cannot work.
+    /// </summary>
+    public static string? RuleProblem(RuleConfig r)
+    {
+        var name = r.Name is { Length: > 0 } n ? n.Trim() : r.Id is { Length: > 0 } id ? id : r.When;
+        var count = 0;
+        string? Walk(RuleCondition c, int depth)
+        {
+            if (++count > RuleCondition.MaxConditions) return $"Rule '{name}': a rule can have at most {RuleCondition.MaxConditions} conditions";
+            if (c.IsGroup)
+            {
+                if (depth + 1 > RuleCondition.MaxDepth) return $"Rule '{name}': groups can be nested at most {RuleCondition.MaxDepth} deep";
+                var children = c.Conditions?.Where(x => x is not null).ToList() ?? [];
+                if (children.Count == 0) return $"Rule '{name}': an all / any group has no conditions";
+                foreach (var child in children)
+                    if (Walk(child, depth + 1) is { } problem) return problem;
+                return null;
+            }
+            if (!RuleConfig.Triggers.Contains(c.When)) return $"Rule '{name}': unknown condition '{c.When}'";
+            if (c.When == "push" && ReleaseValue(c.Op, c.Arg, c.ReleaseArg, out _) is { } release) return $"Rule '{name}': {release}";
+            return null;
+        }
+        return Walk(r, 0);
     }
 
     /// <summary>Expands templates, migrates the old fixed pages, keeps widgets on the grid and makes ids unique.</summary>
@@ -1917,7 +2447,7 @@ public sealed partial class ConfigStore(string path)
         }
     }
 
-    private static string NewToken() =>
+    internal static string NewToken() =>
         Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>Makes sure the generated Wi-Fi token is written to disk so it stays stable across restarts.</summary>
@@ -1948,6 +2478,13 @@ public sealed partial class ConfigStore(string path)
     // What the user types is not always a URL: "localhost:8080" needs a scheme, and an address with a path must keep
     // it - the relative endpoints (api/version, api/events) resolve under the path, and only a trailing slash makes
     // that resolution keep the path.
+    internal static string? NormalizeMediaArtworkOrigin(string? value) =>
+        Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri)
+        && uri.Scheme is "http" or "https" && uri.Host.Length > 0 && uri.UserInfo.Length == 0
+        && uri.AbsolutePath == "/" && uri.Query.Length == 0 && uri.Fragment.Length == 0
+            ? uri.GetLeftPart(UriPartial.Authority)
+            : null;
+
     internal static string NormalizeLlamaSwapUrl(string? u)
     {
         u = (u ?? "").Trim();
@@ -2075,6 +2612,49 @@ internal sealed class LlamaSwapSectionJsonConverter : JsonConverter<LlamaSwapCon
         JsonSerializer.Serialize(writer, value, options);
 }
 
+/// <summary>A hand-edited "computerNotifications" that is not an object (false, a number, a string) reads as the defaults,
+/// off with an empty allow-list; the rest of the file still loads, so an edit that turns mirroring off is not lost.</summary>
+internal sealed class ComputerNotificationsSectionJsonConverter : JsonConverter<ComputerNotificationsConfig>
+{
+    public override bool HandleNull => true;
+
+    public override ComputerNotificationsConfig Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.StartObject)
+            return JsonSerializer.Deserialize<ComputerNotificationsConfig>(ref reader, options) ?? new();
+        reader.Skip();
+        return new();
+    }
+
+    public override void Write(Utf8JsonWriter writer, ComputerNotificationsConfig value, JsonSerializerOptions options) =>
+        JsonSerializer.Serialize(writer, value, options);
+}
+
+/// <summary>A list of app names: a value that is not an array reads as empty, and an entry that is not a string is left out.</summary>
+internal sealed class AppListJsonConverter : JsonConverter<List<string>>
+{
+    public override bool HandleNull => true;
+
+    public override List<string> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var list = new List<string>();
+        if (reader.TokenType != JsonTokenType.StartArray)
+        {
+            reader.Skip();
+            return list;
+        }
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+        {
+            if (reader.TokenType == JsonTokenType.String) list.Add(reader.GetString() ?? "");
+            else reader.Skip();
+        }
+        return list;
+    }
+
+    public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options) =>
+        JsonSerializer.Serialize(writer, value, options);
+}
+
 /// <summary>A hand-edited "batteries" that is not an object (a number, a string, null) reads as the defaults; the rest of the file still loads.</summary>
 internal sealed class BatteriesSectionJsonConverter : JsonConverter<BatteriesConfig>
 {
@@ -2128,6 +2708,57 @@ internal sealed class CustomFontWeightsJsonConverter : JsonConverter<CustomFontW
     }
 }
 
+/// <summary>Reads the Hermes kanban task cap (1-200); a malformed value falls back to 24.</summary>
+internal sealed class HermesTaskLimitJsonConverter : JsonConverter<int>
+{
+    public override bool HandleNull => true;
+    public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetDouble(out var d) && double.IsFinite(d))
+            return (int)Math.Clamp(Math.Round(d), 1, 200);
+        reader.Skip();
+        return 24;
+    }
+    public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
+}
+
+/// <summary>A hand-edited "hermes" that is not an object (a number, a string, null) reads as the defaults; the rest of the file still loads.</summary>
+internal sealed class HermesSectionJsonConverter : JsonConverter<HermesConfig>
+{
+    public override bool HandleNull => true;
+
+    public override HermesConfig Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.StartObject)
+            return JsonSerializer.Deserialize<HermesConfig>(ref reader, options) ?? new();
+        reader.Skip();
+        return new();
+    }
+
+    public override void Write(Utf8JsonWriter writer, HermesConfig value, JsonSerializerOptions options) =>
+        JsonSerializer.Serialize(writer, value, options);
+}
+
+/// <summary>
+/// A settings section whose hand-edited value that is not an object (false, a number, a string, null) reads as the
+/// section's defaults, every switch off, instead of failing the whole file and keeping the switches of the last load.
+/// </summary>
+internal sealed class LenientSectionJsonConverter<T> : JsonConverter<T> where T : class, new()
+{
+    public override bool HandleNull => true;
+
+    public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.StartObject)
+            return JsonSerializer.Deserialize<T>(ref reader, options) ?? new();
+        reader.Skip();
+        return new();
+    }
+
+    public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+        JsonSerializer.Serialize(writer, value, options);
+}
+
 /// <summary>A string setting whose hand-edited non-string value (a number, a boolean, null) reads as empty.</summary>
 internal sealed class LenientStringJsonConverter : JsonConverter<string>
 {
@@ -2142,6 +2773,38 @@ internal sealed class LenientStringJsonConverter : JsonConverter<string>
     }
 
     public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WriteStringValue(value);
+}
+
+/// <summary>
+/// A list of strings that keeps its string entries and skips anything else (a hand-edited number, object or null), and
+/// reads any other value as an empty list, so one bad entry doesn't make the whole config fail to load.
+/// </summary>
+internal sealed class LenientStringListJsonConverter : JsonConverter<List<string>>
+{
+    public override bool HandleNull => true;
+
+    public override List<string> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var list = new List<string>();
+        if (reader.TokenType != JsonTokenType.StartArray)
+        {
+            if (reader.TokenType is JsonTokenType.StartObject) reader.Skip();
+            return list;
+        }
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+        {
+            if (reader.TokenType == JsonTokenType.String) { if (reader.GetString() is { } s) list.Add(s); }
+            else if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) reader.Skip();
+        }
+        return list;
+    }
+
+    public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        foreach (var s in value ?? []) writer.WriteStringValue(s);
+        writer.WriteEndArray();
+    }
 }
 
 internal sealed class PixelShiftDistanceJsonConverter : JsonConverter<int>

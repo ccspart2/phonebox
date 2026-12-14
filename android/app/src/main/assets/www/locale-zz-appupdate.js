@@ -288,5 +288,17 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "appUpdate.pinned": "請取消固定面板後再更新：固定期間 Android 會隱藏安裝畫面",
       "appUpdate.preparing": "電腦仍在準備更新。請一分鐘後再輕觸"
     }
+  },
+  "fa": {
+    "strings": {
+      "status.updateTap": "⬆ {version}: برای به‌روزرسانی بزنید",
+      "appUpdate.downloading": "⬆ در حال دریافت به‌روزرسانی از رایانه…",
+      "appUpdate.permission": "اجازه نصب برنامه را به PhoneBox بدهید و دوباره روی به‌روزرسانی بزنید",
+      "appUpdate.none": "رایانه نسخه جدیدتری برای ارسال ندارد",
+      "appUpdate.failed": "به‌روزرسانی برنامه ناموفق بود. دوباره تلاش کنید یا با USB به‌روزرسانی کنید",
+      "appUpdate.confirm": "⬆ نصب را روی صفحه تأیید کنید",
+      "appUpdate.pinned": "برای به‌روزرسانی پین پنل را باز کنید: اندروید هنگام پین بودن، صفحه‌های نصب را پنهان می‌کند",
+      "appUpdate.preparing": "رایانه هنوز در حال آماده‌سازی به‌روزرسانی است. یک دقیقه دیگر دوباره بزنید"
+    }
   }
 }));

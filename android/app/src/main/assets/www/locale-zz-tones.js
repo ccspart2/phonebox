@@ -408,5 +408,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.display.tone.cleared": "已移除自訂提示音。",
       "s.display.tone.tooBig": "音訊檔案大小不可超過 512 KB。"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.display.tone": "آهنگ",
+      "s.display.tone.beeps": "دو بوق",
+      "s.display.tone.rising": "صعودی",
+      "s.display.tone.falling": "نزولی",
+      "s.display.tone.dingdong": "دینگ‌دانگ",
+      "s.display.tone.bell": "زنگ ملایم",
+      "s.display.tone.play": "پخش",
+      "s.display.tone.upload": "بارگذاری",
+      "s.display.tone.clear": "پاک کردن",
+      "s.display.tone.custom": "سفارشی",
+      "s.display.tone.uploaded": "صدای سفارشی بارگذاری شد.",
+      "s.display.tone.cleared": "صدای سفارشی حذف شد.",
+      "s.display.tone.tooBig": "حجم صدا باید ۵۱۲ کیلوبایت یا کمتر باشد."
+    }
   }
 }));

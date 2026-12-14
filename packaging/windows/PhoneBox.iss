@@ -9,6 +9,7 @@
 ;   AppVersion     the release version, e.g. 0.9.28
 ;   SourceExe      the published PhoneBoxAgent.exe (signed, when the release signs it)
 ;   SourceNotices  THIRD-PARTY-NOTICES.txt
+;   SourceSqlite   e_sqlite3.dll, Microsoft.Data.Sqlite's native library (loose next to the agent on Windows)
 ;   OutDir         where PhoneBox-<version>-win-x64-setup.exe is written
 
 #ifndef AppVersion
@@ -19,6 +20,9 @@
 #endif
 #ifndef SourceNotices
   #error Pass /DSourceNotices=path\to\THIRD-PARTY-NOTICES.txt
+#endif
+#ifndef SourceSqlite
+  #error Pass /DSourceSqlite=path\to\e_sqlite3.dll
 #endif
 #ifndef OutDir
   #define OutDir "."
@@ -60,6 +64,9 @@ Name: "autostart"; Description: "Start PhoneBox with Windows"; Flags: unchecked
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceNotices}"; DestDir: "{app}"; Flags: ignoreversion
+; SQLite's native library, which the agent loads from its own folder (Microsoft.Data.Sqlite). It stays loose next to the
+; executable on Windows; see the note in PhoneBox.Agent.csproj.
+Source: "{#SourceSqlite}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 ; the same shortcuts scripts\install.ps1 and the tray menu make, so they recognise each other

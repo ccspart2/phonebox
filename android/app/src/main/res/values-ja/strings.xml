@@ -11,6 +11,9 @@
     <string name="pair_failed_code">%1$s はコードを受け入れませんでした。一度だけ5分間有効です。コンピュータでペアリングを再開してください。</string>
     <string name="pair_failed_answer">%1$s からエラー %2$d が返されました。</string>
     <string name="pair_failed_certificate">このコンピュータは QR コードと異なる証明書を持っています。ペアリングを再開してください。</string>
+    <string name="pair_paste">ペアリングリンクを貼り付け</string>
+    <string name="pair_paste_empty">クリップボードにペアリングリンクがありません。コンピュータで「ペアリングリンクをコピー」を選び、リンクをこのスマートフォンに送って、ここでコピーし、もう一度お試しください。</string>
+    <string name="pair_paste_invalid">クリップボードに PhoneBox の完全なペアリングリンクがありません。リンク全体をもう一度コピーして、お試しください。</string>
     <string name="ok">OK</string>
     <string name="webview_failed">このスマートフォンではパネルを実行できません。Android が WebView を起動できませんでした。一部の Android 5 端末では、PhoneBox に必要な WebView のバージョンを実行できません。</string>
     <string name="bridge_title">スマホブリッジ</string>
@@ -51,4 +54,5 @@
     <string name="bridge_last_failed">直近の通知は Mac に届きませんでした。2 分間保持されます</string>
     <string name="bridge_access_idle">通知へのアクセスは許可されていますが、Android がまだリスナーを起動していません。この画面をもう一度開くか、PhoneBox のバッテリー設定を確認してください。</string>
     <string name="no_clock_app">時計アプリが見つかりません</string>
+    <string name="safe_graphics_on">PhoneBox が 15 分以内に 2 回クラッシュしました。この端末のグラフィックドライバーが原因と考えられます。現在はセーフグラフィックス（ぼかしやガラス効果なし）を使用しています。ページ一覧の「グラフィックス」で変更できます。</string>
 </resources>

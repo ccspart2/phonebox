@@ -434,5 +434,23 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.js.photoBgCropReset": "重設",
       "s.js.photoBgCropApply": "使用此裁切"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.js.photoBgHint": "یک تصویر کم‌نور پشت این صفحه: عکس‌های قاب عکس، یا یک تصویر فقط برای همین صفحه",
+      "s.js.photoBgSource": "تصویر",
+      "s.js.photoBgPhotos": "تصاویر قاب عکس",
+      "s.js.photoBgImage": "تصویر اختصاصی این صفحه",
+      "s.js.photoBgBlur": "محوشدگی",
+      "s.js.photoBgImageHint": "یک تصویر JPEG، PNG یا WEBP (حداکثر ۴ مگابایت) فقط برای همین صفحه. بلافاصله ذخیره می‌شود؛ بدون آن صفحه از پس‌زمینه سراسری استفاده می‌کند.",
+      "s.js.photoBgSaveFirst": "پیش از انتخاب تصویر برای یک صفحه جدید، یک بار تنظیمات را ذخیره کنید.",
+      "s.js.photoBgImageSaved": "تصویر صفحه ذخیره شد",
+      "s.js.photoBgImageRemoved": "تصویر صفحه حذف شد",
+      "s.js.photoBgCrop": "انتخاب برش",
+      "s.js.photoBgCropHint": "تصویر را بکشید تا بخش نمایشی روی صفحه انتخاب شود؛ با لغزنده یا چرخ ماوس بزرگ‌نمایی کنید.",
+      "s.js.photoBgCropZoom": "بزرگ‌نمایی",
+      "s.js.photoBgCropReset": "بازنشانی",
+      "s.js.photoBgCropApply": "استفاده از این برش"
+    }
   }
 }));

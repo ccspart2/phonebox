@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <resheader name="resmimetype">
+        <value>text/microsoft-resx</value>
+    </resheader>
+    <resheader name="version">
+        <value>2.0</value>
+    </resheader>
+    <resheader name="reader">
+        <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+    </resheader>
+    <resheader name="writer">
+        <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+    </resheader>
+    <data xml:space="preserve" name="settings">
+        <value>تنظیمات…</value>
+    </data>
+    <data xml:space="preserve" name="openPanel">
+        <value>باز کردن پنل روی گوشی</value>
+    </data>
+    <data xml:space="preserve" name="editConfig">
+        <value>ویرایش ⁦config.json⁩</value>
+    </data>
+    <data xml:space="preserve" name="openLog">
+        <value>باز کردن گزارش رویداد</value>
+    </data>
+    <data xml:space="preserve" name="autostart">
+        <value>اجرا همراه با ⁦Windows⁩</value>
+    </data>
+    <data xml:space="preserve" name="quit">
+        <value>خروج</value>
+    </data>
+    <data xml:space="preserve" name="connected">
+        <value>گوشی متصل است (⁨{0}⁩)</value>
+    </data>
+    <data xml:space="preserve" name="disconnected">
+        <value>گوشی متصل نیست</value>
+    </data>
+    <data xml:space="preserve" name="tooltipConnected">
+        <value>⁦PhoneBox⁩ — گوشی متصل است</value>
+    </data>
+    <data xml:space="preserve" name="tooltipWaiting">
+        <value>⁦PhoneBox⁩ — در انتظار گوشی</value>
+    </data>
+    <data xml:space="preserve" name="autostartError">
+        <value>تغییر میانبر راه‌اندازی خودکار ممکن نشد: ⁨{0}⁩</value>
+    </data>
+    <data xml:space="preserve" name="portTaken">
+        <value>اجرای PhoneBox ممکن نیست: پورت ⁨{0}⁩ توسط ⁨{1}⁩ استفاده می‌شود. آن برنامه را ببندید و دوباره PhoneBox را اجرا کنید.</value>
+    </data>
+    <data xml:space="preserve" name="portTakenUnknown">
+        <value>اجرای PhoneBox ممکن نیست: برنامه دیگری از پورت ⁨{0}⁩ استفاده می‌کند. آن برنامه را ببندید و دوباره PhoneBox را اجرا کنید.</value>
+    </data>
+    <data xml:space="preserve" name="portReserved">
+        <value>اجرای PhoneBox ممکن نیست: پورت ⁨{0}⁩ توسط Windows رزرو شده است. راه‌اندازی مجدد رایانه معمولاً آن را آزاد می‌کند. برای دیدن پورت‌های رزروشده اجرا کنید: ⁨netsh interface ipv4 show excludedportrange protocol=tcp⁩</value>
+    </data>
+</root>

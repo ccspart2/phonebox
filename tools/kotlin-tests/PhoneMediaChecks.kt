@@ -95,5 +95,33 @@ fun main() {
     check("the audio JSON has the agent's fields", PhoneMediaModel.audioJson(15, 15, false) == "{\"volume\":100,\"muted\":false,\"canControl\":true,\"phone\":true}" &&
         PhoneMediaModel.audioJson(0, 15, true).contains("\"muted\":true"))
 
+    // the Phone queue widget's reading
+    val q = (1L..3L).map { QueueEntry(it * 1_000_000_000_000L, "Track $it", "Artist $it") }
+    check("no song shown: none", PhoneMediaModel.queueJson(null, "Q", 1, q) == "{\"none\":true}")
+    val qj = PhoneMediaModel.queueJson(track(), "My \"mix\"", 2_000_000_000_000L, q)
+    check("the queue carries the song, the title, the active id and the tracks, ids as strings",
+        qj.startsWith("{\"app\":\"Spotify\",\"title\":\"Song\",\"artist\":\"Artist\",\"playing\":true,\"queueTitle\":\"My \\\"mix\\\"\"") &&
+            qj.contains("\"active\":\"2000000000000\",\"total\":3,\"items\":[{\"id\":\"1000000000000\",\"title\":\"Track 1\",\"artist\":\"Artist 1\"}") &&
+            qj.endsWith("{\"id\":\"3000000000000\",\"title\":\"Track 3\",\"artist\":\"Artist 3\"}]}"))
+    check("an active id that is not in the queue is null", PhoneMediaModel.queueJson(track(), null, 42, q).contains("\"queueTitle\":\"\",\"active\":null"))
+    check("an app without a queue gives an empty list", PhoneMediaModel.queueJson(track(), null, -1, emptyList()).endsWith("\"active\":null,\"total\":0,\"items\":[]}"))
+    check("the position is not in the queue reading, so the same queue reads the same",
+        PhoneMediaModel.queueJson(track(pos = 1), null, 1, q) == PhoneMediaModel.queueJson(track(pos = 90_000), null, 1, q))
+    check("long titles are cut", PhoneMediaModel.queueJson(track(), null, -1, listOf(QueueEntry(1, "x".repeat(1000), ""))).contains("\"" + "x".repeat(300) + "\""))
+    check("a short queue is kept whole", PhoneMediaModel.queueWindow(3, 2) == 0 until 3 && PhoneMediaModel.queueWindow(0, -1).isEmpty())
+    check("a long queue without an active track starts at the top", PhoneMediaModel.queueWindow(500, -1) == 0 until 100)
+    check("a long queue keeps a few tracks before the active one", PhoneMediaModel.queueWindow(500, 250) == 240 until 340)
+    check("near the start or the end the window stays inside the queue",
+        PhoneMediaModel.queueWindow(500, 3) == 0 until 100 && PhoneMediaModel.queueWindow(500, 499) == 400 until 500)
+    val big = (0L until 1000L).map { QueueEntry(it, "T$it", "") }
+    val bigJson = PhoneMediaModel.queueJson(track(), null, 700, big)
+    check("a long queue is cut to 100 tracks and still holds the active one", Regex("\"id\":").findAll(bigJson).count() == 100 &&
+        bigJson.contains("{\"id\":\"700\"") && bigJson.contains("\"total\":1000") && !bigJson.contains("{\"id\":\"689\""))
+    check("a queue id is read from its digits", PhoneMediaModel.queueId("9007199254740993") == 9007199254740993L && PhoneMediaModel.queueId(" 7 ") == 7L &&
+        PhoneMediaModel.queueId("-1") == -1L)
+    check("anything else is no queue id", PhoneMediaModel.queueId("") == null && PhoneMediaModel.queueId(null) == null && PhoneMediaModel.queueId("1e3") == null &&
+        PhoneMediaModel.queueId("12a") == null && PhoneMediaModel.queueId("99999999999999999999") == null && PhoneMediaModel.queueId("1-2") == null &&
+        PhoneMediaModel.queueId("0x10") == null && PhoneMediaModel.queueId("1".repeat(30)) == null)
+
     println("$passed phone media checks passed")
 }

@@ -1,0 +1,28 @@
+// Camera widget editor label: Tap to enlarge (#1628).
+window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
+  "en": { "catalog": {"Tap to enlarge": "Tap to enlarge"} },
+  "tr": { "catalog": {"Tap to enlarge": "Büyütmek için dokunun"} },
+  "de": { "catalog": {"Tap to enlarge": "Zum Vergrößern tippen"} },
+  "fr": { "catalog": {"Tap to enlarge": "Toucher pour agrandir"} },
+  "es": { "catalog": {"Tap to enlarge": "Tocar para ampliar"} },
+  "it": { "catalog": {"Tap to enlarge": "Tocca per ingrandire"} },
+  "pt": { "catalog": {"Tap to enlarge": "Tocar para ampliar"} },
+  "pt-BR": { "catalog": {"Tap to enlarge": "Toque para ampliar"} },
+  "ro": { "catalog": {"Tap to enlarge": "Atingeți pentru a mări"} },
+  "nl": { "catalog": {"Tap to enlarge": "Tik om te vergroten"} },
+  "pl": { "catalog": {"Tap to enlarge": "Dotknij, aby powiększyć"} },
+  "ru": { "catalog": {"Tap to enlarge": "Нажмите, чтобы увеличить"} },
+  "el": { "catalog": {"Tap to enlarge": "Πατήστε για μεγέθυνση"} },
+  "vi": { "catalog": {"Tap to enlarge": "Chạm để phóng to"} },
+  "zh": { "catalog": {"Tap to enlarge": "点按放大"} },
+  "ja": { "catalog": {"Tap to enlarge": "タップで拡大"} },
+  "ko": { "catalog": {"Tap to enlarge": "탭하여 확대"} },
+  "id": { "catalog": {"Tap to enlarge": "Ketuk untuk memperbesar"} },
+  "th": { "catalog": {"Tap to enlarge": "แตะเพื่อขยาย"} },
+  "uk": { "catalog": {"Tap to enlarge": "Торкніться, щоб збільшити"} },
+  "hi": { "catalog": {"Tap to enlarge": "बड़ा करने के लिए टैप करें"} },
+  "cs": { "catalog": {"Tap to enlarge": "Klepnutím zvětšit"} },
+  "ar": { "catalog": {"Tap to enlarge": "انقر للتكبير"} },
+  "fa": { "catalog": {"Tap to enlarge": "برای بزرگ‌نمایی ضربه بزنید"} },
+  "zh-Hant": { "catalog": {"Tap to enlarge": "點按放大"} }
+}));
