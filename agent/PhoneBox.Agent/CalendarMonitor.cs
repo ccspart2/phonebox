@@ -15,7 +15,14 @@ public sealed record CalendarEvent(string Title, long Start, long End, bool AllD
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(url.Trim())))[..16];
 }
 
-public sealed record CalendarSnapshot(IReadOnlyList<CalendarEvent> Events, long Updated, IReadOnlyList<string> Errors);
+public sealed record CalendarSnapshot(IReadOnlyList<CalendarEvent> Events, long Updated, IReadOnlyList<string> Errors)
+{
+    /// <summary>The calendars set up, in their Settings order, with the name and colour their events carry (never their
+    /// addresses): the panel's legend, steady even for a calendar with nothing in the next two weeks.</summary>
+    public IReadOnlyList<CalendarInfo> Calendars { get; init; } = [];
+}
+
+public sealed record CalendarInfo(string Name, string Color);
 
 /// <summary>
 /// Upcoming events from iCalendar (ICS) feeds — Google's "secret address in iCal format", Outlook's published
@@ -27,6 +34,9 @@ public sealed record CalendarSnapshot(IReadOnlyList<CalendarEvent> Events, long 
 public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor> log) : BackgroundService
 {
     private const int DaysAhead = 14;
+    /// <summary>The colour of a calendar that has none of its own, by its place in the list: the settings page shows the
+    /// same ones (CAL_COLORS in settings.html), so two calendars added without picking a colour still differ.</summary>
+    internal static readonly string[] Palette = ["#60a5fa", "#f472b6", "#34d399", "#fbbf24", "#a78bfa", "#f87171"];
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private volatile CalendarSnapshot _snap = new([], 0, []);
     private string _sourcesKey = "";
@@ -60,18 +70,21 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
     {
         var events = new List<CalendarEvent>();
         var errors = new List<string>();
+        var calendars = new List<CalendarInfo>();
         var from = DateTime.UtcNow.Date.AddDays(-1);
         var to = from.AddDays(DaysAhead + 1);
-        foreach (var src in sources)
+        foreach (var (src, i) in sources.Select((s, i) => (s, i)))
         {
-            var name = string.IsNullOrWhiteSpace(src.Name) ? "Calendar" : src.Name;
+            var name = string.IsNullOrWhiteSpace(src.Name) ? "Calendar" : src.Name.Trim();
+            var color = string.IsNullOrWhiteSpace(src.Color) ? Palette[i % Palette.Length] : src.Color;
+            calendars.Add(new(name, color));
             try
             {
                 var url = src.Url.Trim();
                 if (url.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase)) url = "https://" + url[9..];
                 var text = await Http.GetStringAsync(url, ct);
                 var source = CalendarEvent.SourceOf(src.Url);
-                var fresh = Ics.Parse(text, from, to).Select(e => e with { Calendar = name, Color = src.Color ?? "#60a5fa", Source = source }).ToList();
+                var fresh = Ics.Parse(text, from, to).Select(e => e with { Calendar = name, Color = color, Source = source }).ToList();
                 _lastGood[src.Url] = fresh;
                 events.AddRange(fresh);
             }
@@ -83,7 +96,10 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
             }
         }
         foreach (var gone in _lastGood.Keys.Except(sources.Select(s => s.Url)).ToList()) _lastGood.Remove(gone);
-        _snap = new(events.OrderBy(e => e.Start).ThenBy(e => e.Title).ToList(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), errors);
+        _snap = new(events.OrderBy(e => e.Start).ThenBy(e => e.Title).ToList(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), errors)
+        {
+            Calendars = calendars,
+        };
         if (sources.Count > 0) log.LogInformation("calendars: {Count} events{Errors}", events.Count, errors.Count > 0 ? "; " + string.Join("; ", errors) : "");
     }
 

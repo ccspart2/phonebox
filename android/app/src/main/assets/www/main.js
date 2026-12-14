@@ -10,6 +10,7 @@ import { batteryReminder } from './battery-reminder.js';
 import { cached } from './widgets/helpers.js';
 import './widgets/basic.js';
 import './widgets/energy.js';
+import './widgets/schedule.js';
 import './widgets/stack.js';
 import './widgets/time.js';
 import './widgets/pc.js';
