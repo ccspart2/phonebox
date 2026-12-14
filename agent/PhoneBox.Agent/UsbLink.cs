@@ -33,12 +33,28 @@ public sealed partial class UsbLink(int port, string pin)
 
     private readonly ConcurrentDictionary<string, string> _keys = new(); // adb serial -> the key its app made
     /// <summary>
+    /// adb serial -> every X-PhoneBox-Device its key came with (oldest first). A request header can change, so a new id is
+    /// added and never replaces an earlier one: Disconnect of any of them still finds the serial. Kept on disk (see
+    /// <see cref="UseDevicesFile"/>), so the serial is known after an agent restart too, before the phone asks anything.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, string[]> _devicesBySerial = new(StringComparer.Ordinal);
+    internal const int MaxDevicesPerSerial = 16, MaxSerials = 64;
+    private readonly Lock _devicesLock = new();
+    private string? _devicesFile;
+    private readonly ConcurrentDictionary<string, string> _blockedSerials = new(); // adb serial -> blocked X-PhoneBox-Device
+    /// <summary>
     /// Network (Wireless debugging) serial -> its key, kept while adb still lists that serial, even after "Phone to use"
     /// moved away and <see cref="Retain"/> dropped it from <see cref="_keys"/>: its reverse rule can outlive the key, and
     /// the same phone on a cable has the same key, so a request with that key may still come over the air.
     /// </summary>
     private readonly ConcurrentDictionary<string, string> _wireless = new();
     private int _unknownKey;
+    /// <summary>
+    /// Registering a key and blocking its serial are one step each under this lock: an adb refresh that checked the
+    /// block must not write its key back after a Disconnect removed it (both <see cref="_keys"/> and
+    /// <see cref="_wireless"/>).
+    /// </summary>
+    private readonly Lock _registration = new();
 
     /// <summary>A free loopback port for the tunnel, picked at start.</summary>
     public static int FreeLoopbackPort()
@@ -60,10 +76,15 @@ public sealed partial class UsbLink(int port, string pin)
     /// </summary>
     internal string[] SerialsOf(string? authorization) =>
         _keys.Concat(_wireless).Where(k => Lan.Matches(authorization, k.Value)).Select(k => k.Key).Distinct().ToArray(); // every key compared, as in Authorize
+
     public void SetKey(string serial, string key)
     {
-        _keys[serial] = key;
-        if (AgentConfig.IsNetworkSerial(serial)) _wireless[serial] = key;
+        lock (_registration)
+        {
+            if (_blockedSerials.ContainsKey(serial)) return;
+            _keys[serial] = key;
+            if (AgentConfig.IsNetworkSerial(serial)) _wireless[serial] = key;
+        }
     }
 
     /// <summary>Every serial adb lists now, chosen or not: a Wireless-debugging key is forgotten only once its serial is gone.</summary>
@@ -72,13 +93,170 @@ public sealed partial class UsbLink(int port, string pin)
         foreach (var serial in _wireless.Keys)
             if (!serials.Contains(serial)) _wireless.TryRemove(serial, out _);
     }
+
+    /// <summary>
+    /// Forgets the key of <paramref name="serial"/>. Which phone the serial belonged to is kept: Disconnect of a phone
+    /// unplugged before it must still block its serial, or the same key could come back with a fresh device id.
+    /// </summary>
     public void Forget(string serial) => _keys.TryRemove(serial, out _);
+
+    /// <summary>Associates the attached USB serials matching <paramref name="authorization"/> with <paramref name="deviceId"/>.</summary>
+    public void RememberDevice(string? authorization, string deviceId)
+    {
+        if (string.IsNullOrEmpty(authorization) || !PhoneRegistry.IsValidId(deviceId)) return;
+        var added = false;
+        lock (_devicesLock)
+            foreach (var serial in SerialsOf(authorization))
+            {
+                var ids = _devicesBySerial.GetValueOrDefault(serial) ?? [];
+                if (ids.Contains(deviceId, StringComparer.Ordinal)) continue;
+                // the first ids stay: a header that keeps changing cannot push out the one a Disconnect needs
+                if (ids.Length >= MaxDevicesPerSerial || (ids.Length == 0 && _devicesBySerial.Count >= MaxSerials)) continue;
+                _devicesBySerial[serial] = [.. ids, deviceId];
+                added = true;
+            }
+        if (added) SaveDevices();
+    }
+
+    /// <summary>Every device id that a USB key matching <paramref name="authorization"/> has come with.</summary>
+    internal IReadOnlyList<string> DevicesOf(string? authorization) =>
+        string.IsNullOrEmpty(authorization) ? [] :
+        SerialsOf(authorization).SelectMany(s => _devicesBySerial.GetValueOrDefault(s) ?? []).Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>Keeps which device ids each USB serial came with in <paramref name="path"/>, across agent restarts.</summary>
+    public void UseDevicesFile(string path)
+    {
+        _devicesFile = path;
+        try
+        {
+            if (File.Exists(path)
+                && System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(path)) is { } saved)
+                lock (_devicesLock)
+                    foreach (var (serial, ids) in saved.Take(MaxSerials))
+                        if (!string.IsNullOrWhiteSpace(serial) && ids is not null
+                            && ids.Where(PhoneRegistry.IsValidId).Distinct(StringComparer.Ordinal).Take(MaxDevicesPerSerial).ToArray() is { Length: > 0 } valid)
+                            _devicesBySerial[serial] = valid;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+    }
+
+    private void SaveDevices()
+    {
+        if (_devicesFile is not { } path) return;
+        try
+        {
+            lock (_devicesLock)
+            {
+                var tmp = path + ".tmp";
+                AppPaths.WriteAllTextPrivate(tmp, System.Text.Json.JsonSerializer.Serialize(
+                    _devicesBySerial.ToDictionary(k => k.Key, k => k.Value, StringComparer.Ordinal)));
+                File.Move(tmp, path, overwrite: true);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    private bool BlockSerial(string serial, string deviceId)
+    {
+        lock (_registration)
+        {
+            _blockedSerials[serial] = deviceId;
+            _wireless.TryRemove(serial, out _);
+            Forget(serial);
+        }
+        return SaveBlocked();
+    }
+
+    private string? _blockedFile;
+    private readonly object _blockedFileLock = new();
+
+    /// <summary>
+    /// Keeps the blocked USB serials in <paramref name="path"/>, so a disconnected phone's USB key stays refused after
+    /// an agent restart, not only until the cable is pulled. Loads the serials saved there whose phone
+    /// <paramref name="stillBlocked"/> still names (a phone allowed again by editing the config is dropped).
+    /// </summary>
+    public void UseBlockedFile(string path, Func<string, bool> stillBlocked)
+    {
+        _blockedFile = path;
+        var loaded = false;
+        try
+        {
+            if (File.Exists(path)
+                && System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path)) is { } saved)
+                foreach (var (serial, id) in saved)
+                    if (!string.IsNullOrWhiteSpace(serial) && PhoneRegistry.IsValidId(id) && stillBlocked(id))
+                        _blockedSerials[serial] = id;
+            loaded = true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+        // a file that could not be read is left as it is, and not written while this agent runs: writing what was loaded
+        // (nothing) would delete its blocks. A Disconnect then holds until a restart, and says so
+        _blockedFileUnreadable = !loaded && File.Exists(path);
+        if (!_blockedFileUnreadable) SaveBlocked();
+    }
+
+    private bool _blockedFileUnreadable;
+
+    internal bool IsSerialBlocked(string serial) => _blockedSerials.ContainsKey(serial);
+
+    /// <summary>Writes the blocked serials; false when the file could not be written (the block then holds until a restart).</summary>
+    private bool SaveBlocked()
+    {
+        if (_blockedFile is not { } path) return true;
+        if (_blockedFileUnreadable) return false;
+        try
+        {
+            lock (_blockedFileLock)
+            {
+                var snapshot = _blockedSerials.ToDictionary(k => k.Key, k => k.Value, StringComparer.Ordinal);
+                if (snapshot.Count == 0) { if (File.Exists(path)) File.Delete(path); return true; }
+                var tmp = path + ".tmp";
+                AppPaths.WriteAllTextPrivate(tmp, System.Text.Json.JsonSerializer.Serialize(snapshot));
+                File.Move(tmp, path, overwrite: true);
+                return true;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>
+    /// Forgets and blocks any USB serial known to belong to <paramref name="deviceId"/> until re-allowed. False when the
+    /// block could not be written to disk: it holds in memory, but not across a restart.
+    /// </summary>
+    public bool ForgetDevice(string deviceId)
+    {
+        if (!PhoneRegistry.IsValidId(deviceId)) return true;
+        var saved = true;
+        foreach (var (serial, ids) in _devicesBySerial)
+            if (ids.Contains(deviceId, StringComparer.Ordinal))
+                saved &= BlockSerial(serial, deviceId);
+        return saved;
+    }
+
+    /// <summary>Forgets and blocks any USB serial matching <paramref name="authorization"/> for a blocked device.</summary>
+    public void ForgetAuthorization(string? authorization, string deviceId)
+    {
+        if (string.IsNullOrEmpty(authorization) || !PhoneRegistry.IsValidId(deviceId)) return;
+        foreach (var serial in SerialsOf(authorization))
+            BlockSerial(serial, deviceId);
+    }
+
+    /// <summary>Allows previously blocked USB serials for <paramref name="deviceId"/> to register keys again.</summary>
+    public void AllowDevice(string deviceId)
+    {
+        if (!PhoneRegistry.IsValidId(deviceId)) return;
+        lock (_registration)
+            foreach (var (serial, id) in _blockedSerials)
+                if (string.Equals(id, deviceId, StringComparison.Ordinal))
+                    _blockedSerials.TryRemove(new KeyValuePair<string, string>(serial, id));
+        SaveBlocked();
+    }
 
     /// <summary>Forgets the keys of phones that are no longer attached.</summary>
     public void Retain(IReadOnlyCollection<string> serials)
     {
         foreach (var serial in _keys.Keys)
-            if (!serials.Contains(serial)) _keys.TryRemove(serial, out _);
+            if (!serials.Contains(serial)) Forget(serial);
     }
 
     /// <summary>True once after a request came with a key the agent doesn't know (a reinstalled app, a new phone).</summary>

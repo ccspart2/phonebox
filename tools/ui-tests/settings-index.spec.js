@@ -4,6 +4,8 @@
 const { test, expect } = require('@playwright/test');
 
 const generalCards = (page) => page.locator('#nav a[data-slug]');
+// The index has one row per General card: compared with the cards on the page, so a new card needs no edit here.
+const cardCount = (page) => page.locator('#general .card').count();
 const card = (page, slug) => page.locator(`#general .card[data-slug="${slug}"]`);
 
 test('the index groups every general setting under its area', async ({ page }) => {
@@ -13,9 +15,11 @@ test('the index groups every general setting under its area', async ({ page }) =
   await expect(page.locator('#nav .idx-title')).toHaveText([
     'Layout', 'Widgets & data', 'Connections', 'Device', 'AI agents', 'System',
   ]);
-  await expect(generalCards(page)).toHaveCount(44);
+  // a floor, so a card that disappears from the page is still noticed
+  expect(await cardCount(page)).toBeGreaterThanOrEqual(44);
+  await expect(generalCards(page)).toHaveCount(await cardCount(page));
   // One row per card in the DOM, and each row sits in the area its card declares.
-  await expect(page.locator('#nav .idx-group[data-area="device"] a[data-slug]')).toHaveCount(9);
+  await expect(page.locator('#nav .idx-group[data-area="device"] a[data-slug]')).toHaveCount(10);
   await expect(page.locator('#nav a[data-slug="night"]')).toBeVisible();
   await expect(page.locator('#nav .idx-group[data-area="system"] a[data-slug="localPort"]')).toHaveCount(1);
 });
@@ -60,7 +64,7 @@ test('the filter narrows the index and keeps the open setting open', async ({ pa
   await expect(page.locator('#nav a[data-slug="display"]')).toBeHidden();
   await expect(card(page, 'display')).toBeVisible();
   await page.locator('#idxFilter').fill('');
-  await expect(generalCards(page)).toHaveCount(44);
+  await expect(generalCards(page)).toHaveCount(await cardCount(page));
 });
 
 test('a filter with no match says so and keeps a way back', async ({ page }) => {
@@ -69,7 +73,7 @@ test('a filter with no match says so and keeps a way back', async ({ page }) => 
   await expect(page.locator('#idxEmpty')).toBeVisible();
   await page.locator('#idxClear').click();
   await expect(page.locator('#idxEmpty')).toBeHidden();
-  await expect(generalCards(page)).toHaveCount(44);
+  await expect(generalCards(page)).toHaveCount(await cardCount(page));
 });
 
 test('the old section links still show every card of the section', async ({ page }) => {
@@ -225,6 +229,26 @@ test('the index reads in Arabic and stays inside the window at phone width', asy
   const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(spill).toBeLessThanOrEqual(0);
 });
+
+test('the index reads in Persian and stays inside the window at phone width', async ({ page }) => {
+  await page.goto('/settings/');
+  await page.evaluate(async () => {
+    const cfg = await (await fetch('/api/settings')).json();
+    cfg.display = { ...cfg.display, language: 'fa' };
+    await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+  });
+  await page.reload();
+  await page.setViewportSize({ width: 512, height: 720 });
+  await page.goto('/settings/#s/device/display');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fa');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(card(page, 'display')).toBeVisible();
+  await expect(page.locator('#crumb')).toContainText('›');
+  await expect(page.locator('#nav')).not.toContainText('s.area.');
+  await expect(page.locator('#nav')).not.toContainText('s.idx.');
+  const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(spill).toBeLessThanOrEqual(0);
+});
 // the page learns which system it runs on from the agent, and shows those settings only there
 async function openOn(page, os, hash) {
   await page.goto('/settings/' + hash);
@@ -243,6 +267,36 @@ async function openOn(page, os, hash) {
     await loadInfo();
   }, os);
 }
+test('the trusted artwork server setting is offered on Linux', async ({ page }) => {
+  const row = page.locator('#nav a[data-slug="mediaArtwork"]');
+  await openOn(page, 'linux', '#s/layout');
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(page.getByLabel('Trusted artwork server')).toBeVisible();
+  await openOn(page, 'macos', '#s/layout');
+  await expect(row).toBeHidden();
+});
+
+test('an artwork address that blocks Save is opened so its message can be seen', async ({ page }) => {
+  await openOn(page, 'linux', '#s/data/mediaArtwork');
+  await page.getByLabel('Trusted artwork server').fill('not a url');
+  // another setting is open when Save is pressed: the artwork one is hidden then
+  await page.evaluate(() => { location.hash = '#s/data/weather'; });
+  await expect(card(page, 'weather')).toBeVisible();
+  await expect(page.getByLabel('Trusted artwork server')).toBeHidden();
+  await page.locator('#save').click();
+  await expect(page.getByLabel('Trusted artwork server')).toBeVisible();
+  await expect(page).toHaveURL(/#s\/data\/mediaArtwork$/);
+});
+
+test('a direct artwork settings link opens after Linux is detected', async ({ page }) => {
+  await page.goto('/settings/#s/data/mediaArtwork');
+  await expect(card(page, 'weather')).toBeVisible();
+  await openOn(page, 'linux', '#s/data/mediaArtwork');
+  await expect(page.getByLabel('Trusted artwork server')).toBeVisible();
+  await expect(card(page, 'weather')).toBeHidden();
+});
+
 test('a card this system does not have keeps no row, and its link opens one that is here', async ({ page }) => {
   // loadInfo() hides the cards that only exist on one system: the phone mic and the Corsair reader are Windows only
   await openOn(page, 'linux', '#s/device/display');

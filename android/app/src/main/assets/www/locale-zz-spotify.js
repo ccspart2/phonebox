@@ -593,5 +593,27 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "panel": {
       "Spotify library": "مكتبة Spotify"
     }
+  },
+  "fa": {
+    "strings": {
+      "w.spl.playlists": "فهرست‌های پخش",
+      "w.spl.liked": "آهنگ‌های پسندیده",
+      "w.spl.back": "بازگشت",
+      "w.spl.playAll": "پخش فهرست",
+      "w.spl.more": "بارگذاری بیشتر",
+      "w.spl.empty": "چیزی اینجا نیست",
+      "w.spl.noWidget": "ویجت کتابخانه Spotify را به یک صفحه فعال اضافه کنید",
+      "w.spl.reconnect": "برای دسترسی به فهرست‌های پخش، Spotify را در تنظیمات رایانه دوباره متصل کنید",
+      "w.spl.notOwn": "Spotify فقط قطعه‌های فهرست‌های پخش متعلق به شما یا اشتراکی را نشان می‌دهد. همچنان می‌توانید پخشش کنید.",
+      "w.spl.gone": "این مورد دیگر در دسترس نیست؛ فهرست را تازه‌سازی کنید",
+      "s.cd.spotifyLibraryReconnect": "ویجت کتابخانه Spotify نیاز به خواندن فهرست‌های پخش و آهنگ‌های پسندیده شما دارد. برای اجازه دادن، یک بار دیگر «اتصال Spotify» را بزنید."
+    },
+    "catalog": {
+      "Spotify library": "کتابخانه Spotify",
+      "Your Spotify playlists and liked songs; tap a track to play it inside its playlist. Reconnect Spotify once after adding it.": "فهرست‌های پخش و آهنگ‌های پسندیده Spotify شما؛ برای پخش یک قطعه درون فهرستش روی آن بزنید. پس از افزودن، یک بار Spotify را دوباره متصل کنید."
+    },
+    "panel": {
+      "Spotify library": "کتابخانه Spotify"
+    }
   }
 }));

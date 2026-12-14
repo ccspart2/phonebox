@@ -605,5 +605,30 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForgetAll": "全部忘記",
       "s.workbuddy.alwaysError": "無法讀取或變更始終允許的清單"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.workbuddy.alwaysAllow": "نمایش «همیشه اجازه بده» روی گوشی برای درخواست‌هایی که فقط فایل‌های این رایانه را می‌خوانند (خواندن، فهرست کردن و جستجو). فضای کار و ابزار روی همین رایانه به خاطر سپرده می‌شوند و درخواست‌های همسان بعدی بدون کارت مجاز می‌شوند.",
+      "s.workbuddy.alwaysList": "همیشه مجاز (فضای کار و ابزار)",
+      "s.workbuddy.alwaysNone": "چیزی ذخیره نشده است.",
+      "s.workbuddy.alwaysForget": "فراموش کردن",
+      "s.workbuddy.alwaysForgetAll": "فراموش کردن همه",
+      "s.workbuddy.alwaysError": "خواندن یا تغییر فهرست موارد همیشه مجاز ممکن نشد"
+    },
+    "panel": {
+      "All clear": "همه‌چیز روبه‌راه",
+      "Work in progress": "کار در جریان",
+      "Needs attention": "نیازمند توجه",
+      "{done}/{total} steps": "{done}/{total} مرحله",
+      "Steps": "مراحل",
+      "changed {n} files · +{add} −{del}": "{n} فایل تغییر کرد · +{add} −{del}",
+      "{n} more files": "{n} فایل دیگر",
+      "WorkBuddy usage": "مصرف WorkBuddy",
+      "This month": "این ماه",
+      "Busiest models, all time": "پرکاربردترین مدل‌ها، در کل",
+      "{n} tokens": "{n} توکن",
+      "{n} credits": "{n} اعتبار",
+      "{n} calls": "{n} فراخوانی"
+    }
   }
 }));

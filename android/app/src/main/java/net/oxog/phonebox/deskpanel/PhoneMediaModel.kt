@@ -15,6 +15,9 @@ data class PhoneTrack(
     val artId: Int,
 )
 
+/** One track of the play queue a media app publishes on its session (android.media.session.MediaSession.QueueItem). */
+data class QueueEntry(val id: Long, val title: String, val artist: String)
+
 object PhoneMediaModel {
     // android.media.session.PlaybackState values, copied so this file needs no Android classes
     const val STATE_PAUSED = 2
@@ -128,6 +131,59 @@ object PhoneMediaModel {
     /** The same fields the agent's audio state has, so the widget's volume row can show the phone's instead. */
     fun audioJson(volume: Int, max: Int, muted: Boolean): String =
         "{\"volume\":${volumePercent(volume, max)},\"muted\":$muted,\"canControl\":true,\"phone\":true}"
+
+    /** Most queue tracks handed to the page: a play queue can hold a whole library, and the widget shows a short list. */
+    const val MAX_QUEUE = 100
+
+    /** Tracks kept before the playing one when the queue is cut, so the last few played stay in reach. */
+    private const val QUEUE_BEFORE = 10
+
+    /**
+     * The part of a queue of [size] tracks that the page gets: all of it when it fits, else [MAX_QUEUE] tracks that start a
+     * few before the playing one ([active], -1 when the app marks none), so the playing track is never the one cut off.
+     */
+    fun queueWindow(size: Int, active: Int): IntRange {
+        if (size <= MAX_QUEUE) return 0 until size
+        val start = if (active < 0) 0 else (active - QUEUE_BEFORE).coerceIn(0, size - MAX_QUEUE)
+        return start until start + MAX_QUEUE
+    }
+
+    /**
+     * The Phone queue widget's reading. With no song shown on the phone it is {"none":true}; otherwise the app, the song,
+     * whether it plays, the queue's title, the active track's id and the tracks (cut by [queueWindow]). Ids go to the page
+     * as strings: a queue id is a Long, which a JavaScript number cannot always hold exactly. Nothing that moves on its own
+     * (the position) is in it, so two readings of the same queue are the same text and the page can skip redrawing.
+     */
+    fun queueJson(t: PhoneTrack?, queueTitle: String?, activeId: Long, items: List<QueueEntry>): String {
+        if (t == null) return "{\"none\":true}"
+        val active = items.indexOfFirst { it.id == activeId }
+        val sb = StringBuilder(256 + 96 * minOf(items.size, MAX_QUEUE))
+            .append("{\"app\":").append(quote(t.app))
+            .append(",\"title\":").append(quote(t.title))
+            .append(",\"artist\":").append(quote(t.artist))
+            .append(",\"playing\":").append(t.playing)
+            .append(",\"queueTitle\":").append(quote(cut(queueTitle)))
+            .append(",\"active\":").append(if (active < 0) "null" else quote(activeId.toString()))
+            .append(",\"total\":").append(items.size)
+            .append(",\"items\":[")
+        var first = true
+        for (i in queueWindow(items.size, active)) {
+            val e = items[i]
+            if (!first) sb.append(',')
+            first = false
+            sb.append("{\"id\":").append(quote(e.id.toString()))
+                .append(",\"title\":").append(quote(cut(e.title)))
+                .append(",\"artist\":").append(quote(cut(e.artist))).append('}')
+        }
+        return sb.append("]}").toString()
+    }
+
+    /** A queue id as the page sends it back (a string of digits), or null for anything else. */
+    fun queueId(text: String?): Long? {
+        val s = text?.trim().orEmpty()
+        if (s.isEmpty() || s.length > 20 || !s.all { it.isDigit() || it == '-' }) return null
+        return s.toLongOrNull()
+    }
 
     /** The buttons the page may press; anything else is ignored. */
     fun validAction(action: String) = action == "playpause" || action == "next" || action == "prev" || action == "seek"

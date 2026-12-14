@@ -23,5 +23,6 @@
     <locale android:name="hi" />
     <locale android:name="cs" />
     <locale android:name="ar" />
+    <locale android:name="fa" />
     <locale android:name="zh-Hant" />
 </locale-config>

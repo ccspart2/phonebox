@@ -226,5 +226,14 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "show the night screen": "顯示夜間螢幕",
       "🌑 Away → night screen": "🌑 離開 → 夜間螢幕"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.r.onlyWhileNight": "فقط در زمان برقراری (سپس صفحه شب خاموش می‌شود)"
+    },
+    "catalog": {
+      "show the night screen": "نمایش صفحه شب",
+      "🌑 Away → night screen": "🌑 نبودن پشت میز → صفحه شب"
+    }
   }
 }));

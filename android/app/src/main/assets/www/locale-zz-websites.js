@@ -929,5 +929,44 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "a website is down": "網站停擺",
       "any site (or: home|blog)": "任何網站（或：home|blog）"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.websites.title": "وضعیت وب‌سایت‌ها",
+      "s.websites.enable": "بررسی وب‌سایت‌ها (برای ویجت وضعیت وب‌سایت‌ها و قاعده «وب‌سایتی از دسترس خارج شود»)",
+      "s.websites.hint": "از همین رایانه با یک درخواست ساده GET بررسی می‌شود، فقط تا زمانی که ویجت وضعیت وب‌سایت‌ها یا یک قاعده فعال از سایت استفاده کند: بدون کوکی، حداکثر ۳ ریدایرکت و بررسی همیشگی گواهی. بالا بودن یعنی پاسخ 2xx یا 3xx (یا وضعیت مورد انتظار شما) و وجود کلمه واردشده در صورت وجود. برای سایت با گواهی خودامضا، آزمایش و سپس سنجاق کردن گواهی را بزنید. نشانی‌ها هرگز به گوشی نمی‌رسند. ببینید docs/WEBSITES.md.",
+      "s.websites.every": "بررسی هر (ثانیه، حداقل ۳۰)",
+      "s.websites.add": "＋ افزودن سایت",
+      "s.websites.name": "نام",
+      "s.websites.url": "نشانی (http یا https)",
+      "s.websites.expect": "کد وضعیت مورد انتظار",
+      "s.websites.contains": "باید شامل این متن باشد (اختیاری)",
+      "s.websites.fingerprint": "SHA-256 گواهی سنجاق‌شده (فقط سایت‌های خودامضا)",
+      "s.websites.pin": "سنجاق کردن این گواهی",
+      "s.websites.pinHint": "گواهی {fp}",
+      "s.websites.testOk": "برخط: {code}، {ms} میلی‌ثانیه",
+      "w.websites.title": "وب‌سایت‌ها",
+      "w.websites.turnOn": "وضعیت وب‌سایت‌ها را در تنظیمات › عمومی روشن کنید",
+      "w.websites.none": "سایتی نیست. در تنظیمات › عمومی › وضعیت وب‌سایت‌ها اضافه کنید",
+      "w.websites.notUsed": "بررسی‌نشده",
+      "w.websites.down": "{n} ازکارافتاده",
+      "w.websites.err.status": "وضعیت غیرمنتظره",
+      "w.websites.err.word": "کلمه یافت نشد",
+      "w.websites.err.tls": "گواهی رد شد",
+      "w.websites.err.dns": "نام یافت نشد",
+      "w.websites.err.refused": "اتصال رد شد",
+      "w.websites.err.timeout": "بدون پاسخ",
+      "w.websites.err.other": "ناموفق",
+      "w.websites.err.config": "نشانی http یا https نیست"
+    },
+    "catalog": {
+      "Website status": "وضعیت وب‌سایت‌ها",
+      "Whether your websites are up: each one's state, status code and response time, from a plain HTTP check the computer makes. Set the sites up in Settings › General › Website status (see docs/WEBSITES.md).": "آیا وب‌سایت‌های شما برخط هستند: وضعیت، کد پاسخ و زمان پاسخ هر کدام از بررسی ساده HTTP روی رایانه. سایت‌ها را در تنظیمات › عمومی › وضعیت وب‌سایت‌ها تنظیم کنید (ببینید docs/WEBSITES.md).",
+      "Sites to show, by name, separated by commas (empty = all)": "سایت‌های نمایشی، با نام و جداشده با کاما (خالی = همه)",
+      "Show the response times": "نمایش زمان‌های پاسخ",
+      "Hide while every site is up (the widgets next to it take its place)": "پنهان کردن تا زمانی که همه سایت‌ها برخط‌اند (ویجت‌های کناری جایش را می‌گیرند)",
+      "a website is down": "وب‌سایتی از دسترس خارج شود",
+      "any site (or: home|blog)": "هر سایتی (یا: home|blog)"
+    }
   }
 }));

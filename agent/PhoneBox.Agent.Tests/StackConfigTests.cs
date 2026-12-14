@@ -101,6 +101,16 @@ public sealed class StackConfigTests
     }
 
     [Fact]
+    public void AttentionOnlyCardsReachThePhoneOnlyWhenSetToTrue()
+    {
+        var config = Config("""[{"id":"a","type":"html","attentionOnly":true},{"id":"b","type":"clock","attentionOnly":"yes"},{"id":"c","type":"clock"}]""");
+        var stack = config.Pages[0].Widgets![0];
+        Assert.Equal([true, false, false], StackWidgets.Children(stack).Select(c => c.AttentionOnly));
+        var cards = StackWidgets.PublicOptions(stack)!["widgets"].EnumerateArray().ToList();
+        Assert.Equal([true, false, false], cards.Select(c => c.GetProperty("attentionOnly").GetBoolean()));
+    }
+
+    [Fact]
     public void HaVoiceOnlyExposesItsSafeOptions()
     {
         var config = Config("""

@@ -640,5 +640,32 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "a Trello card is due (today or overdue)": "Trello 卡片到期（今天或已逾期）",
       "any board (or: work|home)": "任何看板（或：work|home）"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.trello.title": "Trello",
+      "s.trello.enable": "اتصال Trello (برای ویجت تابلو کارها و قاعده «موعد یک کارت Trello سر برسد»)",
+      "s.trello.hint": "فقط خواندنی: ایجنت کارت‌های باز واگذارشده به شما را هر ۵ دقیقه و فقط زمانی که ویجت تابلو کارها یا یک قاعده فعال از آن‌ها استفاده کند می‌خواند و هرگز تغییری در Trello نمی‌دهد. کلید API یک Power-Up خودتان و یک توکن فقط-خواندنی را بچسبانید. فقط قابل نوشتن هستند و فقط به api.trello.com فرستاده می‌شوند، هرگز به گوشی یا گزارش‌ها نمی‌روند. راهنمای گام‌به‌گام: docs/TRELLO.md.",
+      "s.trello.key": "کلید API",
+      "s.trello.token": "توکن",
+      "s.trello.removeKey": "حذف کلید ذخیره‌شده",
+      "s.trello.removeToken": "حذف توکن ذخیره‌شده",
+      "w.trello.title": "تابلو کارها",
+      "w.trello.turnOn": "Trello را در تنظیمات › عمومی روشن کنید",
+      "w.trello.none": "کارتی برای نمایش نیست",
+      "w.trello.overdue": "{n} عقب‌افتاده",
+      "w.trello.opening": "در حال باز کردن روی رایانه…",
+      "w.trello.openFailed": "کارت باز نشد"
+    },
+    "catalog": {
+      "Task board": "تابلو کارها",
+      "Your Trello cards by due date: overdue, today and next, with their board, list and labels (read-only; needs a Trello API key and token, see docs/TRELLO.md).": "کارت‌های Trello شما به ترتیب سررسید: عقب‌افتاده، امروز و بعدی، همراه با تابلو، فهرست و برچسب‌هایشان (فقط خواندنی؛ نیازمند کلید API و توکن Trello، ببینید docs/TRELLO.md).",
+      "Boards to show, by name, separated by commas (empty = all)": "تابلوهای نمایشی، با نام و جداشده با کاما (خالی = همه)",
+      "Show cards marked done": "نمایش کارت‌های انجام‌شده",
+      "Show cards without a due date": "نمایش کارت‌های بدون سررسید",
+      "Open cards on the PC (a tap opens the card in the computer's browser)": "باز کردن کارت‌ها در رایانه (با ضربه در مرورگر رایانه باز می‌شود)",
+      "a Trello card is due (today or overdue)": "موعد یک کارت Trello سر برسد (امروز یا عقب‌افتاده)",
+      "any board (or: work|home)": "هر تابلویی (یا: کار|خانه)"
+    }
   }
 }));

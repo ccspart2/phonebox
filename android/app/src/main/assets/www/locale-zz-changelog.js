@@ -240,5 +240,15 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.upd.changelogNone": "沒有較新的版本。",
       "s.upd.changelogOlder": "更早的版本在 GitHub 上"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.updates.changelog": "مشاهده تغییرات نسخه",
+      "s.upd.changelogTitle": "تازه‌ها",
+      "s.upd.changelogLoading": "در حال بارگذاری یادداشت‌های انتشار…",
+      "s.upd.changelogFailed": "بارگذاری یادداشت‌های انتشار ممکن نشد.",
+      "s.upd.changelogNone": "نسخه جدیدتری موجود نیست.",
+      "s.upd.changelogOlder": "نسخه‌های قدیمی‌تر در GitHub هستند"
+    }
   }
 }));

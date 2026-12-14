@@ -70,6 +70,28 @@ public sealed partial class ControlDeck
         media is not { Playing: true, SourceId: not null } ? []
             : MediaSessions(media.SourceId, media.App, sessions).OrderByDescending(s => s.Peak).Select(s => s.Pid).Distinct().ToList();
 
+    /// <summary>
+    /// Linux: the shown player's application streams (mixer session ids, which are sink input indexes there), one that
+    /// is not paused (corked) first, for the Spectrum bars in "Now playing" mode. Empty while nothing plays.
+    /// </summary>
+    internal static IReadOnlyList<string> PlayerStreams(MediaSnapshot? media, IEnumerable<DeckSession> sessions) =>
+        media is not { Playing: true, SourceId: not null } ? []
+            : MediaSessions(media.SourceId, media.App, sessions).OrderByDescending(s => s.Active).ThenByDescending(s => s.Peak)
+                .Select(s => s.Id).Distinct().ToList();
+
+    /// <summary><see cref="PlayerStreams"/> for the player Now Playing shows.</summary>
+    public IReadOnlyList<string> ShownPlayerStreams(MediaSnapshot? systemMedia)
+    {
+        try
+        {
+            var media = EffectiveMedia(systemMedia);
+            if (media is not { Playing: true }) return [];
+            var audio = Audio();
+            return audio.Available ? PlayerStreams(media, audio.Sessions) : [];
+        }
+        catch { return []; }
+    }
+
     /// <summary><see cref="PlayerPids"/> for the player Now Playing shows.</summary>
     public IReadOnlyList<int> ShownPlayerPids(MediaSnapshot? systemMedia)
     {

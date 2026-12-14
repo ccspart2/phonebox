@@ -301,5 +301,17 @@ window.PhoneBoxLocaleData = Object.assign(pbScreenCameraMerge(window.PhoneBoxLoc
       "s.camera.addScreen": "＋ 新增這台電腦的螢幕",
       "s.camera.screenName": "這台電腦的螢幕"
     }
+  },
+  "fa": {
+    "strings": {
+      "w.camera.screenOff": "«نمایش صفحه این رایانه» را در تنظیمات › عمومی › دوربین‌ها روشن کنید",
+      "w.camera.screenWifi": "صفحه فقط از طریق USB به گوشی می‌رود. Wi-Fi را در تنظیمات › عمومی › دوربین‌ها مجاز کنید",
+      "w.camera.screenLive": "صفحه‌نمایش",
+      "s.camera.desktop": "نمایش صفحه این رایانه در ویجت‌های دوربین",
+      "s.camera.desktopHint": "هرچه روی صفحه است تا زمانی که ویجت دوربین نمایشش می‌دهد به گوشی می‌رسد: پیام‌ها، گذرواژه‌ها، اعلان‌ها. پنل آن را با نشانگر چشمک‌زن «صفحه‌نمایش» علامت می‌زند. صدا روی همین رایانه می‌ماند.",
+      "s.camera.desktopWifi": "به گوشی از طریق Wi-Fi هم ارسال شود (در غیر این صورت فقط USB)",
+      "s.camera.addScreen": "＋ افزودن صفحه این رایانه",
+      "s.camera.screenName": "صفحه این رایانه"
+    }
   }
 }));

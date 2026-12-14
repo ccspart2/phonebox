@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>PhoneBox</title>
+<!-- the browser panel (#41): Add to Home Screen opens the panel full screen, like an app -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#06080b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PhoneBox">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="controls.css">
 <link rel="stylesheet" href="appearance.css">
@@ -17,6 +26,7 @@
 <link rel="stylesheet" href="session-context.css">
 <link rel="stylesheet" href="energy.css">
 <link rel="stylesheet" href="schedule.css">
+<link rel="stylesheet" href="safe-gfx.css">
 </head>
 <body>
 <!-- Pages and widgets are built by main.js and widgets/*.js from the layout designed in the agent's settings page. -->
@@ -28,7 +38,9 @@
 <div id="pagePauseOverlay" aria-hidden="true"></div>
 
 <div id="overview" hidden>
-  <div class="ov-head"><span data-i18n="panel.allPages">All pages</span> <small data-i18n="panel.overviewHint">tap one to jump · volume keys flip pages · long-press a page to come back here</small><span id="ovPcs"></span><button class="ov-pc" id="ovRules" hidden></button><button class="ov-pc" id="ovAod" hidden></button><button class="ov-pc" id="ovBridge" hidden></button><button class="ov-pc" id="ovConn" hidden></button></div>
+  <div class="ov-head"><span data-i18n="panel.allPages">All pages</span> <small data-i18n="panel.overviewHint">tap one to jump · volume keys flip pages · long-press a page to come back here</small><button class="ov-pc" id="ovRules" hidden></button><button class="ov-pc" id="ovAod" hidden></button><button class="ov-pc" id="ovBridge" hidden></button><button class="ov-pc" id="ovPhoneMedia" hidden></button><button class="ov-pc" id="ovConn" hidden></button><button class="ov-pc" id="ovGfx" hidden></button></div>
+  <div id="ovPcs" class="ov-pcs" hidden></div>
+  <div id="ovGfxMenu" class="ov-pcs" hidden></div>
   <div id="ovGrid"></div>
 </div>
 
@@ -170,17 +182,26 @@
     window.__pbFail('REJECT ' + ((r && (r.stack || r.message)) || String(r)));
   });
   // main.js sets __pbUp at the end of its boot: a panel that rendered nothing by now never got there.
-  // A slow module graph can still arrive after this fires. The flag turning true means the message is stale, so
-  // take it back instead of leaving a working panel reporting a failure for the rest of the session.
-  setTimeout(function () {
+  // A slow phone (8.7 MB of script, no code cache) can take longer than 8 s just to load and compile the module graph
+  // (#1652), and a page that is still loading, or hidden, has not failed yet: check again every 2 s, up to 40 s of
+  // visible time for a page that stays unfinished. It is reported at once when the page has finished loading and
+  // __pbUp is still false. A slow module graph can still arrive after this fires. The flag turning true means the
+  // message is stale, so take it back instead of leaving a working panel reporting a failure for the rest of the session.
+  var bootStart = Date.now(), bootLast = bootStart, bootSeen = 0;
+  function bootCheck() {
     if (window.__pbUp || window.__pbTooOld) return;
-    window.__pbFail('the panel did not finish booting in 8s\nUA: ' + navigator.userAgent);
+    var now = Date.now();
+    if (!document.hidden) bootSeen += now - bootLast; // time with the page hidden does not count against the cap
+    bootLast = now;
+    if (document.hidden || (document.readyState !== 'complete' && bootSeen < 40000)) { setTimeout(bootCheck, 2000); return; }
+    window.__pbFail('the panel did not finish booting in ' + Math.round((now - bootStart) / 1000) + 's\nUA: ' + navigator.userAgent);
     var watch = setInterval(function () {
       if (!window.__pbUp) return;
       clearInterval(watch);
       window.__pbClear('the panel did not finish booting');
     }, 500);
-  }, 8000);
+  }
+  setTimeout(bootCheck, 8000);
 })();
 </script>
 <script src="compat.js"></script>
@@ -196,6 +217,7 @@
 <script src="locale-cs.js"></script>
 <script src="locale-ro.js"></script>
 <script src="locale-ar.js"></script>
+<script src="locale-fa.js"></script>
 <script src="locale-zh-Hant.js"></script>
 <script src="locale-workbuddy.js"></script>
 <script src="locale-zz-night.js"></script>
@@ -203,26 +225,41 @@
 <script src="locale-zz-network-scale.js"></script>
 <script src="locale-zz-pixel-shift.js"></script>
 <script src="locale-zz-artwork-fit.js"></script>
+<script src="locale-zz-media-volume.js"></script>
+<script src="locale-zz-page-button-titles.js"></script>
+<script src="locale-zz-html-swipe.js"></script>
 <script src="locale-zz-music-visualizer.js"></script>
 <script src="locale-zz-prayer.js"></script>
 <script src="locale-zz-bambu.js"></script>
 <script src="locale-zz-torch.js"></script>
+<script src="locale-zz-rule-conditions.js"></script>
+<script src="locale-zz-rule-sentence.js"></script>
+<script src="locale-zz-colorscheme.js"></script>
+<script src="locale-zz-windowslock.js"></script>
 <script src="locale-zz-klipper.js"></script>
 <script src="locale-zz-octoprint.js"></script>
 <script src="locale-zz-websites.js"></script>
 <script src="locale-zz-trello.js"></script>
+<script src="locale-zz-gitea.js"></script>
+<script src="locale-zz-mail.js"></script>
+<script src="locale-zz-jellyfin.js"></script>
 <script src="locale-zz-computertime.js"></script>
+<script src="locale-zz-computernotifications.js"></script>
 <script src="locale-zz-pagepicture.js"></script>
 <script src="locale-zz-changelog.js"></script>
 <script src="locale-zz-ghstars.js"></script>
+<script src="locale-zz-hermes.js"></script>
 <script src="locale-zz-spectrum-source.js"></script>
 <script src="locale-zz-clipboard.js"></script>
 <script src="locale-zz-appupdate.js"></script>
 <script src="locale-zz-microphone-mute.js"></script>
+<script src="locale-zz-listen-keep.js"></script>
+<script src="locale-zz-second-brain.js"></script>
 <script src="locale-zz-discord-bar.js"></script>
 <script src="locale-zz-ghnotes.js"></script>
 <script src="locale-zz-phoneapps.js"></script>
 <script src="locale-zz-wifiadb.js"></script>
+<script src="locale-zz-phonechoice.js"></script>
 <script src="locale-zz-tones.js"></script>
 <script src="locale-zz-pet.js"></script>
 <script src="locale-zz-spotify.js"></script>
@@ -230,6 +267,20 @@
 <script src="locale-zz-screen-camera.js"></script>
 <script src="locale-zz-customfont.js"></script>
 <script src="locale-zz-tab-camera.js"></script>
+<script src="locale-zz-phone-access.js"></script>
+<script src="locale-zz-lan-extra-hosts.js"></script>
+<script src="locale-zz-stack-attention.js"></script>
+<script src="locale-zz-high-risk-tap.js"></script>
+<script src="locale-zz-media-artwork.js"></script>
+<script src="locale-zz-media-source.js"></script>
+<script src="locale-zz-pc-look.js"></script>
+<script src="locale-zz-camera-enlarge.js"></script>
+<script src="locale-zz-phonequeue.js"></script>
+<script src="locale-zz-browser-panel.js"></script>
+<script src="locale-zz-plugins.js"></script>
+<script src="locale-zz-safe-graphics.js"></script>
+<script src="locale-zz-widget-list.js"></script>
+<script src="locale-zz-setup-guide.js"></script>
 <script src="i18n.js"></script>
 <script src="icons.js"></script>
 <script type="module" src="main.js"></script>

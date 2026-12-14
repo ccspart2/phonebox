@@ -142,3 +142,46 @@ internal sealed class NvidiaIdle(int idleReadings = 10, TimeSpan? retryAfter = n
     /// <summary>A new stream starts counting from zero.</summary>
     public void Restart() => _idle = 0;
 }
+
+/// <summary>
+/// When nvidia-smi is tried again after a failed start (#1620). On a computer without it (no NVIDIA driver: Process.Start
+/// fails with "file not found") each try costs a search of every PATH folder and two exceptions, so it waits
+/// <see cref="MissingMs"/> instead of <see cref="FailedMs"/>; an NVIDIA adapter showing up in the OS's own GPU list (an
+/// eGPU plugged in, a driver installed) makes it try again at once. A running agent keeps the PATH it started with, so a
+/// PATH change is not watched. Any other failure keeps the short wait.
+/// </summary>
+internal sealed class NvidiaRetry(Func<long>? clock = null)
+{
+    public const long FailedMs = 10_000;
+    public const long MissingMs = 600_000;
+    private readonly Func<long> _now = clock ?? (() => Environment.TickCount64);
+    private long _notBefore = long.MinValue;
+    private bool _missing;
+    private bool _sawNvidia;
+
+    /// <summary>Whether to start nvidia-smi now; <paramref name="nvidiaListed"/>: the OS lists an NVIDIA adapter now.</summary>
+    public bool Due(bool nvidiaListed)
+    {
+        // only an adapter that appeared after the miss counts: one listed all along didn't help nvidia-smi start
+        var appeared = nvidiaListed && !_sawNvidia;
+        _sawNvidia = nvidiaListed;
+        if (_missing && appeared) { _missing = false; _notBefore = long.MinValue; }
+        return _now() >= _notBefore;
+    }
+
+    /// <summary>nvidia-smi could not start, or it stopped: <paramref name="error"/> is why (null when it just ended).</summary>
+    public void Failed(Exception? error)
+    {
+        _missing = IsMissing(error);
+        _notBefore = _now() + (_missing ? MissingMs : FailedMs);
+    }
+
+    /// <summary>nvidia-smi gave a reading: a later failure starts from the short wait again.</summary>
+    public void Succeeded() { _missing = false; _notBefore = long.MinValue; }
+
+    public bool Missing => _missing;
+
+    /// <summary>The start failed because there is no such program (ERROR_FILE_NOT_FOUND on Windows, ENOENT elsewhere).</summary>
+    internal static bool IsMissing(Exception? error) =>
+        error is System.ComponentModel.Win32Exception { NativeErrorCode: 2 };
+}

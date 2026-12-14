@@ -11,6 +11,9 @@
     <string name="pair_failed_code">%1$s nie zaakceptował kodu: działa on tylko raz i przez 5 minut. Rozpocznij ponownie parowanie na komputerze.</string>
     <string name="pair_failed_answer">%1$s odpowiedział %2$d .</string>
     <string name="pair_failed_certificate">Komputer ma inny certyfikat niż kod QR. Rozpocznij parowanie ponownie.</string>
+    <string name="pair_paste">Wklej link do parowania</string>
+    <string name="pair_paste_empty">W schowku nie ma linku do parowania. Na komputerze wybierz “Skopiuj link do parowania”, wyślij link na ten telefon, skopiuj go tutaj i spróbuj ponownie.</string>
+    <string name="pair_paste_invalid">Schowek nie zawiera pełnego linku do parowania PhoneBox. Skopiuj cały link jeszcze raz i spróbuj ponownie.</string>
     <string name="ok">OK</string>
     <string name="webview_failed">Panel nie może działać na tym telefonie: Android nie zdołał uruchomić WebView. Niektóre telefony z Androidem 5 nie obsługują wersji WebView, których potrzebuje PhoneBox.</string>
     <string name="bridge_title">Most telefonu</string>
@@ -51,4 +54,5 @@
     <string name="bridge_last_failed">Ostatnie powiadomienie nie dotarło na Maca; jest przechowywane przez dwie minuty</string>
     <string name="bridge_access_idle">Dostęp do powiadomień jest dozwolony, ale Android nie uruchomił jeszcze nasłuchu. Otwórz ten ekran ponownie lub sprawdź ustawienie baterii PhoneBox.</string>
     <string name="no_clock_app">Nie znaleziono aplikacji zegara</string>
+    <string name="safe_graphics_on">PhoneBox zawiesił się dwa razy w ciągu 15 minut, prawdopodobnie przez sterownik grafiki tego telefonu. Teraz używa bezpiecznej grafiki (bez rozmycia i efektów szkła). Możesz to zmienić w sekcji Grafika w przeglądzie stron.</string>
 </resources>

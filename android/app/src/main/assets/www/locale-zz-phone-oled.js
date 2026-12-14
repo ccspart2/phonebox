@@ -631,5 +631,32 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Load": "負載",
       "CPU hardware": "CPU 硬體"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.oled.perDeviceHint": "جابه‌جایی پیکسل و مدت کم‌نور شدن در زمان بیکاری را برای هر دستگاه در تنظیمات › گوشی‌ها تنظیم کنید.",
+      "s.phones.idleDim": "کم‌نور شدن هنگام بیکاری (دقیقه)",
+      "s.phones.idleDimHint": "0 = هرگز؛ خالی = همانند همه دستگاه‌ها",
+      "s.phones.pixelShift": "جابه‌جایی پیکسل",
+      "s.phones.on": "روشن",
+      "s.phones.off": "خاموش"
+    },
+    "panel": {
+      "GPU memory card": "کارت حافظه GPU",
+      "Double-click for CPU hardware details": "برای جزئیات سخت‌افزار CPU دوبار بزنید",
+      "Close CPU details": "بستن جزئیات CPU",
+      "CPU load": "بار CPU",
+      "Not reported": "گزارش نشده",
+      "Unavailable": "در دسترس نیست",
+      "CPU package power": "توان کل پکیج CPU",
+      "CPU cores power": "توان هسته‌های CPU",
+      "CPU core voltage": "ولتاژ هسته CPU",
+      "Highest core load": "بیشترین بار هسته",
+      "Per-core readings": "مقادیر هر هسته",
+      "Core": "هسته",
+      "Clock": "فرکانس",
+      "Load": "بار",
+      "CPU hardware": "سخت‌افزار CPU"
+    }
   }
 }));

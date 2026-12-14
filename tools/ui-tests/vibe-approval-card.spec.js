@@ -65,3 +65,21 @@ test('an ordinary Vibe question answers on the first tap', async ({ page }) => {
   await expect(prompt).toBeHidden();
   await expect(await pendingCount(page)).toBe(0);
 });
+
+test('turning off confirmHighRiskSecondTap lets a high-risk Vibe approve go on the first tap', async ({ page }) => {
+  await page.goto('/panel/');
+  await expect(page.locator('.w').first()).toBeVisible();
+  await page.evaluate(async () => {
+    const { cfg } = await import('/panel/main.js');
+    cfg.display = { ...cfg.display, confirmHighRiskSecondTap: false };
+  });
+  const prompt = page.locator('#approval');
+
+  await page.evaluate((card) => window.PhoneBoxDemo.ask(card), VIBE_APPROVAL);
+  await expect(prompt).toBeVisible();
+  await expect(page.locator('#apRisk')).toBeVisible(); // banner stays
+  const permanent = prompt.locator('.ap-opt').nth(2);
+  await permanent.click();
+  await expect(prompt).toBeHidden();
+  await expect(await pendingCount(page)).toBe(0);
+});

@@ -69,6 +69,64 @@ test('Exit AOD brings the page back and stays off', async ({ page }) => {
   expect(await page.evaluate(() => localStorage.getItem('aod'))).toBe('false');
 });
 
+test('a remote leaves AOD: the centre button shows the way out, a second press takes it (#1321)', async ({ page }) => {
+  await open(page);
+  await turnOn(page);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#nAodExit')).toBeVisible();
+  await expect(page.locator('#nAodExit')).toBeFocused();
+  await expect(night(page)).toHaveClass(NIGHT);
+  await page.keyboard.press('Enter');
+  await expect(night(page)).not.toHaveClass(NIGHT);
+  expect(await page.evaluate(() => localStorage.getItem('aod'))).toBe('false');
+});
+
+test('an arrow key shows the way out without leaving AOD or turning the page (#1321)', async ({ page }) => {
+  await open(page);
+  await turnOn(page);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#nAodExit')).toBeFocused();
+  await expect(page.locator('#overview')).toBeHidden();
+  await expect(night(page)).toHaveClass(NIGHT);
+});
+
+test('Escape or Back shows the way out, then leaves AOD (#1321)', async ({ page }) => {
+  await open(page);
+  await turnOn(page);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#nAodExit')).toBeVisible();
+  await expect(page.locator('#overview')).toBeHidden();
+  await expect(night(page)).toHaveClass(NIGHT);
+  await page.keyboard.press('Escape');
+  await expect(night(page)).not.toHaveClass(NIGHT);
+  await expect(page.locator('#overview')).toBeHidden();
+
+  await turnOn(page);
+  await page.evaluate(() => window.onAndroidBack());
+  await expect(page.locator('#nAodExit')).toBeVisible();
+  await expect(night(page)).toHaveClass(NIGHT);
+  await page.evaluate(() => window.onAndroidBack());
+  await expect(night(page)).not.toHaveClass(NIGHT);
+});
+
+test('a permission prompt over AOD keeps Enter for its own buttons (#1321)', async ({ page }) => {
+  await open(page);
+  await turnOn(page);
+  await page.evaluate(() => {
+    const approval = document.getElementById('approval');
+    approval.hidden = false;
+    const button = document.createElement('button');
+    button.id = 'testDeny';
+    button.addEventListener('click', () => { window.__answered = true; });
+    approval.append(button);
+    button.focus();
+  });
+  await expect(page.locator('#testDeny')).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => window.__answered === true)).toBe(true);
+  await expect(page.locator('#nAodExit')).not.toBeFocused();
+});
+
 test('AOD is kept across a reload of the panel', async ({ page }) => {
   await open(page);
   await turnOn(page);

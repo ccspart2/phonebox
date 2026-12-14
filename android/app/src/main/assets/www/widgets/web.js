@@ -1,6 +1,6 @@
 import { $, API, I18n, LOCALE, PANEL_HEADERS, ago, api, h, haptic, icon, safeFetch, sizeCanvas, store, t, tick, toast, tp } from '../main.js';
 import { W } from '../registry.js';
-import { cached, every, fmtNum, fresh, lines, pctSpan, sparkLine } from './helpers.js';
+import { cached, cachedDaily, cachedText, dailyFresh, every, fmtNum, fresh, lines, pctSpan, sparkLine } from './helpers.js';
 
 // ---------------------------------------------------------------- the internet
 W.hackernews = {
@@ -126,34 +126,334 @@ W.feeds = {
 W.exchange = {
   needs: ['tick'],
   create(box, { o }) {
-    const base = (o.base || 'EUR').toUpperCase();
-    const syms = lines(o.symbols, ['TRY', 'USD', 'GBP']).map((s) => s.toUpperCase()).slice(0, 8);
+    const base = (o.base || 'EUR').trim().toUpperCase();
+    const syms = [...new Set(lines(o.symbols, ['TRY', 'USD', 'GBP']).map((s) => s.toUpperCase()).filter((s) => /^[A-Z]{3}$/.test(s)))].slice(0, 8);
+    const useCbr = o.cbr === true;
+    const useBcra = o.bcra === true;
+    const useBanrep = o.banrep === true;
+    let alive = true;
     const list = h('div', 'fx-list', h('div', 'empty', t('w.loading')));
-    box.append(h('div', 'w-title', `1 ${base}`, h('span', 'w-sub', '')), list);
+    const subtitle = h('span', 'w-sub', '');
+    box.append(h('div', 'w-title', `1 ${base}`, subtitle), list);
+
+    const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const dateRange = () => ({ fromDate: isoDate(new Date(Date.now() - 31 * 864e5)), toDate: isoDate(new Date()) });
+    const cbrDate = (s) => {
+      const [y, m, d] = s.split('-');
+      return `${d}/${m}/${y}`;
+    };
+    const number = (v) => {
+      if (typeof v === 'number') return v;
+      if (typeof v !== 'string') return NaN;
+      return Number(v.replace(/\s/g, '').replace(',', '.'));
+    };
+    const xmlDoc = (text) => {
+      const doc = new DOMParser().parseFromString(text, 'application/xml');
+      if (doc.querySelector('parsererror')) throw new Error('Invalid XML');
+      return doc;
+    };
+    const childText = (node, name) => node.getElementsByTagName(name)[0]?.textContent?.trim() || '';
+    const parseCbrCurrencies = (text) => {
+      const doc = xmlDoc(text), ids = {};
+      for (const item of doc.getElementsByTagName('Item')) {
+        const iso = childText(item, 'ISO_Char_Code').toUpperCase();
+        const id = item.getAttribute('ID');
+        if (iso && id) ids[iso] = id;
+      }
+      if (!Object.keys(ids).length) throw new Error('CBR currency directory is empty');
+      return ids;
+    };
+    const parseCbrHistory = (text) => {
+      const doc = xmlDoc(text);
+      const records = [...doc.getElementsByTagName('Record')];
+      const history = records.map((r) => {
+        const [d, m, y] = (r.getAttribute('Date') || '').split('.');
+        const nominal = number(childText(r, 'Nominal'));
+        const value = number(childText(r, 'Value'));
+        return { date: `${y}-${m}-${d}`, rate: Number.isFinite(nominal) && nominal > 0 && Number.isFinite(value) && value > 0 ? value / nominal : NaN };
+      }).filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.date) && Number.isFinite(p.rate) && p.rate > 0)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      if (!records.length || !history.length) throw new Error('CBR history is empty or invalid');
+      return history;
+    };
+    const cbrIds = async () => {
+      const data = await cachedDaily('fx:cbr:directory', 'https://www.cbr.ru/scripts/XML_valFull.asp', 'text', parseCbrCurrencies);
+      return parseCbrCurrencies(data);
+    };
+    const cbrSeries = async (currency) => {
+      const { fromDate, toDate } = dateRange();
+      const ids = await cbrIds();
+      if (!alive) return null;
+      const id = ids[currency];
+      if (!id) throw new Error(`CBR has no ISO mapping for ${currency}`);
+      const url = `https://www.cbr.ru/scripts/XML_dynamic.asp?date_req1=${encodeURIComponent(cbrDate(fromDate))}&date_req2=${encodeURIComponent(cbrDate(toDate))}&VAL_NM_RQ=${encodeURIComponent(id)}`;
+      const data = await cachedDaily(`fx:cbr:${currency}`, url, 'text', parseCbrHistory);
+      return parseCbrHistory(data);
+    };
+    const parseBcraHistory = (data, currency = 'ARS') => {
+      if (!data || !Array.isArray(data.results)) throw new Error('Invalid BCRA response');
+      const history = data.results.map((day) => {
+        const details = day.detalle || [];
+        // /Cotizaciones/USD identifies the requested USD quote; tipoCotizacion is ARS per USD.
+        const detail = details.find((x) => String(x.codigoMoneda || '').toUpperCase() === 'USD');
+        if (!detail) throw new Error('BCRA USD quote is missing');
+        // Cotizaciones/USD reports ARS per USD in tipoCotizacion.
+        const rate = currency === 'ARS' ? number(detail?.tipoCotizacion) : number(detail?.tipoPase);
+        return { date: day.fecha, rate };
+      }).filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.date) && Number.isFinite(p.rate) && p.rate > 0)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      if (!history.length) throw new Error('BCRA history is empty or invalid');
+      return history;
+    };
+    // BCRA validates fechaHasta against the calendar date in Argentina, not the
+    // device's local date. A phone ahead of Argentina (e.g. UTC+7) can otherwise
+    // request tomorrow and receive "La fecha no puede ser mayor al día actual".
+    const bcraDateRange = () => {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+      }).formatToParts(new Date());
+      const part = (type) => parts.find((item) => item.type === type)?.value || '';
+      const toDate = `${part('year')}-${part('month')}-${part('day')}`;
+      const [year, month, day] = toDate.split('-').map(Number);
+      const from = new Date(Date.UTC(year, month - 1, day) - 31 * 864e5);
+      const fromDate = `${from.getUTCFullYear()}-${String(from.getUTCMonth() + 1).padStart(2, '0')}-${String(from.getUTCDate()).padStart(2, '0')}`;
+      return { fromDate, toDate };
+    };
+    const bcraSeries = async () => {
+      const { fromDate, toDate } = bcraDateRange();
+      const url = `https://api.bcra.gob.ar/estadisticascambiarias/v1.0/Cotizaciones/USD?fechaDesde=${fromDate}&fechaHasta=${toDate}`;
+      const data = await cachedDaily('fx:bcra:USD', url, 'json', (data) => parseBcraHistory(data, 'ARS'));
+      return parseBcraHistory(data, 'ARS');
+    };
+    const parseCsv = (text) => {
+      const rows = [];
+      let row = [], cell = '', quoted = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (ch === '"' && quoted && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') quoted = !quoted;
+        else if (ch === ',' && !quoted) { row.push(cell); cell = ''; }
+        else if ((ch === '\n' || ch === '\r') && !quoted) {
+          if (cell || row.length) { row.push(cell); rows.push(row); }
+          row = []; cell = '';
+          if (ch === '\r' && text[i + 1] === '\n') i++;
+        } else cell += ch;
+      }
+      if (cell || row.length) { row.push(cell); rows.push(row); }
+      return rows;
+    };
+    const parseBanrepHistory = (text) => {
+      const rows = parseCsv(String(text).replace(/^\uFEFF/, ''));
+      if (rows.length < 2) throw new Error('Empty BanRep response');
+      const headers = rows[0].map((v) => v.trim().toLowerCase().replace(/^\ufeff/, ''));
+      const dateIndex = headers.findIndex((v) => ['fecha', 'time_period', 'time period', 'periodo'].includes(v));
+      const valueIndex = headers.findIndex((v) => ['valor', 'obs_value', 'obs value', 'observation_value'].includes(v));
+      if (dateIndex < 0 || valueIndex < 0) throw new Error(`Unknown BanRep CSV schema: ${headers.join(',')}`);
+      const history = rows.slice(1).map((r) => ({ date: String(r[dateIndex] || '').trim(), rate: number(r[valueIndex]) }))
+        .filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.date) && Number.isFinite(p.rate) && p.rate > 0)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      if (!history.length) throw new Error('BanRep history is empty or invalid');
+      return history;
+    };
+    const banrepSeries = async () => {
+      const { fromDate, toDate } = dateRange();
+      const url = `https://totoro.banrep.gov.co/sdmx/rest/data/BANREP.CIE,DF_TRM,1.0/?startPeriod=${fromDate}&endPeriod=${toDate}&dimensionAtObservation=TIME_PERIOD&detail=full&format=csv`;
+      // TRM is a daily fixing, but the API can publish/revise the latest observation during the day.
+      // A per-device once-a-day cache let desktop preview and Android retain different latest fixings.
+      // Use a short bounded cache and include the requested date range so both clients refresh promptly.
+      const data = await cachedText('fx:banrep:TRM', url, 60 * 60_000, parseBanrepHistory);
+      return { history: parseBanrepHistory(data.text), fresh: fresh(data) };
+    };
+    const toMap = (series) => new Map(series.map((p) => [p.date, p.rate]));
     const load = every(60 * 60_000, async () => {
-      try {
-        const from = new Date(Date.now() - 31 * 864e5).toISOString().slice(0, 10);
-        const d = await cached(`fx:${base}:${syms}`, `https://api.frankfurter.dev/v1/${from}..?base=${base}&symbols=${syms.join(',')}`, 60 * 60_000);
-        const days = Object.keys(d.rates || {}).sort();
-        if (!days.length) {
-          box.querySelector('.w-sub').textContent = '';
-          list.replaceChildren(h('div', 'empty', t('w.ratesUnavailable')));
-          return false;
+      if (!alive) return false;
+      const currencies = [...new Set([base, ...syms])];
+      const series = new Map();
+      const sourceFor = new Map();
+      const observationDateFor = new Map();
+      const failures = new Set();
+      let retryNeeded = false;
+      const usdMap = new Map();
+      const valueAt = (map, date) => {
+        if (map === usdMap) return 1;
+        let value;
+        for (const [day, rate] of map) {
+          if (day > date) break;
+          value = rate;
         }
-        box.querySelector('.w-sub').textContent = tp('ECB · ') + days[days.length - 1];
-        list.replaceChildren(...syms.map((s) => {
-          const series = days.map((k) => d.rates[k]?.[s]).filter((v) => Number.isFinite(v) && v > 0);
-          const last = series[series.length - 1], prev = series[series.length - 2];
-          const change = prev === undefined ? h('span', 'chg', '—') : pctSpan(((last - prev) / prev) * 100);
-          const c = h('canvas', 'fx-sp');
-          const row = h('div', 'fx-i', h('b', null, s), h('span', 'fx-v', fmtNum(last)), change, c);
-          requestAnimationFrame(() => sparkLine(c, series, last >= series[0] ? '#22c55e' : '#ef4444'));
-          return row;
-        }));
-        return fresh(d);
-      } catch (_) { list.replaceChildren(h('div', 'empty', t('w.ratesUnavailable'))); return false; }
+        return value;
+      };
+      series.set('USD', usdMap);
+      sourceFor.set('USD', 'USD');
+
+      const renderRows = () => {
+      const allDates = [...new Set([...series.values()].flatMap((map) => [...map.keys()]))].sort();
+      const rows = [];
+      const sources = new Set();
+      if (![...series.values()].some((map) => map.size > 0)
+        && currencies.some((currency) => currency !== 'USD')
+        && currencies.filter((currency) => currency !== 'USD').every((currency) => !['RUB', 'ARS', 'COP'].includes(currency))) {
+        if (alive) { list.replaceChildren(h('div', 'empty', t('w.ratesUnavailable'))); subtitle.textContent = ''; }
+        return;
+      }
+      for (const symbol of syms) {
+        const baseMap = series.get(base), quoteMap = series.get(symbol);
+        const points = [];
+        if (baseMap && quoteMap) {
+          for (const date of allDates) {
+            const baseUsd = valueAt(baseMap, date);
+            const quoteUsd = valueAt(quoteMap, date);
+            if (Number.isFinite(baseUsd) && baseUsd > 0 && Number.isFinite(quoteUsd) && quoteUsd > 0) {
+              points.push({ date, rate: baseUsd / quoteUsd });
+            }
+          }
+        }
+        const last = points[points.length - 1]?.rate;
+        // Compare only dates when both legs have a fresh observation. Carrying one
+        // currency forward across dates published only by the other can make unrelated
+        // pairs inherit the same percentage change (especially when RUB is the base).
+        // USD is the fixed reference leg, so the other currency's observation dates apply.
+        let pairDates = [];
+        if (baseMap && quoteMap) {
+          if (baseMap === usdMap) pairDates = [...quoteMap.keys()];
+          else if (quoteMap === usdMap) pairDates = [...baseMap.keys()];
+          else {
+            const quoteDates = new Set(quoteMap.keys());
+            pairDates = [...baseMap.keys()].filter((date) => quoteDates.has(date));
+          }
+          pairDates.sort();
+        }
+        const pairPoints = [];
+        for (const date of pairDates) {
+          const baseUsd = valueAt(baseMap, date);
+          const quoteUsd = valueAt(quoteMap, date);
+          if (Number.isFinite(baseUsd) && baseUsd > 0 && Number.isFinite(quoteUsd) && quoteUsd > 0) {
+            pairPoints.push(baseUsd / quoteUsd);
+          }
+        }
+        const pairLast = pairPoints[pairPoints.length - 1];
+        const pairPrev = pairPoints[pairPoints.length - 2];
+        const change = Number.isFinite(pairLast) && Number.isFinite(pairPrev) && pairPrev !== 0
+          ? pctSpan(((pairLast - pairPrev) / pairPrev) * 100)
+          : h('span', 'chg', '—');
+        const values = pairPoints;
+        const canvas = h('canvas', 'fx-sp');
+        const row = h('div', 'fx-i', h('b', null, symbol), h('span', 'fx-v', fmtNum(last)), change, canvas);
+        const pairSources = [base, symbol].filter((currency) => sourceFor.has(currency) && sourceFor.get(currency) !== 'USD')
+          .map((currency) => `${sourceFor.get(currency)} · ${observationDateFor.get(currency) || ''}`);
+        const source = points.length ? [...new Set(pairSources)].join(' + ') : '';
+        if (source) sources.add(source);
+        row.title = source || (failures.has(base) || failures.has(symbol) ? tp('Provider disabled or pair unavailable') : tp('No rate data'));
+        if (values.length > 1) requestAnimationFrame(() => sparkLine(canvas, values, last >= values[0] ? '#22c55e' : '#ef4444'));
+        rows.push(row);
+      }
+      if (!alive) return;
+      list.replaceChildren(...(rows.length ? rows : [h('div', 'empty', t('w.ratesUnavailable'))]));
+      subtitle.textContent = [...sources].join(' | ') || '';
+      };
+
+
+
+      const required = currencies.filter((currency) => currency !== 'USD');
+      const ordinary = required.filter((currency) => !['RUB', 'ARS', 'COP'].includes(currency));
+      if (ordinary.length) {
+        try {
+          const { fromDate } = dateRange();
+          const url = `https://api.frankfurter.dev/v1/${fromDate}..?base=USD&symbols=${ordinary.join(',')}`;
+          let data;
+          try {
+            data = await cached(`fx:USD:${ordinary.sort().join(',')}`, url, 60 * 60_000);
+          } catch (error) {
+            // Older versions cached rates in the widget's original base-currency format.
+            // Convert that legacy history to USD-relative rates instead of treating it as a USD response.
+            const legacy = store.get(`nc:fx:${base}:${syms}`, null);
+            const legacyRates = legacy?.data?.rates;
+            if (!legacyRates) throw error;
+            if (base === 'USD') data = legacy.data;
+            else {
+              const rates = {};
+              // A widget that lists neither USD nor a central-bank currency cached no USD quote. Its pairs are all
+              // between the base and the ordinary currencies, so the base stands in for USD: the ratios between them,
+              // which are all the rows show, come out the same. Nothing USD-relative is made up for any other case.
+              const baseBridge = !currencies.includes('USD') && ordinary.length === required.length;
+              for (const date of Object.keys(legacyRates).sort()) {
+                const quoted = Number(legacyRates[date]?.USD);
+                const usdPerBase = Number.isFinite(quoted) && quoted > 0 ? quoted : baseBridge ? 1 : NaN;
+                if (!Number.isFinite(usdPerBase) || usdPerBase <= 0) continue;
+                const dayRates = {};
+                for (const currency of ordinary) {
+                  const unitsPerBase = currency === base ? 1 : Number(legacyRates[date]?.[currency]);
+                  if (Number.isFinite(unitsPerBase) && unitsPerBase > 0) dayRates[currency] = unitsPerBase / usdPerBase;
+                }
+                if (Object.keys(dayRates).length) rates[date] = dayRates;
+              }
+              if (!Object.keys(rates).length) throw error;
+              data = { rates };
+            }
+            retryNeeded = true;
+          }
+          if (!alive) return false;
+          if (!fresh(data)) retryNeeded = true;
+          const dates = Object.keys(data?.rates || {}).sort();
+          for (const currency of ordinary) {
+            const map = new Map();
+            for (const date of dates) {
+              const unitsPerUsd = Number(data.rates[date]?.[currency]);
+              if (Number.isFinite(unitsPerUsd) && unitsPerUsd > 0) map.set(date, 1 / unitsPerUsd);
+            }
+            if (map.size) {
+              const dates = [...map.keys()];
+              series.set(currency, map);
+              sourceFor.set(currency, 'ECB');
+              observationDateFor.set(currency, dates[dates.length - 1]);
+            }
+            else { failures.add(currency); retryNeeded = true; }
+          }
+        } catch (_) { ordinary.forEach((currency) => failures.add(currency)); retryNeeded = true; }
+      }
+      if (!alive) return false;
+
+      if (currencies.includes('RUB') && useCbr) {
+        try {
+          const history = await cbrSeries('USD');
+          if (!alive) return false;
+          if (!dailyFresh('fx:cbr:directory') || !dailyFresh('fx:cbr:USD')) retryNeeded = true;
+          const map = toMap((history || []).map((p) => ({ date: p.date, rate: 1 / p.rate })));
+          if (map.size) { series.set('RUB', map); sourceFor.set('RUB', 'CBR'); observationDateFor.set('RUB', history[history.length - 1]?.date); } else { failures.add('RUB'); retryNeeded = true; }
+        } catch (_) { failures.add('RUB'); retryNeeded = true; }
+      } else if (currencies.includes('RUB')) failures.add('RUB');
+      if (!alive) return false;
+
+      if (currencies.includes('ARS') && useBcra) {
+        try {
+          const history = await bcraSeries();
+          if (!alive) return false;
+          if (!dailyFresh('fx:bcra:USD')) retryNeeded = true;
+          const map = toMap(history.map((p) => ({ date: p.date, rate: 1 / p.rate })));
+          if (map.size) { series.set('ARS', map); sourceFor.set('ARS', 'BCRA'); observationDateFor.set('ARS', history[history.length - 1]?.date); } else { failures.add('ARS'); retryNeeded = true; }
+        } catch (_) { failures.add('ARS'); retryNeeded = true; }
+      } else if (currencies.includes('ARS')) failures.add('ARS');
+      if (!alive) return false;
+
+      if (currencies.includes('COP') && useBanrep) {
+        try {
+          const result = await banrepSeries();
+          if (!alive) return false;
+          if (!result.fresh) retryNeeded = true;
+          const history = result.history;
+          const map = toMap(history.map((p) => ({ date: p.date, rate: 1 / p.rate })));
+          if (map.size) { series.set('COP', map); sourceFor.set('COP', 'TRM'); observationDateFor.set('COP', history[history.length - 1]?.date); } else { failures.add('COP'); retryNeeded = true; }
+        } catch (_) { failures.add('COP'); retryNeeded = true; }
+      } else if (currencies.includes('COP')) failures.add('COP');
+      if (!alive) return false;
+      // Match the original Exchange widget: render once, after all requested rate sources have settled.
+      // Keep the previous DOM visible while providers load so optional currencies never flash as unavailable.
+      renderRows();
+
+      return !retryNeeded;
     });
-    return { update: load };
+    return { update: load, destroy() { alive = false; } };
   },
 };
 

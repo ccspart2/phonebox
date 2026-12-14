@@ -338,3 +338,105 @@ test('settings: a browser tab is added with no address, opens its share page, an
   await page.locator('#canvas [title="Camera"]').click();
   await expect(page.locator('#inspector select').first().locator('option', { hasText: 'Browser tab' })).toHaveCount(2);
 });
+
+test('settings: the browser extensions allowed to send a tab start empty and are saved one per line', async ({ page }) => {
+  await show(page, { widget: {}, cameras: [] });
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto('/settings/#general');
+  const box = page.locator('#cameraExtensions');
+  await expect(box).toBeVisible();
+  await expect(box).toHaveValue('');
+  await expect(page.getByText('Browser extensions allowed to send a tab (one ID per line)')).toBeVisible();
+  await box.fill('abcdefghijklmnopabcdefghijklmnop\n\n abcdefghijklmnopabcdefghijklmnop \nponmlkjihgfedcbaponmlkjihgfedcba');
+  await page.locator('#save').click();
+  await expect(page.locator('#save')).toBeDisabled();
+  const saved = await page.evaluate(async () => (await (await fetch('/api/settings')).json()).cameras.extensions);
+  expect(saved).toEqual(['abcdefghijklmnopabcdefghijklmnop', 'ponmlkjihgfedcbaponmlkjihgfedcba']);
+});
+
+// Tap to enlarge (#1628): a tap shows one camera over the whole page, the other cameras stop asking meanwhile, and a
+// second tap (or Back, or Escape) puts the page back as it was, with the others asking again.
+const CAM2 = { id: 'cam000yard0', name: 'Yard', url: 'rtsp://u:p@10.0.0.3/live', transport: 'tcp' };
+const TWO_CAMS = [{ id: 'cams', title: 'Cams', enabled: true, widgets: [
+  { id: 'big', type: 'camera', x: 0, y: 0, w: 6, h: 4, options: { camera: CAM.id, enlarge: true } },
+  { id: 'other', type: 'camera', x: 6, y: 0, w: 6, h: 4, options: { camera: CAM2.id } },
+] }];
+const asked = (page, id) => page.evaluate((id) => window.__camUrls.filter((u) => u.includes('widget=cams%2F' + id)).length, id);
+
+test('tap to enlarge shows one camera over the page, pauses the others and puts the page back', async ({ page }) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await show(page, { cameras: [CAM, CAM2], pages: TWO_CAMS });
+  const big = page.locator('.w.cam-tap');
+  const other = page.locator('.w.cam:not(.cam-tap)');
+  await expect(big.locator('.cam-img.on')).toHaveCount(1);
+  await expect(other.locator('.cam-img.on')).toHaveCount(1);
+  const before = await big.boundingBox();
+
+  await big.click();
+  const view = page.locator('.cam-big');
+  await expect(view).toBeVisible();
+  // the whole page, with the camera's own picture in it, which keeps coming
+  const box = await view.boundingBox();
+  expect(box).toEqual({ x: 0, y: 0, width: 780, height: 360 });
+  await expect(view.locator('.cam-img.on')).toHaveCount(1);
+  await expect(big.locator('.cam-img')).toHaveCount(0);
+  const shown = await view.locator('.cam-img.on').getAttribute('src');
+  await expect.poll(() => view.locator('.cam-img.on').getAttribute('src')).not.toBe(shown);
+  // the other camera stops asking (a request in flight may still finish) and drops its picture
+  await page.waitForTimeout(1200);
+  const paused = await asked(page, 'other');
+  const bigAsked = await asked(page, 'big');
+  await page.waitForTimeout(2500);
+  expect(await asked(page, 'other')).toBe(paused);
+  expect(await asked(page, 'big')).toBeGreaterThan(bigAsked);
+  await expect(other.locator('.cam-img.on')).toHaveCount(0);
+
+  // a second tap puts the page back as it was, and the other camera asks again
+  await view.click();
+  await expect(view).toHaveCount(0);
+  await expect(big.locator('.cam-img')).toHaveCount(2);
+  await expect(big.locator('.cam-img.on')).toHaveCount(1);
+  expect(await big.boundingBox()).toEqual(before);
+  await expect.poll(() => asked(page, 'other'), { timeout: 5000 }).toBeGreaterThan(paused);
+  await expect(other.locator('.cam-img.on')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('Escape and Back put an enlarged camera back without opening the overview', async ({ page }) => {
+  await show(page, { cameras: [CAM, CAM2], pages: TWO_CAMS });
+  const big = page.locator('.w.cam-tap');
+  await expect(big.locator('.cam-img.on')).toHaveCount(1);
+  await big.click();
+  await expect(page.locator('.cam-big')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.cam-big')).toHaveCount(0);
+  await expect(page.locator('#overview')).toBeHidden();
+  await big.click();
+  await expect(page.locator('.cam-big')).toBeVisible();
+  await page.evaluate(() => window.onAndroidBack());
+  await expect(page.locator('.cam-big')).toHaveCount(0);
+  await expect(page.locator('#overview')).toBeHidden();
+  await expect(big.locator('.cam-img.on')).toHaveCount(1);
+});
+
+test('without Tap to enlarge a tap leaves the camera where it is', async ({ page }) => {
+  await show(page, { cameras: [CAM, CAM2], pages: TWO_CAMS });
+  const other = page.locator('.w.cam:not(.cam-tap)');
+  await expect(other.locator('.cam-img.on')).toHaveCount(1);
+  await other.click();
+  await page.waitForTimeout(500);
+  await expect(page.locator('.cam-big')).toHaveCount(0);
+  await expect(other.locator('.cam-img.on')).toHaveCount(1);
+});
+
+test('an enlarged camera goes back when the page changes', async ({ page }) => {
+  await show(page, { cameras: [CAM, CAM2], pages: [...TWO_CAMS,
+    { id: 'home', title: 'Home', enabled: true, widgets: [{ id: 'c', type: 'clock', x: 0, y: 0, w: 6, h: 4, options: {} }] }] });
+  const big = page.locator('.w.cam-tap');
+  await expect(big.locator('.cam-img.on')).toHaveCount(1);
+  await big.click();
+  await expect(page.locator('.cam-big')).toBeVisible();
+  await page.evaluate(() => window.onAndroidKey('next'));
+  await expect(page.locator('.cam-big')).toHaveCount(0);
+  await expect(big.locator('.cam-img')).toHaveCount(2);
+});

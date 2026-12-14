@@ -475,5 +475,25 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Repositories (owner/name, one per line; up to 8)": "儲存庫（擁有者/名稱，每行一個；最多 8 個）",
       "Show the changes": "顯示變化"
     }
+  },
+  "fa": {
+    "strings": {
+      "w.ghstars.title": "ستاره‌های GitHub",
+      "w.ghstars.today": "{n} امروز",
+      "w.ghstars.days": "{n} در {d} روز",
+      "w.ghstars.none": "مخازن را (owner/name) در تنظیمات ویجت فهرست کنید",
+      "w.ghstars.invalid": "مخزن معتبر نیست: از owner/name استفاده کنید",
+      "w.ghstars.notFound": "یافت نشد یا عمومی نیست",
+      "w.ghstars.rateLimited": "محدودیت ساعتی GitHub پر شد؛ بعداً دوباره تلاش می‌کند",
+      "w.ghstars.network": "دسترسی به GitHub ممکن نشد",
+      "w.ghstars.tooMany": "بیش از ۸ مخزن در کل: خوانده نشد",
+      "w.ghstars.other": "GitHub پاسخ مورد انتظار نداد"
+    },
+    "catalog": {
+      "GitHub stars": "ستاره‌های GitHub",
+      "The star counts of the public GitHub repositories you list, with the change since yesterday and over the last week.": "تعداد ستاره‌های مخازن عمومی GitHub که فهرست می‌کنید، همراه با تغییر از دیروز و طی هفته گذشته.",
+      "Repositories (owner/name, one per line; up to 8)": "مخازن (owner/name، در هر خط یکی؛ حداکثر ۸)",
+      "Show the changes": "نمایش تغییرات"
+    }
   }
 }));

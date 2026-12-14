@@ -215,5 +215,14 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.display.finishVibrationLong": "長震動",
       "s.display.finishVibrationHint": "調整震動強度需要相容的 Android 手機。"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.display.finishVibrationPattern": "الگوی لرزش هنگام پایان",
+      "s.display.finishVibrationStrength": "قدرت لرزش هنگام پایان",
+      "s.display.finishVibrationSingle": "تک‌پالس",
+      "s.display.finishVibrationLong": "پالس بلند",
+      "s.display.finishVibrationHint": "تنظیم قدرت لرزش نیازمند گوشی Android سازگار است."
+    }
   }
 }));

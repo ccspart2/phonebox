@@ -27,7 +27,7 @@
     ['screenoff', 'Screen Off', '🌙', '#8b5cf6'], ['lock', 'Lock', '🔒', '#ef4444'], ['settings', 'Settings', '⚙️', '#94a3b8'],
   ].map(([id, label, icon, color]) => ({ id, label, icon, color, cmd: id === 'mute' ? 'builtin:mute' : 'demo', args: null, toggle: false }));
   const PAGES = ['home', 'dashboard', 'ai', 'work', 'system', 'procs', 'deck', 'music', 'status', 'ambient', 'world', 'daily', 'markets', 'feeds', 'focus', 'calm', 'clock', 'automation', 'planner', 'nightstand', 'weekend', 'focuswork',
-    'codexbar', 'devops', 'audio-deck', 'stream-deck', 'meeting-deck', 'development-deck', 'music-deck', 'system-deck', 'desktop', 'music-visualizer'];
+    'codexbar', 'devops', 'audio-deck', 'stream-deck', 'meeting-deck', 'development-deck', 'music-deck', 'system-deck', 'desktop', 'music-visualizer', 'hermes', 'second-brain'];
 
   let catalog = null;
   async function loadCatalog() {
@@ -44,7 +44,7 @@
   async function loadConfig() {
     let c = store.get('pb-demo-config', null);
     if (c) return c;
-    const { templates } = await loadCatalog();
+    const { templates, widgets } = await loadCatalog();
     // A tab can save a layout while the first catalog request is still pending.
     c = store.get('pb-demo-config', null);
     if (c) return c;
@@ -68,7 +68,7 @@
       deviceSerial: null, adbPath: null,
       weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
       night: { enabled: false, start: '00:30', end: '07:30', brightness: 0.02 },
-      display: { appearance: null, showSeconds: true, hour12: false, idleReturnSec: 0, vibrate: true, volumeKeys: true, orientation: 'landscape', theme: 'default', eInk: false, accent: '#2dd4bf',
+      display: { appearance: null, showSeconds: true, hour12: false, idleReturnSec: 0, vibrate: true, confirmHighRiskSecondTap: true, volumeKeys: true, orientation: 'landscape', theme: 'default', eInk: false, accent: '#2dd4bf',
         pixelShift: false, idleDimMin: 0,
         artTint: true, autoBrightness: false, nightWhenDark: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, pin: false, homeScreen: false, keepAwake: true, openOnConnect: true, followComputerLock: false,
         homePage: null, switchCountdownSec: 3, touchGraceSec: 20, minDwellSec: 15, holdMaxMin: 30 },
@@ -76,13 +76,24 @@
       updates: { auto: true, repo: 'ersinkoc/phonebox' },
       claude: { phoneApprovals: true, timeoutSec: 90, onlyWhenAway: false },
       antigravity: { sessions: false, shareSessionTitles: false },
+       hermes: { sessions: false, shareSessionTitles: false, office: true, shareTaskTitles: true },
       opencode: { phoneApprovals: false, sessions: false, timeoutSec: 90, onlyWhenAway: false, alwaysCountdownSec: 10, watchWsl: false, shareSessionTitles: false },
       pages: PAGES.filter((id) => byId[id]).map((id) => {
         const t = byId[id], seen = {};
+        // like the editor's pick() (settings.html defaultOptions): a template lists only what differs from the
+        // defaults, so fill them in here too or a widget that relies on one (a note's text) starts blank in the demo
+        const defaultsFor = (type) => {
+          const options = {};
+          for (const o of widgets.find((x) => x.type === type)?.options || []) {
+            if (o.key === 'providers' && ['clock', 'quotas', 'codexbar'].includes(type)) continue;
+            options[o.key] = Array.isArray(o.default) ? [...o.default] : o.default;
+          }
+          return options;
+        };
         return { appearance: null, id, title: t.title, icon: t.icon, enabled: true, idleSec: null, widgets: t.widgets.map((w) => {
           const n = (seen[w.type] = (seen[w.type] || 0) + 1);
           const control = w.type === 'docker' || /^obs(-|$)/.test(w.type) ? { control: true } : {};
-          return { ...w, id: n === 1 ? w.type : `${w.type}-${n}`, options: { ...(w.options || {}), ...control } };
+          return { ...w, id: n === 1 ? w.type : `${w.type}-${n}`, options: { ...defaultsFor(w.type), ...(w.options || {}), ...control } };
         }) };
       }),
       shortcuts: SHORTCUTS,
@@ -99,6 +110,7 @@
       obs: { enabled: true, url: 'ws://127.0.0.1:4455', password: null },
       klipper: { enabled: true, printers: [{ name: 'Snapmaker U1', host: '192.168.1.50', port: 7125 }, { name: 'Voron', host: '192.168.1.51', port: 7125 }] },
       octoPrint: { enabled: true, printers: [{ name: 'Ender 3', host: '192.168.1.60', port: 80 }, { name: 'Prusa MK3S', host: '192.168.1.61', port: 80 }] },
+      gitea: { enabled: true, host: 'https://gitea.example.com' },
     };
     c = JSON.parse(JSON.stringify(c, (_, v) => v === null ? undefined : v)); // the agent leaves unset (null) settings out
     store.set('pb-demo-config', c);
@@ -477,6 +489,12 @@
       { id: 'zai', name: 'Z.ai', plan: 'pro', updatedAt: n - 120e3, extra: null, error: null, codex: null, source: 'local', limits: [
         { label: '5-hour', percent: 42.5, resetsAt: n + 3.4 * 3600e3, windowSec: 18000 },
         { label: 'Weekly', percent: 8.1, resetsAt: n + 2.1 * 86400e3, windowSec: 604800 }] },
+      // off by default, so it shows only where a widget or the shared list picks MiniMax
+      { id: 'minimax', name: 'MiniMax', plan: 'Max', updatedAt: n - 110e3, extra: 'M2.1', error: null, codex: null, source: 'local', limits: [
+        { label: '5-hour', percent: 17.5, resetsAt: n + 3.4 * 3600e3, windowSec: 18000 },
+        { label: 'Weekly', percent: 9, resetsAt: n + 2.1 * 86400e3, windowSec: 604800 }] },
+      // off by default, so it shows only where a widget or the shared list picks Cline
+      { id: 'cline', name: 'Cline', plan: '$12.40 left', updatedAt: n - 130e3, extra: 'Pro', error: null, codex: null, source: 'local', limits: [] },
     ] };
   }
 
@@ -492,7 +510,8 @@
     const wb = (i, name, status, mins, outcome = null, stale = false) => ({ ...s(i, 'workbuddy', name, status, mins),
       outcome, heartbeat: n - (stale ? 120e3 : 15e3), recent: !stale });
     return {
-      sessions: [s(1, 'claude', 'api-gateway', 'busy', 4), s(2, 'claude', 'docs-site', 'waiting', 2, 'approve a file edit'), s(3, 'codex', 'mobile-app', 'busy', 11),
+      sessions: [{ ...s(15, 'hermes', 'e-commerce', 'idle', 2), project: 'E-commerce Project', title: 'Chat Yahpos!', model: 'upstage/solar-mini-4-5:free', totalTokens: 21561653, inputTokens: 20683275, outputTokens: 878378, cachedInputTokens: 411855616, reasoningTokens: 514807 },
+        s(1, 'claude', 'api-gateway', 'busy', 4), s(2, 'claude', 'docs-site', 'waiting', 2, 'approve a file edit'), s(3, 'codex', 'mobile-app', 'busy', 11),
         s(4, 'claude', 'infra', 'shell', 1), s(5, 'claude', 'blog-engine', 'idle', 38), s(6, 'codex', 'data-pipeline', 'idle', 74), s(7, 'claude', 'design-system', 'idle', 125),
         s(8, 'cursor', 'phonebox', 'busy', 3), s(9, 'cursor', 'fueltrack', 'idle', 1), s(10, 'antigravity', 'phonebox', 'busy', 2), s(11, 'grok', 'desk-widget', 'busy', 6),
         wb(12, 'workbuddy-host', 'completed', 5, 'completed'), wb(13, 'night-build', 'failed', 22, 'failed'),
@@ -509,7 +528,21 @@
           { repo: 'acme/cli', title: 'Crash when the config file is empty', type: 'Issue', reason: 'mention', number: 61, updated: n - 3 * 3600e3 }] },
       // the same hook state and approval switch the settings page's demo shows (/api/workbuddy/hook, the defaults),
       // plus the usage aggregates the details panel draws (showUsage on: today, this month, the busiest models)
-      workbuddy: { installed: false, approvals: false, sessions: true, usage: {
+         hermes: { online: true, titles: true, agents: [
+         { name: 'arquitecto', status: 'idle', tokens: 412000, cost: 1.24, sessions: 12, lastActive: now() - 3 * 3600e3, model: 'upstage/solar-mini-4-5:free' },
+         { name: 'backend', status: 'busy', tokens: 187000, cost: 0.52, sessions: 5, lastActive: now() - 40e3, model: 'upstage/solar-mini-4-5:free' },
+         { name: 'frontend', status: 'idle', tokens: 96000, cost: 0.28, sessions: 3, lastActive: now() - 12 * 3600e3, model: 'upstage/solar-mini-4-5:free' },
+         { name: 'qa', status: 'offline', tokens: 12000, cost: 0.03, sessions: 1, lastActive: now() - 5 * 86400e3, model: null },
+         { name: 'docs', status: 'idle', tokens: 54000, cost: 0.15, sessions: 2, lastActive: now() - 26 * 3600e3, model: 'upstage/solar-mini-4-5:free' },
+       ], boards: [{ slug: 'yahpos', name: 'YAHPOS E-commerce', icon: '☿', color: '#a78bfa', counts: { todo: 25, blocked: 35, done: 188 }, tasks: [
+         { id: 't1', status: 'blocked', title: 'Fix checkout race condition', assignee: 'backend', priority: 3 },
+         { id: 't2', status: 'blocked', title: 'Update payment provider SDK', assignee: 'backend', priority: 2 },
+         { id: 't3', status: 'todo', title: 'Add product search filters', assignee: 'frontend', priority: 2 },
+         { id: 't4', status: 'todo', title: 'Write API documentation', assignee: 'docs', priority: 1 },
+         { id: 't5', status: 'done', title: 'Set up CI pipeline', assignee: 'infra', priority: 2 },
+         { id: 't6', status: 'done', title: 'Design system tokens', assignee: 'frontend', priority: 1 },
+       ] }] },
+       workbuddy: { installed: false, approvals: false, sessions: true, usage: {
         today: { calls: 876, tokens: 100371128, credit: 2.5 },
         month: { calls: 12854, tokens: 1204823119, credit: 28.4 },
         models: [
@@ -659,6 +692,40 @@
   const deckSpotify = () => ({ connected: true, current: spotifyTrack(player.track), playing: player.playing,
     queue: TRACKS.map((_, i) => i).filter((i) => i !== player.track).map(spotifyTrack),
     shuffle: spotifyModes.shuffle, repeat: spotifyModes.repeat, liked: spotifyModes.liked.has(player.track) });
+  // Jellyfin: made-up titles in the shape the agent sends them (JellyfinMonitor); ids are 32 hex digits
+  const jfId = (n) => n.toString(16).padStart(32, '0');
+  const JF_USERS = [{ id: jfId(0xa1), name: 'Ada' }, { id: jfId(0xa2), name: 'Linus' }];
+  const jfMovie = (n, title, year, progress = null) => ({ id: jfId(n), title, name: null, season: null, episode: null, year, progress, poster: jfId(n), tag: 'p' + n });
+  const jfEpisode = (n, series, title, name, season, episode, progress = null) => ({ id: jfId(n), title, name, season, episode, year: null, progress, poster: jfId(series), tag: 'p' + series });
+  const jfSame = (a, b) => { const u = (x) => { try { const y = new URL(x); return y.origin + y.pathname.replace(/\/+$/, ''); } catch (_) { return ''; } }; return u(a) === u(b); };
+  // what JellyfinConfig.ParseServer and UsableKey accept: https, or http to a local address or a name; letters and digits
+  const jfServer = (text) => {
+    const s = String(text ?? '').trim();
+    let u;
+    try { u = new URL(s); } catch (_) { return false; }
+    if (!/^https?:\/\//i.test(s) || /[\s?#\\]/.test(s) || s.length > 2048 || u.username || u.password) return false;
+    const ip = /^\[/.test(u.hostname) ? /^\[(::1\]|f[cd]|fe[89ab])/i.test(u.hostname)
+      : !/^[\d.]+$/.test(u.hostname) || /^(127|10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))\./.test(u.hostname);
+    return u.protocol === 'https:' || ip;
+  };
+  const jfKey = (key) => /^[a-z0-9]{1,128}$/i.test(String(key).trim());
+  const jfState = (c) => {
+    const none = { errorKind: null, userError: null, playing: [], resume: [], latest: [] };
+    const j = c.jellyfin || { enabled: true, url: 'http://192.168.1.10:8096', apiKey: 'demo', userId: JF_USERS[0].id };
+    const on = shownWidgets(c).filter((w) => w.type === 'jellyfin');
+    if (!j.enabled || !on.length) return { state: 'off', ...none };
+    if (!j.url || !j.apiKey) return { state: 'setup', ...none };
+    const wants = (k) => on.some((w) => w.options?.[k] !== false);
+    const lists = wants('resume') || wants('latest');
+    const userError = !lists ? null : !j.userId ? 'none' : JF_USERS.some((u) => u.id === j.userId) ? null : 'unknown';
+    const position = 1800 + Math.floor(now() / 1000) % 600;
+    return { state: 'ok', errorKind: null, userError,
+      playing: !wants('playing') ? [] : [{ item: jfEpisode(21, 20, 'Harbour Lights', 'The Long Tide', 2, 5, position / 31.2), user: 'Linus', device: 'Living room TV', paused: false, position, duration: 3120 }],
+      resume: !wants('resume') || userError ? [] : [jfMovie(31, 'The Paper Comet', 2023, 62), jfEpisode(42, 40, 'Northern Line', 'Signals', 1, 3, 18), jfEpisode(51, 50, 'Small Gardens', 'Frost', 4, 1)],
+      latest: !wants('latest') || userError ? [] : [jfMovie(61, 'Glass Mountain', 2026), jfEpisode(72, 70, 'Night Ferry', 'Crossing', 1, 8), jfMovie(63, 'A Quiet Orbit', 2025),
+        jfEpisode(22, 20, 'Harbour Lights', 'Low Water', 2, 6), jfMovie(65, 'Seven Lanterns', 2024), jfMovie(66, 'Copper Sky', 2026)] };
+  };
+
   // Plex: queue item ids are digit strings, and a track carries no cover
   const plexId = (i) => String(9000 + i);
   const plexTrack = (i) => ({ id: plexId(i), name: TRACKS[i][0], artist: TRACKS[i][1] });
@@ -1086,6 +1153,25 @@
         name: String(p.name || '').trim() || 'Printer', state: k.enabled === true ? 'connected' : 'off', errorKind: null,
         updated: k.enabled === true ? now() - 2000 - i * 2000 : null, job: k.enabled === true ? jobs[i] || idle : null })) });
     }
+    // Jellyfin: the agent's answer from a made-up server with two users. As in the agent, only the sections a widget on an
+    // enabled page shows are filled, a user is needed for the two lists, and a poster is served only for an id handed out
+    if (path === '/api/jellyfin/test' && method === 'POST') {
+      const sent = parse(body) || {}, stored = (await config()).jellyfin || {};
+      if (!jfServer(sent.url)) return json({ ok: false, errorKind: 'config', users: [] });
+      const key = sent.apiKey ?? (jfSame(sent.url, stored.url) ? stored.apiKey : null);
+      if (!key?.trim()) return json({ ok: false, errorKind: 'noKey', users: [] });
+      if (!jfKey(key)) return json({ ok: false, errorKind: 'auth', users: [] });
+      return json({ ok: true, errorKind: null, users: JF_USERS });
+    }
+    if (path === '/api/jellyfin') return json(jfState(await config()));
+    if (path === '/api/jellyfin/poster') {
+      const s = jfState(await config());
+      const item = [...s.playing.map((p) => p.item), ...s.resume, ...s.latest].find((i) => i.poster && i.poster === q.get('id'));
+      if (!item) return new Response('', { status: 404 });
+      const hue = (parseInt(item.poster.slice(-2), 16) * 47) % 360;
+      return new Response(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300"><rect width="200" height="300" fill="hsl(${hue} 45% 32%)"/><circle cx="${40 + hue / 3}" cy="95" r="60" fill="hsl(${hue + 40} 60% 55%)"/><path d="M0 300V210L70 150l60 60 70-50v140z" fill="hsl(${hue} 50% 18%)"/></svg>`,
+        { headers: { 'Content-Type': 'image/svg+xml' } });
+    }
     // Website status: the agent's last check of each site (made up; never an address). The third one is down
     if (path === '/api/websites/test' && method === 'POST') return json({ ok: true, code: 200, ms: 84, errorKind: null, fingerprint: null });
     // Task board: made-up Trello cards (an overdue one, one due today, one next week, one without a due date)
@@ -1101,6 +1187,34 @@
         card('c', 'Book the dentist', t0.getTime() + 5 * day, 'Home', 'To do', [{ name: '', color: 'green' }]),
         card('d', 'Plan the garden', null, 'Home', 'Ideas'),
       ] } });
+    }
+    // Gitea: made-up pull requests (two waiting for a review, two of the user's own with a CI state)
+    if (path === '/api/gitea') {
+      const g = (await config()).gitea || {};
+      if (!g.enabled) return json({ enabled: false, snapshot: null }); // the agent answers like this when Gitea is off
+      const pr = (repo, number, title, author, ci) => ({ repo, number, title, author, draft: number === 4, ci: ci || null, updated: now() - 3_600_000 * number });
+      return json({ enabled: true, snapshot: { user: 'vadim', notifications: 3, updatedAt: now() - 60_000, error: null,
+        reviewRequests: [pr('ersinkoc/phonebox', 1514, 'Stabilize the audio meter browser fixture', 'someone', null),
+          pr('ersinkoc/phonebox', 1523, 'Add the Gitea widget', 'contributor', null)],
+        myPrs: [pr('GooDAnDReaDY/phonebox', 1, 'Gitea: read the pull requests of your own server', 'vadim', 'SUCCESS'),
+          pr('GooDAnDReaDY/phonebox', 2, 'Document the Gitea access token', 'vadim', 'PENDING')],
+        notificationItems: [{ repo: 'ersinkoc/phonebox', title: 'Issue #42: the demo server is slow', type: 'Issue', updated: now() - 1_800_000 },
+          { repo: 'GooDAnDReaDY/phonebox', title: 'Release v0.11.1 is out', type: 'Release', updated: now() - 7_200_000 }] } });
+    }
+    // Mail: made-up unread counts for the accounts in the config (never a server or a user name)
+    if (path === '/api/mail/test' && method === 'POST') return json({ ok: true, errorKind: null, folders: [{ name: 'INBOX', unread: 3 }] });
+    if (path === '/api/mail') {
+      const c = (await config()).mail || { enabled: true, accounts: [{ name: 'Work', folders: 'INBOX, Clients' }, { name: 'Home' }] };
+      const made = [[3, 1], [0], [12]];
+      return json({ enabled: c.enabled === true, accounts: (c.accounts || []).slice(0, 4).map((a, i) => {
+        const name = String(a.name || '').trim() || 'Mail';
+        if (c.enabled !== true) return { name, state: 'off', errorKind: null, unread: 0, folders: [], checked: null };
+        const names = String(a.folders || '').split(',').map((f) => f.trim()).filter(Boolean);
+        // a folder called "Missing" is not found, as on a server that has no such folder: the others still count
+        const folders = (names.length ? names : ['INBOX']).map((f, j) => ({ name: f, unread: made[i % 3][j] ?? 0 })).filter((f) => f.name !== 'Missing');
+        const errorKind = names.includes('Missing') ? 'folder' : null;
+        return { name, state: folders.length || !errorKind ? 'ok' : 'error', errorKind, unread: folders.reduce((n, f) => n + f.unread, 0), folders, checked: now() - 30000 };
+      }) });
     }
     if (path === '/api/websites') {
       const c = (await config()).websites || { enabled: true, sites: [{ name: 'Home Assistant' }, { name: 'Jellyfin' }, { name: 'Blog' }] };
@@ -1164,6 +1278,25 @@
         { name: 'X2D', state: 'connected', errorKind: null, updated: now() - 2000, job: job('RUNNING', 42, 97, 118, 284, 'Planetary gearbox v3', [219.5, 220, 59.8, 60, 38]) },
         { name: 'A1', state: 'connected', errorKind: null, updated: now() - 5000, job: job('FINISH', 100, 0, 96, 96, 'Cable clips', [32, 0, 30, 0]) },
       ] });
+    }
+    // A printer's camera: the picture the agent would pull from the printer's own stream (made up here)
+    if (path === '/api/bambu/camera') {
+      const c = await config();
+      const w = panelWidget(c, q.get('widget'), 'bambu');
+      if (!w) return json({ error: "this Bambu widget isn't on an enabled page of this phone" }, 404);
+      // only the two camera modes, and only the printer the widget names
+      const mode = String(w.options?.camera || 'off').trim().toLowerCase();
+      if (mode !== 'snapshot' && mode !== 'live') return json({ state: 'off' }, 404);
+      const named = String(w.options?.printer || '').trim();
+      const asked = String(q.get('printer') || '').trim();
+      if (!named || (asked && asked.toLowerCase() !== named.toLowerCase())) return json({ state: 'notFound' }, 404);
+      const name = named;
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+        + '<stop offset="0" stop-color="#1f2937"/><stop offset="1" stop-color="#0b1220"/></linearGradient></defs>'
+        + '<rect width="320" height="180" fill="url(#g)"/><circle cx="160" cy="80" r="34" fill="none" stroke="#2dd4bf" stroke-width="6"/>'
+        + '<circle cx="160" cy="80" r="12" fill="#2dd4bf"/><text x="160" y="152" text-anchor="middle" font-family="system-ui,sans-serif" '
+        + 'font-size="20" font-weight="700" fill="#e5e7eb">' + name.replace(/[<>&]/g, '') + '</text></svg>';
+      return new Response(svg, { status: 200, headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' } });
     }
     // the Steam library as the agent reads it from Steam's files: made-up games, covers drawn below
     if (path === '/api/steam/library') {
@@ -1297,8 +1430,8 @@
       return json({ ok: true });
     }
     if (path === '/api/phones') return json([
-      { id: '3f9a1c0d7b2e', model: 'UMIDIGI BISON', lastSeen: now() - 2000, via: 'USB', webView: 'com.google.android.webview/134.0.6998.135', webviewProblem: null, name: null, pages: null },
-      { id: 'c81e728d9d4c', model: 'samsung SM-X200', lastSeen: now() - 140000, via: 'Wi-Fi', webView: 'com.google.android.webview/134.0.6998.135', webviewProblem: null, name: null, pages: null },
+      { id: '3f9a1c0d7b2e', model: 'UMIDIGI BISON', lastSeen: now() - 2000, via: 'USB', webView: 'com.google.android.webview/134.0.6998.135', webviewProblem: null, name: null, pages: null, appVersion: VERSION },
+      { id: 'c81e728d9d4c', model: 'samsung SM-X200', lastSeen: now() - 140000, via: 'Wi-Fi', webView: 'com.google.android.webview/134.0.6998.135', webviewProblem: null, name: null, pages: null, appVersion: VERSION },
     ]);
     if (path === '/api/network/adapters') return json([{ name: 'Ethernet', description: 'Intel(R) Ethernet Controller I225-V', auto: true },
       { name: 'Wi-Fi', description: 'Intel(R) Wi-Fi 6E AX211 160MHz', auto: true }, { name: 'WireGuard', description: 'WireGuard Tunnel', auto: false }]);
@@ -1517,8 +1650,11 @@
     if (path === '/api/refresh' && method === 'POST') return json(emit('refresh'));
     // settings page
     if (path === '/api/catalog') return json(await loadCatalog());
+    // Settings › Plugins: the demo installs nothing, so the list is empty (an install answers a plain failure)
+    if (path === '/api/plugins' || path === '/api/plugins/rescan') return json({ plugins: [], limits: { maxPlugins: 30, maxZipBytes: 4 * 1024 * 1024 }, version: String(cfgVersion()), before: null });
     if (path === '/api/settings') {
       if (method === 'PUT') {
+        const old = (await config()).jellyfin || {}; // read first: nothing is waited for between the version check and the save
         // a save over settings that changed since this page loaded them is refused, as by the agent (X-Config-Version)
         const loaded = headers.get('X-Config-Version');
         if (loaded && +loaded !== cfgVersion()) return json({ error: 'The settings were changed in another tab or window after this one loaded them. Reload the page to see them; the changes made here were not saved.' }, 409);
@@ -1526,11 +1662,22 @@
         if (!c || typeof c !== 'object') return json({ error: 'the settings are not valid JSON' }, 400);
         (c.pages || []).forEach((p, i) => { p.id ||= `page-${i + 1}`; p.title ||= 'Page'; const seen = {}; (p.widgets || []).forEach((w) => { if (!w.id) { const n = (seen[w.type] = (seen[w.type] || 0) + 1); w.id = `${w.type}-${Date.now() % 100000}-${n}`; } }); });
         (c.shortcuts || []).forEach((s, i) => { s.id ||= `shortcut-${i + 1}`; });
+        if (c.jellyfin) { // the key is write-only: left out it is kept, for the same address only, and "" removes it
+          const j = c.jellyfin, turnedOn = j.enabled && !old.enabled; // a stored mistake is refused only when it is turned on
+          j.apiKey = (j.apiKey ?? (jfSame(j.url, old.url) ? old.apiKey : null))?.trim();
+          j.url = j.url?.trim() || null;
+          if (j.url && (turnedOn || j.url !== old.url) && !jfServer(j.url)) return json({ error: 'The Jellyfin address must start with https://, or with http:// for a server on your local network' }, 400);
+          if (j.apiKey && (turnedOn || j.apiKey !== old.apiKey) && !jfKey(j.apiKey)) return json({ error: 'The Jellyfin API key can only have letters and digits' }, 400);
+          if (!j.apiKey) delete j.apiKey;
+          delete j.apiKeySet;
+        }
         store.set('pb-demo-config', c);
         store.set('pb-demo-version', cfgVersion() + 1);
         return json({ version: cfgVersion() });
       }
-      return json(await config(), 200, { 'X-Config-Version': String(cfgVersion()) });
+      const shown = JSON.parse(JSON.stringify(await config()));
+      if (shown.jellyfin) { shown.jellyfin.apiKeySet = !!shown.jellyfin.apiKey; delete shown.jellyfin.apiKey; }
+      return json(shown, 200, { 'X-Config-Version': String(cfgVersion()) });
     }
     if (path === '/api/info') return json({ version: VERSION, os: window.__demoOs || 'windows', sensors: { lhm: 'connected' }, configPath: 'browser storage (demo)', logPath: '—', adb: 'demo', connected: true, devices: ['DEMO0001'], appMissing: [], usbProblem: null, webviewProblem: null });
     // Pairing over Wi-Fi: a placeholder pattern instead of real QR codes (the demo has no agent to pair with)
@@ -1646,6 +1793,8 @@
   }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
 
   // A pretend Android bridge for phone-only widgets.
+  const DEMO_QUEUE = { active: 1, items: [['Harbour Lights', 'Quiet Lanes'], ['Glass Rivers', 'Quiet Lanes'], ['Static Bloom', 'Northern Rooms'],
+    ['Late Ferry', 'Hollow Pines'], ['Copper Skies', 'Neon Harbor'], ['Small Hours', 'Low Tide Lights']].map(([title, artist], i) => ({ id: String(7001 + i), title, artist })) };
   if (!window.Android && document.currentScript.dataset.panel !== undefined)
     window.Android = { battery: () => JSON.stringify({ level: 82, plugged: true, temp: 29.5 }), transport: () => 'usb', version: () => VERSION,
       is24Hour: () => !new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12,
@@ -1653,7 +1802,11 @@
       // the Apps (this device) widget: made-up apps without icons (the widget shows their first letters); opening does nothing
       phoneApps: () => JSON.stringify(['Browser', 'Calculator', 'Calendar', 'Camera', 'Clock', 'Contacts', 'Files', 'Gallery', 'Maps',
         'Messages', 'Music', 'Notes', 'Phone', 'Recorder', 'Settings', 'Weather'].map((name) => ({ id: 'com.example.' + name.toLowerCase(), name }))),
-      launchApp: () => true };
+      launchApp: () => true,
+      // the Phone queue widget: a made-up queue of the phone's music app; a tap moves the playing mark
+      phoneQueue: () => JSON.stringify({ app: 'Symfonium', ...DEMO_QUEUE.items[DEMO_QUEUE.active], playing: true, queueTitle: 'Evening mix',
+        active: DEMO_QUEUE.items[DEMO_QUEUE.active].id, total: DEMO_QUEUE.items.length, items: DEMO_QUEUE.items }),
+      phoneQueuePlay: (key, id) => { const i = DEMO_QUEUE.items.findIndex((t) => t.id === id); if (i >= 0) DEMO_QUEUE.active = i; return i >= 0; } };
 
   // Served by tools/demo-server.py: webhooks sent to that server with curl arrive here. Each tab applies them itself.
   if (document.currentScript.dataset.relay !== undefined && window.EventSource) {

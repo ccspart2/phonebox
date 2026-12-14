@@ -3,7 +3,7 @@
    The theme recolours through the panel's own colour variables, never with a filter over the page, so status colours
    keep their meaning: errors stay red, warnings amber and information cyan, each as its own phosphor shade.
    The selectors sit on <html> because widgets read the metric colours from document.documentElement.
-   This file targets Chromium 83 like the rest of the panel: no :is(), selector lists in :not(), color-mix() or inset,
+   This file targets Chromium 80 like the rest of the panel: no :is(), selector lists in :not(), color-mix() or inset,
    and container units only after a plain fallback.
    Fonts (SIL OFL 1.1, licences next to them in fonts/): JetBrains Mono for text, VT323 for the big numerals, Share Tech
    Mono for labels. */
@@ -270,7 +270,7 @@ html[data-theme="terminal"] .g-dial .bg { stroke: rgba(51, 255, 102, .14); }
 html[data-theme="terminal"] .q-dial .fg,
 html[data-theme="terminal"] .g-dial .fg { stroke-linecap: butt; }
 html[data-theme="terminal"] .q-dial .pace { stroke: var(--phos-hi); stroke-width: 2; }
-html[data-theme="terminal"] .q-pct { font-family: "PB CRT", monospace; font-weight: 400; color: var(--phos-hi); font-size: min(15cqh, 40px); }
+html[data-theme="terminal"] .q-pct { font-family: "PB CRT", monospace; font-weight: 400; color: var(--phos-hi); font-size: calc(max(12px, calc(min(100cqw, 100cqh) * .27)) * var(--widget-font-scale, 1)); }
 
 /* ---------- loading bars: a 2px phosphor frame, a black gap, then square segments ---------- */
 /* meters: RAM, VRAM, disks, pushed values */

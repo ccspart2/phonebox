@@ -795,5 +795,39 @@ window.PhoneBoxLocaleData = Object.assign(pbPrayerMerge(window.PhoneBoxLocaleDat
       "Longitude override (blank = Weather location)": "自訂經度（留空 = 天氣位置）",
       "Diyanet": "土耳其宗教事務局"
     }
+  },
+  "fa": {
+    "catalog": {
+      "Prayer times": "اوقات شرعی",
+      "Daily Islamic prayer times calculated offline with a live countdown to the next prayer.": "اوقات شرعی روزانه محاسبه‌شده به‌صورت آفلاین همراه با شمارش معکوس زنده تا وقت بعدی.",
+      "Calculation method": "روش محاسبه",
+      "Muslim World League": "اتحادیه جهانی اسلام",
+      "ISNA": "ISNA (انجمن اسلامی آمریکای شمالی)",
+      "Egyptian General Authority": "سازمان کل مساحت مصر",
+      "Umm al-Qura": "ام‌القری",
+      "Karachi": "دانشگاه علوم اسلامی کراچی",
+      "Asr method": "روش محاسبه عصر",
+      "Standard (Shafi'i / Maliki / Hanbali)": "استاندارد (شافعی / مالکی / حنبلی)",
+      "Hanafi": "حنفی",
+      "High-latitude rule": "قانون عرض‌های جغرافیایی بالا",
+      "Angle-based": "بر پایه زاویه",
+      "Middle of the night": "نیمه‌شب",
+      "Show Sunrise": "نمایش طلوع آفتاب",
+      "Latitude override (blank = Weather location)": "عرض جغرافیایی دلخواه (خالی = مکان آب‌وهوا)",
+      "Longitude override (blank = Weather location)": "طول جغرافیایی دلخواه (خالی = مکان آب‌وهوا)",
+      "Diyanet": "دیانت ترکیه"
+    },
+    "panel": {
+      "Prayer times": "اوقات شرعی",
+      "Fajr": "فجر",
+      "Sunrise": "طلوع آفتاب",
+      "Dhuhr": "ظهر",
+      "Asr": "عصر",
+      "Maghrib": "مغرب",
+      "Isha": "عشاء",
+      "Set a location in Weather or widget options": "مکانی را در آب‌وهوا یا تنظیمات ویجت تعیین کنید",
+      "Estimated (polar day/night)": "برآوردی (روز/شب قطبی)",
+      "Invalid coordinates in Weather or widget options": "مختصات نامعتبر در آب‌وهوا یا تنظیمات ویجت"
+    }
   }
 }));

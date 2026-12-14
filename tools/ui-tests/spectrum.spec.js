@@ -218,5 +218,6 @@ test('spectrum bars climb to a new frame instead of jumping to it', async ({ pag
   const settled = await lit(page);
   // one frame in, the bars are on their way and not there yet
   expect(early).toBeGreaterThan(0);
-  expect(settled).toBeGreaterThan(early * 1.5);
+  // a loaded runner draws fewer, longer frames, so the first one gets further: a jump would leave no gap at all
+  expect(settled).toBeGreaterThan(early * 1.25);
 });

@@ -65,6 +65,18 @@ test('a hook button asks to save first while the settings have unsaved changes',
   await expect(page.locator('#toast')).toHaveText('Save your changes first');
 });
 
+test('confirm high-risk Allow with a second tap is on by default and saves when turned off', async ({ page }) => {
+  await page.goto('/settings/#general');
+  const box = page.locator('[data-bind="display.confirmHighRiskSecondTap"]');
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  await expect(page.locator('#save')).toBeEnabled();
+  await page.locator('#save').click();
+  await expect(page.locator('#save')).toBeDisabled();
+  await page.goto('/settings/#general');
+  await expect(page.locator('[data-bind="display.confirmHighRiskSecondTap"]')).not.toBeChecked();
+});
+
 test('a settings transport failure reports the error and keeps the draft', async ({ page }) => {
   const draft = await editTheme(page);
   const conflict = await saveWithFailedRequest(page, 409);

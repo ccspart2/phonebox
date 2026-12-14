@@ -1,0 +1,27 @@
+// Settings switch for the second tap on a high-risk Allow / Always / approve* (#1379).
+window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
+  "en": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Confirm high-risk Allow with a second tap" } },
+  "tr": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Yüksek riskli İzin Ver'i ikinci dokunuşla onayla" } },
+  "de": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Riskantes Erlauben mit einem zweiten Tippen bestätigen" } },
+  "fr": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Confirmer une autorisation à risque élevé par un second appui" } },
+  "es": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Confirmar un Permitir de alto riesgo con un segundo toque" } },
+  "it": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Conferma un Consenti ad alto rischio con un secondo tocco" } },
+  "pt": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Confirmar um Permitir de alto risco com um segundo toque" } },
+  "pt-BR": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Confirmar um Permitir de alto risco com um segundo toque" } },
+  "ro": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Confirmă o Permitere cu risc ridicat printr-o a doua atingere" } },
+  "nl": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Riskant Toestaan bevestigen met een tweede tik" } },
+  "pl": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Potwierdzaj ryzykowne Zezwól drugim dotknięciem" } },
+  "ru": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Подтверждать рискованное «Разрешить» вторым касанием" } },
+  "el": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Επιβεβαίωση υψηλού κινδύνου Αποδοχής με δεύτερο πάτημα" } },
+  "vi": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Xác nhận Cho phép rủi ro cao bằng lần chạm thứ hai" } },
+  "zh": { "strings": { "s.approvals.confirmHighRiskSecondTap": "高风险的“允许”需再点一次确认" } },
+  "ja": { "strings": { "s.approvals.confirmHighRiskSecondTap": "高リスクの「許可」は2回目のタップで確定する" } },
+  "ko": { "strings": { "s.approvals.confirmHighRiskSecondTap": "고위험 허용은 한 번 더 탭해서 확인" } },
+  "id": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Konfirmasi Izinkan berisiko tinggi dengan ketukan kedua" } },
+  "th": { "strings": { "s.approvals.confirmHighRiskSecondTap": "ยืนยันการอนุญาตที่มีความเสี่ยงสูงด้วยการแตะครั้งที่สอง" } },
+  "uk": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Підтверджувати ризиковане «Дозволити» другим дотиком" } },
+  "hi": { "strings": { "s.approvals.confirmHighRiskSecondTap": "उच्च जोखिम वाली अनुमति को दूसरे टैप से पक्का करें" } },
+  "cs": { "strings": { "s.approvals.confirmHighRiskSecondTap": "Potvrzovat rizikové Povolit druhým klepnutím" } },
+  "ar": { "strings": { "s.approvals.confirmHighRiskSecondTap": "تأكيد السماح عالي الخطورة بنقرة ثانية" } },
+  "zh-Hant": { "strings": { "s.approvals.confirmHighRiskSecondTap": "高風險的「允許」需再點一次確認" } }
+}));

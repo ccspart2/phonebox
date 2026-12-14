@@ -26,6 +26,7 @@
   <a href="README.hi.md">हिन्दी</a> ·
   <b>Čeština</b> ·
   <a href="README.ar.md">العربية</a> ·
+  <a href="README.fa.md">فارسی</a> ·
   <a href="README.zh-Hant.md">中文（繁體）</a>
 </p>
 

@@ -549,5 +549,25 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "catalog": {
       "Custom font": "自訂字型"
     }
+  },
+  "fa": {
+    "strings": {
+      "s.display.customFontUpload": "انتخاب فایل فونت…",
+      "s.display.customFontHint": "فایل فونت TTF، OTF یا WOFF2 خودتان (حداکثر ۴ مگابایت). بلافاصله ذخیره می‌شود و در هر جا که فونت روی «فونت سفارشی» باشد استفاده می‌گردد. فونت متغیر همه وزن‌هایش را می‌آورد؛ در غیر این صورت ضخیم از همان یک وزن ترسیم می‌شود.",
+      "s.display.customFontNone": "هنوز فایل فونتی نیست: فونت اصلی استفاده می‌شود.",
+      "s.display.customFontSaved": "فونت ذخیره شد.",
+      "s.display.customFontRemoved": "فونت حذف شد.",
+      "s.display.customFontInstalled": "فونت‌های نصب‌شده…",
+      "s.display.customFontSearch": "جستجو در فونت‌های نصب‌شده",
+      "s.display.customFontInstalledHint": "فونت‌های نصب‌شده روی این رایانه. از هر خانواده یک فایل ارسال می‌شود: فونت متغیر با همه وزن‌هایش، وگرنه فقط سبک معمولی.",
+      "s.display.customFontVariable": "متغیر",
+      "s.display.customFontTooLarge": "بزرگ‌تر از ۴ مگابایت",
+      "s.display.customFontCollection": "مجموعه فونت (.ttc)، پشتیبانی نمی‌شود",
+      "s.display.customFontNoMatch": "هیچ فونتی مطابقت ندارد.",
+      "s.display.customFontDenied": "مرورگر فونت‌های نصب‌شده را به اشتراک نگذاشت. به جای آن یک فایل فونت انتخاب کنید."
+    },
+    "catalog": {
+      "Custom font": "فونت سفارشی"
+    }
   }
 }));

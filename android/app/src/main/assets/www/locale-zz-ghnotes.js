@@ -515,5 +515,26 @@ window.PhoneBoxLocaleData = Object.assign(pbGhNotesMerge(window.PhoneBoxLocaleDa
     "catalog": {
       "List the unread notifications (their titles, also from private repositories)": "列出未讀通知（顯示標題，包括私有儲存庫的通知）"
     }
+  },
+  "fa": {
+    "strings": {
+      "w.gh.notifications": "اعلان‌ها",
+      "w.gh.reason.assign": "واگذارشده",
+      "w.gh.reason.author": "نویسنده",
+      "w.gh.reason.comment": "دیدگاه",
+      "w.gh.reason.ci": "CI",
+      "w.gh.reason.invitation": "دعوت‌نامه",
+      "w.gh.reason.manual": "مشترک‌شده",
+      "w.gh.reason.mention": "اشاره",
+      "w.gh.reason.teamMention": "اشاره به تیم",
+      "w.gh.reason.review": "درخواست بازبینی",
+      "w.gh.reason.approval": "درخواست تأیید",
+      "w.gh.reason.security": "هشدار امنیتی",
+      "w.gh.reason.stateChange": "تغییر وضعیت",
+      "w.gh.reason.subscribed": "در حال پیگیری"
+    },
+    "catalog": {
+      "List the unread notifications (their titles, also from private repositories)": "نمایش اعلان‌های خوانده‌نشده (عنوان آن‌ها، همچنین از مخازن خصوصی)"
+    }
   }
 }));

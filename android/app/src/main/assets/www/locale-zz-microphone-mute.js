@@ -95,5 +95,15 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "zh-Hant": {
     "catalog": {"Mute only":"僅靜音","Microphone gain, mute and live activity, with a Mute only layout.":"麥克風增益、靜音和即時活動，提供僅靜音配置。"},
     "strings": {"w.microphoneMuted":"已靜音","w.microphoneUnmuted":"未靜音"}
+  },
+  "fa": {
+    "catalog": {
+      "Mute only": "فقط بی‌صدا کردن",
+      "Microphone gain, mute and live activity, with a Mute only layout.": "تقویت میکروفون، بی‌صدا کردن و فعالیت زنده، با چیدمان فقط بی‌صدا کردن."
+    },
+    "strings": {
+      "w.microphoneMuted": "بی‌صدا",
+      "w.microphoneUnmuted": "صدا وصل"
+    }
   }
 }));

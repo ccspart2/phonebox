@@ -477,7 +477,7 @@ test('follow system distinguishes Traditional Chinese and the legacy Indonesian 
 });
 
 
-for (const [language, direction, periods] of [['ar', 'rtl', ['ص', 'م']], ['en', 'ltr', ['am', 'pm']]]) {
+for (const [language, direction, periods] of [['ar', 'rtl', ['ص', 'م']], ['fa', 'rtl', ['ق.ظ.', 'ب.ظ.']], ['en', 'ltr', ['am', 'pm']]]) {
   test(`the clock is centered and keeps time in order (${language})`, async ({ page }) => {
     await page.route('https://api.open-meteo.com/v1/forecast?*', route => route.fulfill({ json: {
       current: { weather_code: 0, is_day: 1, temperature_2m: 16, apparent_temperature: 15 },
@@ -541,13 +541,13 @@ for (const [language, direction, periods] of [['ar', 'rtl', ['ص', 'م']], ['en'
     }
 
     await expect(date).toHaveCSS('direction', direction);
-    await expect(date).toHaveText(language === 'ar' ? /يناير/ : /January/);
+    await expect(date).toHaveText(language === 'ar' ? /يناير/ : language === 'fa' ? /دی/ : /January/);
     await expect(page.locator('#nClock')).toHaveCSS('direction', 'ltr');
     await expect(page.locator('#nDate')).toHaveCSS('direction', direction);
   });
 }
 
-for (const [language, direction, period] of [['ar', 'rtl', 'م'], ['en', 'ltr', 'pm']]) {
+for (const [language, direction, period] of [['ar', 'rtl', 'م'], ['fa', 'rtl', 'ب.ظ.'], ['en', 'ltr', 'pm']]) {
   test(`clock start alignment follows the reading direction for old and new settings (${language})`, async ({ page }) => {
     await page.setViewportSize({ width: 1200, height: 720 });
     await page.clock.setFixedTime(new Date(2026, 0, 1, 22, 24, 35));
@@ -676,7 +676,7 @@ test('the shortcut delete button is localized in Arabic without changing its Eng
   await expect(pushedDelete).toHaveAccessibleName('Delete');
 });
 
-for (const language of ['ar', 'de']) {
+for (const language of ['ar', 'fa', 'de']) {
   test(`the calendar uses localized Monday-first weekday headings (${language})`, async ({ page }) => {
     await show(page, [{ id: 'calendar', type: 'calendar', x: 0, y: 0, w: 4, h: 4 }], { language });
     const headings = await page.evaluate(() => {

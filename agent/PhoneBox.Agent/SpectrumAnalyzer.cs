@@ -49,7 +49,13 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
     public Func<IReadOnlyList<int>>? PlayerPids { get; set; }
 
     /// <summary>
-    /// Whether a Spectrum bars widget on an enabled page is set to "nowplaying" (only the app Now Playing shows, Windows).
+    /// Linux: the shown player's application streams (sink input indexes, a playing one first; empty while nothing
+    /// plays), set at start-up from Now Playing. In "Now playing" mode the bars read only the first one.
+    /// </summary>
+    public Func<IReadOnlyList<string>>? PlayerStreams { get; set; }
+
+    /// <summary>
+    /// Whether a Spectrum bars widget on an enabled page is set to "nowplaying" (only the app Now Playing shows).
     /// "all", the default, keeps the bars on everything the computer plays, as before the option existed. Capture is
     /// shared, so one widget asking for the player wins.
     /// </summary>
@@ -457,8 +463,12 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
     private readonly float[] _last = new float[FftSize];
     private int _ringPos, _ticking, _tickCount;
     private long _lastAudio;
+    // under _ring: bumped when a capture stops, so a reader of an earlier parec cannot write into the next one's ring
+    private int _capture;
     private System.Diagnostics.Process? _parec;
     private string? _sink;
+    private bool _followsPlayer; // under _gate: this run reads the shown player's stream ("Now playing" mode)
+    private string? _stream;     // under _gate: the sink input read in that mode; null while nothing plays (silent bars)
     private System.Threading.Timer? _timer;
     private bool _failing;
     private bool _disposed; // under _gate: a tick still running when the agent stops must not start a new capture
@@ -468,7 +478,8 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
     /// <summary>How often the default output is checked while capturing.</summary>
     internal const int SinkCheckSeconds = 3;
 
-    private bool Running { get { lock (_gate) return _parec is not null; } }
+    // in "Now playing" mode with nothing playing the run has only its timer: silent bars that follow a player starting
+    private bool Running { get { lock (_gate) return _timer is not null; } }
 
     /// <summary>For tests: pactl's answers instead of running it (LC_ALL=C).</summary>
     internal Func<IReadOnlyList<string>, string?> Pactl { get; init; } = RunPactl;
@@ -521,20 +532,46 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
         "--property=node.dont-reconnect=true", "--property=node.dont-fallback=true", $"--device={monitor}",
     ];
 
+    /// <summary>
+    /// The capture of one application stream (a sink input) for "Now playing" mode: only the shown player's sound, as
+    /// Windows' per-process loopback. Same properties as the output's capture, so a stream that goes away leaves the
+    /// capture unlinked instead of moved to a microphone (as the level meters, PulseMeters.StreamArgs).
+    /// </summary>
+    internal static IReadOnlyList<string> ParecStreamArgs(string sinkInput) =>
+    [
+        "--raw", "--format=s16le", $"--rate={LinuxRate}", "--channels=2", "--latency-msec=20",
+        "--client-name=PhoneBox", "--stream-name=PhoneBox spectrum",
+        "--property=node.dont-reconnect=true", "--property=node.dont-fallback=true", $"--monitor-stream={sinkInput}",
+    ];
+
+    /// <summary>The stream "Now playing" mode reads: the shown player's first stream, or null while nothing plays.</summary>
+    private string? WantedStream()
+    {
+        try { return PlayerStreams?.Invoke() is { Count: > 0 } streams ? streams[0] : null; }
+        catch { return null; }
+    }
+
     private bool LinuxAllowed() => OperatingSystem.IsLinux() && config.Get().Controls.LinuxLevels;
 
     private void Start()
     {
         lock (_gate)
         {
-            if (_parec is not null || _disposed || _starting || Now < _retryAt) return;
+            if (_timer is not null || _disposed || _starting || Now < _retryAt) return;
             if (!LinuxAllowed()) { log.LogDebug("spectrum: on Linux it needs Show sound levels on Linux"); return; }
             _starting = true;
         }
         // pactl can take up to 2 s: looked up outside _gate, which every live stream takes (Running) on each frame
         (string Sink, string Monitor)? target = null;
         Exception? failed = null;
-        try { target = DefaultMonitor(Pactl); }
+        var followsPlayer = PlayerMode();
+        string? stream = null;
+        try
+        {
+            target = DefaultMonitor(Pactl);
+            // "Now playing" mode: the player's own stream, on the same PipeWire the output's monitor proves
+            if (followsPlayer && target is not null) stream = WantedStream();
+        }
         catch (Exception ex) { failed = ex; }
         lock (_gate)
         {
@@ -551,8 +588,20 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
                 }
                 // checked again: the switch or the widget may have gone, the lease run out, or the agent stopped, while pactl
                 // answered; a stream asking again before this point renews the lease and the capture still starts
-                if (_parec is not null || _disposed || Now >= Interlocked.Read(ref _wantedUntil) || !LinuxAllowed() || !Shown()) return;
-                var process = StartParec(ParecArgs(target.Value.Monitor));
+                if (_timer is not null || _disposed || Now >= Interlocked.Read(ref _wantedUntil) || !LinuxAllowed() || !Shown()) return;
+                _followsPlayer = followsPlayer;
+                _stream = stream;
+                _sink = target.Value.Sink;
+                if (followsPlayer && stream is null)
+                {
+                    // nothing plays: silent bars, and the timer looks for a player that starts
+                    _frame = new int[Bands];
+                    _timer = new System.Threading.Timer(_ => Tick(), null, 0, 1000 / Fps);
+                    _failing = false;
+                    log.LogInformation("spectrum: following Now playing (nothing playing)");
+                    return;
+                }
+                var process = StartParec(followsPlayer ? ParecStreamArgs(stream!) : ParecArgs(target.Value.Monitor));
                 if (process is null)
                 {
                     if (!_failing) log.LogWarning("spectrum: parec could not start");
@@ -561,17 +610,19 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
                     return;
                 }
                 _parec = process;
-                _sink = target.Value.Sink;
                 _startedAt = Now;
                 _ = process.StandardError.ReadToEndAsync();
                 try
                 {
-                    StartReader(() => Read(process));
+                    int capture;
+                    lock (_ring) capture = _capture;
+                    StartReader(() => Read(process, capture));
                     _timer = new System.Threading.Timer(_ => Tick(), null, 0, 1000 / Fps);
                 }
                 catch { StopLocked(); throw; } // no reader or no timer: parec is not left running unread
                 _failing = false;
-                log.LogInformation("spectrum: capture started ({Rate} Hz, the default output's monitor)", LinuxRate);
+                if (followsPlayer) log.LogInformation("spectrum: capture started ({Rate} Hz, the Now playing app's stream {Stream})", LinuxRate, stream);
+                else log.LogInformation("spectrum: capture started ({Rate} Hz, the default output's monitor)", LinuxRate);
             }
             catch (Exception ex)
             {
@@ -585,9 +636,9 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
     /// <summary>For tests: starts the capture's reader (Thread.Start can fail when resources run out).</summary>
     internal Action<ThreadStart> StartReader { get; init; } = read => new Thread(read) { IsBackground = true, Name = "PhoneBox spectrum" }.Start();
 
-    private void Read(System.Diagnostics.Process process)
+    private void Read(System.Diagnostics.Process process, int capture)
     {
-        try { ReadFrames(process.StandardOutput.BaseStream); }
+        try { ReadFrames(process.StandardOutput.BaseStream, capture); }
         catch { }
         // ended by itself (the output went away): stopped, and started again by the next ask
         lock (_gate)
@@ -603,7 +654,7 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
     /// Downmixes 16-bit stereo frames into the ring as they arrive. A read may end inside a frame (5 bytes, then 3): the
     /// bytes of an unfinished frame are kept for the next read, so no frame is lost or misaligned.
     /// </summary>
-    internal void ReadFrames(Stream stream)
+    internal void ReadFrames(Stream stream, int capture = -1)
     {
         var buffer = new byte[LinuxRate / 50 * 4]; // 20 ms of 16-bit stereo
         var kept = 0;
@@ -614,8 +665,13 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
             var whole = have - have % 4;
             if (whole > 0)
             {
-                lock (_ring) _ringPos = Downmix(buffer.AsSpan(0, whole), 2, 16, false, 4, 1f, _ring, _ringPos);
-                Interlocked.Exchange(ref _lastAudio, Now);
+                lock (_ring)
+                {
+                    // this parec's capture was stopped (another player now): its last bytes are not the new one's
+                    if (capture >= 0 && capture != _capture) return;
+                    _ringPos = Downmix(buffer.AsSpan(0, whole), 2, 16, false, 4, 1f, _ring, _ringPos);
+                    Interlocked.Exchange(ref _lastAudio, Now);
+                }
             }
             kept = have - whole;
             if (kept > 0) buffer.AsSpan(whole, kept).CopyTo(buffer); // the start of the next frame
@@ -640,8 +696,17 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
             var tick = ++_tickCount;
             var everySecond = tick % Fps == 0;
             if (Now >= Interlocked.Read(ref _wantedUntil) || (everySecond && (!Shown() || !LinuxAllowed()))) { Stop(); return; }
+            bool followsPlayer; string? stream;
+            lock (_gate) { followsPlayer = _followsPlayer; stream = _stream; }
+            if (everySecond && PlayerMode() != followsPlayer) { Stop("source changed"); Start(); return; }
+            if (followsPlayer)
+            {
+                // a few times a second: follow a swipe to another player, or a player that starts, pauses or closes
+                if (tick % 8 == 1 && WantedStream() != stream) { Stop("player changed"); Start(); return; }
+                if (stream is null) { _frame = new int[Bands]; return; }
+            }
             // follow a new default output (speakers to headphones), as Windows does
-            if (tick % (Fps * SinkCheckSeconds) == 0 && Pactl(["get-default-sink"])?.Trim() is { Length: > 0 } sink && sink != _sink) { Stop("default output changed"); Start(); return; }
+            else if (tick % (Fps * SinkCheckSeconds) == 0 && Pactl(["get-default-sink"])?.Trim() is { Length: > 0 } sink && sink != _sink) { Stop("default output changed"); Start(); return; }
             if (Now - Interlocked.Read(ref _lastAudio) > 250) { _frame = new int[Bands]; return; }
             lock (_ring)
             {
@@ -657,7 +722,7 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
     private void Stop(string why = "no visualizer on screen")
     {
         bool was;
-        lock (_gate) { was = _parec is not null; StopLocked(); }
+        lock (_gate) { was = _timer is not null; StopLocked(); }
         if (was) log.LogInformation("spectrum: capture stopped ({Why})", why);
     }
 
@@ -665,6 +730,10 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
     {
         var process = _parec;
         _parec = null;
+        _stream = null;
+        // the next capture (another player's stream) must not show this one's last samples as its own
+        Interlocked.Exchange(ref _lastAudio, 0);
+        lock (_ring) { Array.Clear(_ring); _ringPos = 0; _capture++; }
         _timer?.Dispose();
         _timer = null;
         _frame = null;

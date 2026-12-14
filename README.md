@@ -26,6 +26,7 @@
   <a href="docs/README.hi.md">हिन्दी</a> ·
   <a href="docs/README.cs.md">Čeština</a> ·
   <a href="docs/README.ar.md">العربية</a> ·
+  <a href="docs/README.fa.md">فارسی</a> ·
   <a href="docs/README.zh-Hant.md">中文（繁體）</a>
 </p>
 
@@ -51,7 +52,7 @@ Windows, Linux and macOS. No root, PhoneBox account or cloud service required.</
 <sub>Example layouts with demo data.</sub></p>
 
 PhoneBox pairs a full-screen **Android app** with a small **desktop agent**. Build your panel in a browser-based
-visual editor: **162 widgets**, **32 templates**, multiple pages and a live preview. Connect several phones with
+visual editor: **167 widgets**, **34 templates**, multiple pages and a live preview. Connect several phones with
 their own layouts, or switch one phone between paired computers.
 
 ## What you can do
@@ -59,10 +60,14 @@ their own layouts, or switch one phone between paired computers.
 | Use it for | What appears on the phone |
 |---|---|
 | **PC monitoring** | CPU, GPU, RAM, disks, network and ping; charts, GPU details and process controls |
-| **AI coding** | Claude, Codex, Grok, Antigravity and Mistral Vibe quotas, reset times and burn-rate forecasts; local Claude Code, Codex, OpenCode and Cursor sessions (native and inside WSL), plus Grok, Antigravity, Pi, Gentle Shell, WorkBuddy and Vibe sessions; GitHub reviews and CI status; a local LLM router (llama-swap) |
+| **AI coding** | Claude, Codex, Grok, Antigravity and Mistral Vibe quotas, reset times and burn-rate forecasts; local Claude Code, Codex, OpenCode and Cursor sessions (native and inside WSL), plus Grok, Antigravity, Pi, Gentle Shell, WorkBuddy, Vibe, Cline and Hermes sessions; GitHub reviews and CI status; a local LLM router (llama-swap) |
 | **Touch controls** | App and URL shortcuts, key combinations and macros; application audio, microphone, media, OBS and system controls through [Control Deck](docs/CONTROL-DECK.md) |
 | **Everyday use** | Now Playing, internet radio, clocks, weather, calendars, Slack mentions, prayer times, notes, checklists, pomodoro and timers |
 | **Automation** | Webhook values and notifications, MQTT, Home Assistant controls and dashboards, and rules that react to activity on the computer |
+
+No Android phone at hand? Turn on the **browser panel** and open the panel in Safari on an iPhone or iPad, an old
+tablet or any computer's browser over Wi-Fi or Tailscale, then add it to the home screen
+([Browser panel](docs/GUIDE.md#browser-panel-any-phone-tablet-or-computer)).
 
 Tap an AI session for its model, timing and token details. Opt in to Codex, Claude Code, OpenCode, Cursor, Pi, Gentle
 Shell or WorkBuddy permission prompts to answer **Allow**, **Deny** (and **Always allow** for OpenCode) from the phone,
@@ -184,6 +189,7 @@ Musl Linux (such as Alpine) has no release build. See the [full compatibility ta
 | [Bambu Lab printers](docs/BAMBU.md) | Connecting Bambu Lab printers on your network and the Bambu Lab printer widget |
 | [OctoPrint printers](docs/OCTOPRINT.md) | OctoPi and other OctoPrint servers, and the OctoPrint printer widget |
 | [Website status](docs/WEBSITES.md) | Checking your websites from the computer, the Website status widget and the "a website is down" rule |
+| [Jellyfin](docs/JELLYFIN.md) | Connecting a Jellyfin server and the Jellyfin widget: now playing, continue watching and latest additions |
 | [Steam widgets](docs/STEAM.md) | Steam friends and friend activity, and the Steam Web API key |
 | [GitHub Copilot CLI](docs/COPILOT-CLI.md) | A Copilot CLI session's state on the panel, through its hooks and the webhook API |
 | [QNAP NAS](docs/QNAP.md) | Running the agent in Container Station |
@@ -212,6 +218,9 @@ your computer can imitate the settings page.
 | [PhoneBox Homelab](https://github.com/Rontaro/phonebox-homelab) (Linux server, e.g. Raspberry Pi) | A Homelab page for a server on your network: machine stats, Docker containers, Sonarr / Radarr downloads, imports with posters and the coming week, Jellyfin, Pi-hole, Uptime Kuma, backup age, and alerts when a monitor goes down; optional Epic free games and Steam wishlist deals. A Python script (standard library) on the server pushes over the Wi-Fi webhook port with the certificate pinned by SHA-256, read by a Custom HTML widget; read-only towards the server and its services, it only writes its own cache and state in `~/.cache/phonebox-homelab` | The server's state to your PhoneBox PC over the Wi-Fi port; read-only requests to the services you configure on your network; the phone loads posters from the HTTPS URL Sonarr / Radarr give (usually `image.tmdb.org` / `artworks.thetvdb.com`), or through an image proxy if you set one in the widget; the URL says which title it is (`POSTERS=0` turns them off). Opt-in only: your country to the Epic Games Store (`store-site-backend-static.ak.epicgames.com`), your SteamID64 and wishlist app IDs to Steam (`api.steampowered.com`, `store.steampowered.com`) |
 | [PhoneBox NOX9GO panels](https://github.com/Pacoaldev/phonebox-widget) (Bun) | Live NOX9GO gateway state on the panel: routing topology, requests in flight, combo flow, connection health, a provider HUD, a latency and incident radar, the context and completion ratio, a bottleneck watcher and a connection inspector, through the push API and Custom HTML widgets | The bridge connects to `NOX9GO_URL` and `PHONEBOX_URL`, both loopback by default. It reads the dashboard with a read-only device token (or the CLI token if supplied) and sends data to PhoneBox through `/api/push/<key>` and `/api/notify`. Changing either URL can send data or credentials to a different host. Paired panels display provider and model names, request and token counts, latencies, statuses, and dashboard alert text when notifications are enabled. |
 | [PhoneBox FGO](https://github.com/Rontaro/phonebox-fgo) | A Fate/Grand Order (NA or JP) page and Home tile: the running events and campaigns, summon banners with a gallery of the featured servants, the daily reset and the weekly master missions. Two Custom HTML widgets that read the public Atlas Academy API from the phone; the optional installer adds one page, one tile and one shortcut | Nothing from the PC; the phone asks `api.atlasacademy.io` for game data and `static.atlasacademy.io` for pictures, the same requests for everyone, with no account or key. Small banners and pictures go through the public image resizer `wsrv.nl`, whose URL holds the Atlas Academy picture address (`--no-proxy` turns it off) |
+| [PhoneBox CYD](https://github.com/mattabott/phonebox-cyd) (ESP32 "Cheap Yellow Display", Linux tested) | The panel on a 2.8" ESP32-2432S028R touchscreen connected by USB: seven fixed pages (Home, AI quotas, sessions and GitHub, system, processes, shortcuts, music) in English or Italian. Firmware for the board plus a Python bridge that reads the agent's local API on `127.0.0.1` and sends it over the serial port; touches control media, volume, mute and the shortcuts in your settings. The bridge reads PhoneBox's `config.json` directly and uses only the shortcuts, weather location and language from it (that file also holds your integration keys), and opens a local control port on `127.0.0.1:8781` for taps, toasts, backlight, screenshots and the choice of computer. Optionally it shows other computers that run PhoneBox too (a tap on the Home header switches, and a page after Home shows them all): you pair each with the link from **Pair a phone over Wi-Fi**, and the bridge reads it as a paired phone does, over HTTPS to its Wi-Fi port with the certificate pinned by SHA-256 and its Wi-Fi key, which it keeps in `~/.config/phonebox-cyd/computers.json` (owner-only); that computer lists the display among its phones. With other computers paired, the bridge also pushes each one's name, connection, state, CPU, GPU, RAM, download speed and Claude quota to this PC's agent every 2 s (`/api/push/cyd-computers` on `127.0.0.1`; `--no-panel` stops it), and its `add-page` command, which you run yourself, adds a page with a Custom HTML widget to PhoneBox's settings, so the phone shows them all too. It uses internal agent endpoints and was tested with 0.11.0 | The weather for the coordinates in PhoneBox's weather settings, from `api.open-meteo.com` every 10 minutes, a minute later after a failed request, or sooner when PhoneBox's settings change. Only with other computers paired: requests to their PhoneBox Wi-Fi port (on your network or Tailscale) for the data of the one on screen and the display's commands to it, and `/api/state` every 2 s and `/api/quotas` every 30 s from each of them, for the pages that show them all. Nothing else; the display has no network access |
+| [Polvo](https://github.com/FabioCastilho/phonebox-pet-polvo) (any system) | A character for the Pet widget: a pixel-art octopus who reads, types, runs tests and celebrates along with your AI coding sessions. Only PNG frames and a `pet.json` to copy into the `pets` folder (see [docs/PET-CHARACTERS.md](docs/PET-CHARACTERS.md)); no code runs | Nothing; the agent serves the frames to your paired panels only |
+| [PhoneBox plane radar](https://github.com/christophe034/phonebox-plane-radar) (Windows, Linux, macOS; Python) | Plane radar page: live aircraft around your place on a map, with routes, filters and notifications for low passes, helicopters, rare or military aircraft; plus an animated rain radar page | Your place's coordinates to adsb.lol (or adsb.fi) every 15 s, nearby callsigns to adsbdb.com, rain tiles from RainViewer (optional); the place name and map area to OpenStreetMap once, at install |
 
 ## Security & privacy
 
@@ -219,7 +228,8 @@ The desktop settings server listens on `127.0.0.1:8765`, or on the port saved un
 reaches the agent through `adb reverse` on a loopback port of its own, over TLS pinned like Wi-Fi, with a key the
 phone app makes and the agent reads over adb.
 Optional Wi-Fi uses HTTPS on port 8766 with a pinned certificate and a paired key. Settings and pairing endpoints
-stay local. The phone requests configured actions by ID; commands and integration credentials stay on the computer.
+stay local. The optional browser panel serves the panel there to browsers you pair with a one-time code, each with a
+revocable key of its own in a secure cookie. The phone requests configured actions by ID; commands and integration credentials stay on the computer.
 
 PhoneBox has no telemetry, analytics or accounts of its own. Optional widgets and integrations contact external
 services for weather, quotas, GitHub and other data, and the agent checks GitHub for updates.

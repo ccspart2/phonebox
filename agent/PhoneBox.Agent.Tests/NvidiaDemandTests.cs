@@ -173,4 +173,82 @@ public sealed class NvidiaDemandTests
         monitor.Read();
         Assert.True(monitor.PanelReading);
     }
+
+    // #1620: a computer without nvidia-smi tried it every 10 s while a GPU widget was on screen
+    [Fact]
+    public void AMissingNvidiaSmiIsTriedAgainOnlyAfterTenMinutes()
+    {
+        long now = 0;
+        var retry = new NvidiaRetry(() => now);
+        Assert.True(retry.Due(false));
+        retry.Failed(new System.ComponentModel.Win32Exception(2)); // the file is not there
+        Assert.True(retry.Missing);
+        now += NvidiaRetry.FailedMs;
+        Assert.False(retry.Due(false));
+        now = NvidiaRetry.MissingMs - 1;
+        Assert.False(retry.Due(false));
+        now = NvidiaRetry.MissingMs;
+        Assert.True(retry.Due(false));
+    }
+
+    [Fact]
+    public void AnyOtherFailureKeepsTheShortWait()
+    {
+        long now = 0;
+        var retry = new NvidiaRetry(() => now);
+        retry.Failed(new System.ComponentModel.Win32Exception(5)); // access denied: it is there
+        Assert.False(retry.Missing);
+        now = NvidiaRetry.FailedMs - 1;
+        Assert.False(retry.Due(false));
+        now = NvidiaRetry.FailedMs;
+        Assert.True(retry.Due(false));
+        retry.Failed(null); // it started and then ended
+        Assert.False(retry.Due(false));
+        now += NvidiaRetry.FailedMs;
+        Assert.True(retry.Due(false));
+    }
+
+    [Fact]
+    public void AnNvidiaAdapterAppearingEndsTheLongWait()
+    {
+        long now = 0;
+        var retry = new NvidiaRetry(() => now);
+        Assert.True(retry.Due(false));
+        retry.Failed(new System.ComponentModel.Win32Exception(2));
+        now = 1000;
+        Assert.False(retry.Due(false));
+        Assert.True(retry.Due(true)); // the OS lists an NVIDIA adapter now (an eGPU, a driver installed)
+    }
+
+    [Fact]
+    public void AnNvidiaAdapterListedAllAlongDoesNotShortenTheWait()
+    {
+        long now = 0;
+        var retry = new NvidiaRetry(() => now);
+        Assert.True(retry.Due(true));
+        retry.Failed(new System.ComponentModel.Win32Exception(2));
+        now = 1000;
+        Assert.False(retry.Due(true));
+        Assert.False(retry.Due(true));
+    }
+
+    [Fact]
+    public void AReadingResetsTheWait()
+    {
+        long now = 0;
+        var retry = new NvidiaRetry(() => now);
+        retry.Failed(new System.ComponentModel.Win32Exception(2));
+        retry.Succeeded();
+        Assert.False(retry.Missing);
+        Assert.True(retry.Due(false));
+    }
+
+    [Fact]
+    public void StartingAProgramThatIsNotThereReadsAsMissing()
+    {
+        var error = Assert.ThrowsAny<System.ComponentModel.Win32Exception>(() =>
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("phonebox-no-such-tool-" + Guid.NewGuid().ToString("N"))
+            { UseShellExecute = false, WorkingDirectory = AppPaths.NeutralCwd }));
+        Assert.True(NvidiaRetry.IsMissing(error));
+    }
 }

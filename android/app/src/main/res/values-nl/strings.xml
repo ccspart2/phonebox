@@ -11,6 +11,9 @@
     <string name="pair_failed_code">%1$s heeft de code niet geaccepteerd: deze werkt eenmalig en voor 5 minuten, start het koppelen opnieuw op de computer.</string>
     <string name="pair_failed_answer">%1$s heeft geantwoord op %2$d .</string>
     <string name="pair_failed_certificate">De computer heeft een ander certificaat dan de code QR. Begin opnieuw met koppelen.</string>
+    <string name="pair_paste">Koppelingslink plakken</string>
+    <string name="pair_paste_empty">Er staat geen koppelingslink op het klembord. Kies op de computer “Kopieer de koppelingslink”, stuur de link naar deze telefoon, kopieer hem hier en probeer het opnieuw.</string>
+    <string name="pair_paste_invalid">Het klembord bevat geen volledige PhoneBox-koppelingslink. Kopieer de hele link opnieuw en probeer het nogmaals.</string>
     <string name="ok">OK</string>
     <string name="webview_failed">Het paneel kan niet op deze telefoon draaien: Android kon zijn WebView niet starten. Sommige Android 5-telefoons kunnen de WebView-versies die PhoneBox nodig heeft niet uitvoeren.</string>
     <string name="bridge_title">Telefoonbrug</string>
@@ -51,4 +54,5 @@
     <string name="bridge_last_failed">De laatste melding kon de Mac niet bereiken; hij wordt twee minuten bewaard</string>
     <string name="bridge_access_idle">Toegang tot meldingen is toegestaan, maar Android heeft de listener nog niet gestart. Open dit scherm opnieuw of controleer de batterij-instelling van PhoneBox.</string>
     <string name="no_clock_app">Geen klok-app gevonden</string>
+    <string name="safe_graphics_on">PhoneBox is binnen 15 minuten twee keer gecrasht, waarschijnlijk door de grafische driver van deze telefoon. Het gebruikt nu veilige graphics (zonder vervaging en glaseffecten). Je kunt dit wijzigen onder Graphics in het paginaoverzicht.</string>
 </resources>

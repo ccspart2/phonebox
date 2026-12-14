@@ -179,6 +179,14 @@ Update a portable copy manually. Wi-Fi pairing below works without Android USB d
 
 The settings are at <http://127.0.0.1:8765>, on Windows also from the tray icon.
 
+**Setup guide.** On a computer that no phone has connected to yet and whose pages are still the ones PhoneBox ships,
+**Settings › Pages** opens with a **Set up PhoneBox** card above the page tabs. Step 1 shows the USB state live (the three
+phone-side steps above, *Tap Allow on the phone*, *Install the phone app*) or turns on Wi-Fi pairing for you: after you
+confirm, it switches Wi-Fi on, saves, restarts the agent for a moment and opens the pairing codes when the page comes back.
+Step 2 picks a look (a short list of pages built from the templates) and your city for the weather; step 3 saves and shows
+the first page on the phone. **Skip** hides the card for this browser tab, **Don't show again** for good, and the
+**Setup guide** row under **Layout** in the index opens it again at any time.
+
 #### Another port than 8765
 
 If another program needs port 8765, choose another one under *Settings › System › Local port*, click **Save**, then
@@ -298,6 +306,8 @@ On Windows, Now playing shows the apps that appear in Windows' own media control
 Some players report the track without a playback timeline, so the progress bar stays at zero. NetEase Cloud Music 3.1.41 reports the duration and position after you install the optional [InfLink-rs](https://github.com/apoint123/inflink-rs) plugin and restart the player.
 To check what your player reports, open `/api/media` at the settings page address (`http://127.0.0.1:8765/` by default) while a track is playing. Check `media.durMs` for the duration and refresh to see whether `media.posMs` advances.
 
+On Linux, if your player reports cover art on a local server, open **Settings › Widgets & data › Now playing artwork** and enter the server's origin under **Trusted artwork server**. For example, use `http://localhost:8096` if Feishin reports Jellyfin artwork at that address. Match the scheme, hostname and port in `playerctl metadata mpris:artUrl`. Clear the setting to restore public-only HTTP(S) artwork downloads.
+
 On macOS, `nowplaying-cli` supplies system media metadata and cover art. The agent labels matching Safari or Chrome tabs as YouTube or YouTube Music. The progress bar advances from the last position supplied by macOS; Safari may report an outdated starting position. Volume follows the selected system output. When macOS does not expose its volume, an optional `m1ddc` installation can read it from a compatible display; display volume is read only in PhoneBox. Unsupported outputs show `n/a`. Apple silicon GPU usage comes from IORegistry when macOS exposes it; temperature, power and VRAM figures may remain unavailable.
 
 </details>
@@ -355,6 +365,17 @@ Then pair the phone in one of two ways:
   A phone paired this way only uses Wi-Fi: plugging it into the PC does not wake it or open the panel, there is no
   USB fallback when Wi-Fi drops, and app updates come over Wi-Fi when you tap the update notice (see [Updates](#updates))
   instead of over USB.
+- **Without a cable and without a camera:** a phone whose camera cannot scan the QR code (a broken camera, a screen
+  the camera cannot read) pairs with the same link as text. In the **Pair a phone over Wi-Fi** window click **Copy the
+  pairing link**, send the link to the phone (a note to yourself, a message to your own account, a file share), and
+  copy it there. In the app tap the red **PC not connected** label at the top (or open the page overview and tap
+  **Wi-Fi**), then tap **Paste a pairing link**. The app reads the clipboard only when you tap it, accepts only one
+  complete pairing link (anything else is refused with a message and nothing is paired), and then asks the same
+  question as for the QR code: the computer, its addresses and the check code the window shows. Compare the code
+  before you tap **Pair**. The link is the QR code as text: the same 5 minutes, the same single use, so copy it again
+  if it expired. **Send the link only to your own device: anyone who has it, within those 5 minutes, can pair.** There
+  is no short code to type on the phone instead: a short code cannot carry the certificate fingerprint that the phone
+  pins, so it would not protect against another computer on the network answering in your computer's place.
 - **Over USB:** plug the phone in once.
 
 Either way the phone gets the PC's addresses, a secret key and the fingerprint of the agent's self-signed TLS
@@ -364,11 +385,15 @@ uses.
 
 - The phone and the PC need to be on the same network. If they are not (separate Wi-Fi networks, another
   building…), install [Tailscale](https://tailscale.com) on both: the agent offers its Tailscale address too.
+- If the PC is behind a second router or NAT, add its reachable IPv4 address under
+  **Settings › General › Wi-Fi & Tailscale › Extra addresses**. Save and restart. They are offered before the
+  detected addresses; up to 6 are kept, and the phone reads at most 8 addresses in all. Only private LAN and Tailscale
+  ranges are accepted; public addresses, host names and loopback addresses are ignored.
 - Windows Firewall asks once when Wi-Fi is turned on; allow it for the network types you use.
 - The screen stays on, so the phone still needs a charger — just not necessarily the PC.
 
 With several computers (each paired once over USB), the page overview on the phone lists them and switches between
-them over Wi-Fi.
+them over Wi-Fi. Hold one there to give it an icon and a colour; the phone keeps them with its paired computers.
 
 ## Updates
 
@@ -404,17 +429,44 @@ This is adb over Wi-Fi, separate from PhoneBox's own Wi-Fi pairing above (which 
 3. Enter the IP address and port shown on the *Wireless debugging* screen itself (the same IP, another port) and
    click **Connect**. Pairing often connects by itself (by mDNS); then the phone is listed already.
 
-Then choose the phone under **Phone to use**: a phone that adb reaches over the network is set up and updated only
-when **Phone to use** names exactly its adb serial, never with **Phone to use** empty, and never because its USB
-serial is listed or ignored. USB phones work as before. Once chosen, the agent sets up the panel on it and **Updates**
-installs the app over Wi-Fi. adb lists the phone by its address (`192.168.1.20:41000`) or, when it found it by mDNS,
-by a name like `adb-<serial>-<id>._adb-tls-connect._tcp`, and may list it both ways; only the serial you chose is
-used. Addresses must be IP addresses on your network (or Tailscale), not host names. The phone picks a new port each
-time Wireless debugging is turned on: if you chose it by address, connect again and choose the new serial (until then
-the agent uses no phone over Wi-Fi). The pairing code is used once and never saved; adb keeps the pairing, and while
-mDNS discovery is on in adb (the default in current Platform Tools) it can reconnect to the phone by itself without
-**Pair** or **Connect**. To end that, remove this computer on the phone under *Paired devices*, or turn Wireless
-debugging off.
+A phone you connect this way with **Remember this phone** ticked (next to **Connect**; off by default) is
+**remembered**, and listed under **Remembered phones** with its status. While **Reconnect remembered phones
+automatically** is on (off by default: turn it on to use this), the agent connects a remembered phone again by itself when it drops off: at once, then after 5 s, 10 s, 20 s
+and so on, at most every 5 minutes, with a little randomness so several phones don't all try in the same second.
+When the phone has picked a new port (Wireless debugging was turned off and on), the agent finds it in adb's mDNS list
+and saves the new address. It keeps a connection only when the phone at that address reports the remembered serial
+number; another device there is disconnected, and that address is not tried again. Only remembered phones are ever
+connected, only at an IP address on your network (or Tailscale), and adb's own pairing still decides whether the phone
+lets this computer in: a phone that refuses shows **Refused: pair again**.
+
+Each remembered phone has its own switch and a choice of connection:
+
+- **Automatic (USB when plugged in)**: USB while the cable is in, Wi-Fi ADB when it is not.
+- **USB only**: never connected over Wi-Fi.
+- **Wi-Fi preferred**: Wi-Fi ADB even with the cable in (the cable then only charges), USB while Wi-Fi can't be reached.
+
+**Disconnect** lets go of the phone's Wi-Fi connection, and the agent leaves it disconnected, across restarts too,
+until you connect it again or change its settings. **Forget** removes it. A phone under **Ignored devices**, by any of
+its serials, is never connected or used over Wi-Fi either, and while **Phone to use** names a phone, no other
+remembered phone is connected. **Phone to use** naming a phone's Wi-Fi serial uses that connection even with the cable
+in.
+
+A remembered phone's Wi-Fi connection is used with **Phone to use** empty, like a USB phone. To use only that phone,
+choose it under **Phone to use** by its serial number (listed with its name): it is then followed across ports. A
+phone adb reaches over the network that is *not* remembered is still set up and updated only when **Phone to use**
+names exactly its adb serial. adb lists a Wi-Fi phone by its address (`192.168.1.20:41000`) or, when it found it by
+mDNS, by a name like `adb-<serial>-<id>._adb-tls-connect._tcp`, and may list it both ways; the agent uses one, and
+**Phone to use** and **Ignored USB devices** show it as one entry (ignoring it ignores both names). Both lists show each
+phone's name (the one set under Settings › About phone › Device name on the phone, else its model) next to its serial,
+read over adb in the background while the settings page is open. If **Phone to use** names a phone that is not
+connected, a warning says so: while it is set, no other phone is set up or updated. A device that hasn't accepted this
+computer's adb key yet is named in a warning, so you know to allow USB debugging on the phone.
+
+The remembered phones (serial number, name, last address and the two choices, nothing secret) are kept in
+`wifi-adb-phones.json` next to `config.json`, readable only by you. The pairing code is used once and never saved; adb
+keeps the pairing, and while mDNS discovery is on in adb (the default in current Platform Tools) it can also reconnect
+the phone by itself. If mDNS is blocked on your network, a new port needs another **Connect**. To end it all, forget
+the phone here and remove this computer on the phone under *Paired devices*, or turn Wireless debugging off.
 
 ## FAQ & troubleshooting
 
@@ -501,6 +553,24 @@ device running LineageOS 14.1 (Android 7), LineageOS's own x86 WebView can repla
 
 This worked on a GT-P5200 with LineageOS 14.1 (Android 7.1.2), where Chrome 101 is installed next to it. Without root
 there is no newer WebView for these devices.
+</details>
+
+<details><summary><b>The app closes by itself every few seconds or minutes, on a phone with a Mali GPU.</b></summary>
+
+Some phone GPU drivers (seen with MediaTek Helio and Mali: `adb logcat -b crash` shows `SIGSEGV` in `Chrome_InProcGp`,
+inside `/vendor/lib64/egl/libGLES_mali.so`, called from `glCopyTexSubImage2D`) seem to crash when the WebView draws blur,
+glass or filter effects (the exact trigger varies with the driver). The crash takes the whole app with it and nothing in the app can catch it, so it starts again
+and crashes again. From Android 11, PhoneBox notices this: after two native crashes within 15 minutes it switches
+itself to **safe graphics** for the following launches and shows a message once. Safe graphics draw the panel in
+software and turn off blur, glass (backdrop filter), blend and filter effects and the fades of large layers; the panel
+looks plainer but works the same.
+
+To choose it yourself, long-press the page dots to open the page overview and tap **Graphics**: **Automatic** (the
+default: switch after two crashes, then stay on until you choose again), **Hardware** (never switch) or **Safe**
+(always). The choice is kept on that phone only. On Android 10 and older the app cannot tell why it ended, so it never
+switches by itself: pick **Safe** there. Choosing **Automatic** again forgets an earlier automatic switch and tries
+hardware drawing once more. Safe graphics are not a cure for a phone that closes the app for other reasons (low
+memory, a battery saver); `adb logcat -b crash` tells which it is.
 </details>
 
 <details><summary><b>I want the volume keys to change the phone's volume.</b></summary>

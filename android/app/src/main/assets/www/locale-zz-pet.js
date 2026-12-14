@@ -951,5 +951,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Listening to the computer…": "正在聽電腦…",
       "Character not found: {name}": "找不到角色：{name}"
     }
+  },
+  "fa": {
+    "catalog": {
+      "Pet": "حیوان خانگی مجازی",
+      "A slime pet that wobbles, blinks and pulls faces. It reacts to your touch, and to AI sessions, the computer's load, GitHub CI and music.": "یک حیوان ژله‌ای بانمک که تکان می‌خورد، پلک می‌زند و شکلک درمی‌آورد. به لمس شما، نشست‌های هوش مصنوعی، بار رایانه، GitHub CI و موسیقی واکنش نشان می‌دهد.",
+      "Eye colour": "رنگ چشم‌ها",
+      "Mouth colour": "رنگ دهان",
+      "React to AI sessions": "واکنش به نشست‌های هوش مصنوعی",
+      "React to the computer's load (CPU, GPU, RAM)": "واکنش به بار رایانه (CPU، GPU، RAM)",
+      "High CPU load (%)": "بار بالای CPU (٪)",
+      "React to GitHub CI": "واکنش به GitHub CI",
+      "React to AI quotas": "واکنش به سهمیه‌های هوش مصنوعی",
+      "React to sound playing (music, podcasts, videos)": "واکنش به پخش صدا (موسیقی، پادکست، ویدئو)",
+      "Fall asleep after (quiet minutes: no tap and nothing to react to)": "به خواب رفتن پس از (دقایق آرام: بدون لمس و بدون رویداد)",
+      "Make sounds (a babble when something happens, a bloop on a tap)": "پخش صدا (زمزمه هنگام رویداد، صدای حباب هنگام لمس)",
+      "Sound volume (%)": "بلندی صدا (٪)"
+    }
   }
 }));
