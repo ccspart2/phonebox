@@ -45,7 +45,8 @@
 .sc-ev { position: absolute; left: 3px; right: 3px; box-sizing: border-box; border-radius: 8px; padding: clamp(2px, .7cqh, 5px) clamp(5px, .7cqw, 8px);
   overflow: hidden; cursor: pointer; min-height: 12px;
   background: var(--bg); background: color-mix(in srgb, var(--c) 30%, var(--bg)); border: 1px solid color-mix(in srgb, var(--c) 65%, transparent); }
-.sc-ev.lifted { left: calc(3px + min(28%, 44px) * var(--lv, 1)); box-shadow: 0 0 0 2px var(--bg); }
+/* set in by its level, but never narrower than a short title: a fourth event at the same time still reads */
+.sc-ev.lifted { left: min(calc(3px + min(28%, 44px) * var(--lv, 1)), calc(100% - 78px)); box-shadow: 0 0 0 2px var(--bg); }
 .sc-ev-t { display: block; font-size: clamp(11px, 1.75cqh, 13px); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sc-ev-m, .sc-ev-l { display: block; font-size: clamp(9.5px, 1.55cqh, 11.5px); color: var(--text); opacity: .75; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sc-ev.short { display: flex; align-items: center; gap: 6px; padding-top: 0; padding-bottom: 0; }

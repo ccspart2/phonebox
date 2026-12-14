@@ -13,6 +13,7 @@ const FROM = 8, TO = 20; // the hours always shown; events outside them widen th
 const MIN_HOUR_PX = 34; // shorter than this, the hours scroll instead of shrinking
 const BACK_TO_TODAY_MS = 3 * 60_000; // ‹ › go back to today this long after the last tap
 const SHORT_MS = 50 * 60_000; // an event shorter than this gets one line (45 min is too short for two on a tablet)
+const PLACE_MS = 80 * 60_000; // the location only on an event at least this long: shorter ones have room for two lines
 const ALL_DAY_LANES = 2;
 
 const dayStart = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
@@ -235,7 +236,7 @@ W.schedule = {
           const el = h('div', 'sc-ev' + (seg.e <= now ? ' past' : '') + (short ? ' short' : '') + (seg.level ? ' lifted' : ''),
             h('b', 'sc-ev-t', ev.title || tp('(No title)')),
             h('span', 'sc-ev-m', short ? hm(ev.start) : `${hm(ev.start)} – ${hm(ev.end)}`),
-            !short && o.location !== false && ev.location ? h('span', 'sc-ev-l', ev.location) : null);
+            seg.e - seg.s >= PLACE_MS && o.location !== false && ev.location ? h('span', 'sc-ev-l', ev.location) : null);
           el.style.setProperty('--c', ev.color);
           el.style.setProperty('--lv', String(Math.min(seg.level, 3)));
           el.style.top = top + '%';
