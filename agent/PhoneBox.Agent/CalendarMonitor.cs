@@ -26,7 +26,7 @@ public sealed record CalendarInfo(string Name, string Color);
 
 /// <summary>
 /// Upcoming events from iCalendar (ICS) feeds — Google's "secret address in iCal format", Outlook's published
-/// calendar link, iCloud public calendars, any CalDAV server's export. Fetched every 10 minutes; the URLs stay on
+/// calendar link, iCloud public calendars, any CalDAV server's export. Fetched every 2 minutes; the URLs stay on
 /// this computer (they are secrets), the phone only gets the events of the next two weeks.
 /// Recurring events are expanded for the usual rules (daily / weekly / monthly / yearly, INTERVAL, COUNT, UNTIL,
 /// BYDAY, EXDATE, moved occurrences via RECURRENCE-ID).
@@ -34,6 +34,8 @@ public sealed record CalendarInfo(string Name, string Color);
 public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor> log) : BackgroundService
 {
     private const int DaysAhead = 14;
+    /// <summary>How often the feeds are read: a calendar on a wall screen should show a new event within minutes.</summary>
+    internal static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(2);
     /// <summary>The colour of a calendar that has none of its own, by its place in the list: the settings page shows the
     /// same ones (CAL_COLORS in settings.html), so two calendars added without picking a colour still differ.</summary>
     internal static readonly string[] Palette = ["#60a5fa", "#f472b6", "#34d399", "#fbbf24", "#a78bfa", "#f87171"];
@@ -52,13 +54,14 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
         {
             var sources = config.Get().Calendars.Where(c => !string.IsNullOrWhiteSpace(c.Url)).ToList();
             var key = string.Join("|", sources.Select(s => s.Url + s.Name + s.Color));
-            // every 10 minutes, right after the calendars change, and on /api/refresh
+            // every RefreshEvery (2 minutes, so a change made in Google or Outlook shows within a few minutes),
+            // right after the calendars change, and on /api/refresh
             if (key != _sourcesKey || DateTime.UtcNow >= next || Wake.Count != wakes)
             {
                 _sourcesKey = key;
                 wakes = Wake.Count;
                 await Refresh(sources, ct);
-                next = DateTime.UtcNow.AddMinutes(10);
+                next = DateTime.UtcNow.Add(RefreshEvery);
             }
             await Wake.Delay(TimeSpan.FromSeconds(3), ct);
         }

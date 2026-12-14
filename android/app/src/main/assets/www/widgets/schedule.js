@@ -12,7 +12,7 @@ const AHEAD = 14; // days the agent sends (CalendarMonitor.DaysAhead)
 const FROM = 8, TO = 20; // the hours always shown; events outside them widen the grid
 const MIN_HOUR_PX = 34; // shorter than this, the hours scroll instead of shrinking
 const BACK_TO_TODAY_MS = 3 * 60_000; // ‹ › go back to today this long after the last tap
-const SHORT_MS = 45 * 60_000; // an event shorter than this gets one line
+const SHORT_MS = 50 * 60_000; // an event shorter than this gets one line (45 min is too short for two on a tablet)
 const ALL_DAY_LANES = 2;
 
 const dayStart = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
