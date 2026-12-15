@@ -345,7 +345,10 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             .Where(p => p.Id is not ("claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "zai" or "minimax" or "commandcode" or "cline"))
             .Select(p => CodexBar.Select(null, p, now))
             .OfType<QuotaProvider>();
-        return core.Concat(_extraClaudeView).Concat(extra).Select(p => Rolled(p, now)).ToList();
+        // an extra account's card takes the 5-hour and weekly figures Claude Code last gave its status line when they are
+        // newer than the card's own reading (the usage endpoint is rate limited; the status line is written every reply)
+        var accounts = _extraClaudeView.Select(a => ClaudeStatusLineLimits.Apply(a.Card, ClaudeStatusLineLimits.Read(a.Dir, now)));
+        return core.Concat(accounts).Concat(extra).Select(p => Rolled(p, now)).ToList();
     }
 
     /// <summary>A window whose reset time has passed started over: the last reading (kept while the tool is not used) no longer applies.</summary>
@@ -809,11 +812,11 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     // one account that is expired or rate limited never holds up or stands in for another.
 
     private readonly Dictionary<string, QuotaMonitor> _extraClaude = [];
-    private volatile IReadOnlyList<QuotaProvider> _extraClaudeView = [];
+    private volatile IReadOnlyList<(QuotaProvider Card, string Dir)> _extraClaudeView = [];
 
     internal async Task ExtraClaudeTickAsync(IReadOnlyList<ClaudeCredentialDir> dirs, long nowMs, CancellationToken ct)
     {
-        var view = new List<QuotaProvider>();
+        var view = new List<(QuotaProvider Card, string Dir)>();
         var keep = new HashSet<string>();
         var clock = System.Diagnostics.Stopwatch.StartNew(); // accounts are read one after another: each gets its own start time
         foreach (var d in dirs)
@@ -844,7 +847,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             catch (Exception ex) { log.LogWarning("claude quota ({Label}): {Msg}", d.Label, ex.Message); }
             // a folder without a credentials file still gets its card, so a typo in the path is visible
             var p = m._claude ?? new QuotaProvider("claude", "Claude", "", [], null, null, "No Claude Code sign-in in this folder");
-            view.Add(p with { Id = "claude@" + d.Label, Name = "Claude · " + d.Label });
+            view.Add((p with { Id = "claude@" + d.Label, Name = "Claude · " + d.Label }, dir));
         }
         foreach (var gone in _extraClaude.Keys.Where(k => !keep.Contains(k)).ToList()) _extraClaude.Remove(gone);
         _extraClaudeView = view;
