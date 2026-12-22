@@ -702,13 +702,15 @@ public sealed class LlamaSwapMonitorTests : IDisposable
         var mon = new LlamaSwapMonitor(NullLogger<LlamaSwapMonitor>.Instance) { UrlOverride = ls.Url };
         mon.ApplyInflightEvent("""{"operation":"upsert","request":{"id":"7","model":"M7","req_path":"/v1/chat/completions"}}""");
         var read = mon.StreamOnceAsync(new Uri(ls.Url)); // the request is out, the headers are not back yet
-        await Task.Delay(200);
+        await WaitUntil(() => Volatile.Read(ref ls.EventsRequests) >= 1);
         await mon.RefreshAsync(CancellationToken.None); // the REST endpoints fail while the headers are pending
         Assert.Empty(mon.Inflight);
         Assert.False(mon.Snapshot()!.Connected); // offline, not the previous connected snapshot
         // the refresh cancelled the pending stream: a read that only ended on the wait's timeout was never stopped
         var ended = await Record.ExceptionAsync(() => read.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.IsAssignableFrom<OperationCanceledException>(ended);
+        // (the stream stays open after its headers, so ending within the wait means the refresh stopped it; how it reports
+        // that, a cancellation or a quiet return, depends on which await the cancel reached first on a busy runner)
+        Assert.True(ended is null or OperationCanceledException, $"the pending stream was not stopped by the refresh: {ended}");
     }
 
     [Fact(DisplayName = "The old router's numbers do not ride on while a new router is still answering")]
@@ -830,6 +832,7 @@ internal sealed class FakeLlamaSwap : IAsyncDisposable
     public volatile string[] ActivityEntries = [];
     public int? TotalOverride { get; set; }
     public int ActivityRequests;
+    public int EventsRequests;
     public bool IgnoreStart { get; set; }
     public bool OmitTotal { get; set; }
     public int? LimitCap { get; set; }
@@ -976,6 +979,7 @@ internal sealed class FakeLlamaSwap : IAsyncDisposable
 
     private async Task KeepEventsOpen(HttpListenerContext ctx)
     {
+        Interlocked.Increment(ref EventsRequests);
         try
         {
             if (_eventsDelayMs > 0) await Task.Delay(_eventsDelayMs);

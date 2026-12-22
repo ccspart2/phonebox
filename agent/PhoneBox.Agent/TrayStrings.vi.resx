@@ -54,4 +54,7 @@
     <data xml:space="preserve" name="portReserved">
         <value>PhoneBox không thể khởi động: cổng {0} bị Windows giữ trước. Khởi động lại máy tính thường sẽ giải phóng cổng này. Để xem các cổng được giữ trước, hãy chạy: netsh interface ipv4 show excludedportrange protocol=tcp</value>
     </data>
+    <data xml:space="preserve" name="usbWaiting">
+        <value>{0} đang cắm qua USB và chờ bạn tin cậy. Nhấp để mở phần cài đặt.</value>
+    </data>
 </root>

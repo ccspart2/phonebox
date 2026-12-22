@@ -65,6 +65,8 @@ internal static class HookPorts
             (port, _) => WorkBuddyHook.Configure(true, port, c.WorkBuddy.TimeoutSec), [WorkBuddyHook.ElicitationEndpoint]),
         new("Pi", () => new([.. PiHook.Targets().Select(t => t.Path)]), [PiHook.Endpoint],
             (port, only) => PiHook.ConfigureAll(true, port, c.Claude.TimeoutSec, only: only)),
+        new("Antigravity", () => new([AntigravityHook.HooksPath]), [AntigravityHook.Endpoint],
+            (port, _) => AntigravityHook.Configure(true, port, c.Claude.TimeoutSec)),
     ];
 
     /// <summary>The record of the WSL files a hook was installed to must be read: taken as empty, a remembered distro

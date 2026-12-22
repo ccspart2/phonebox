@@ -19,11 +19,13 @@ public sealed class WorkBuddyDbTests : IDisposable
 
     private string DbDir => Path.Combine(_home, ".workbuddy");
     private string DbPath => Path.Combine(DbDir, "workbuddy.db");
+    private string GlobalDbDir => Path.Combine(_home, ".workbuddy-ai");
+    private string GlobalDbPath => Path.Combine(GlobalDbDir, "workbuddy.db");
 
     private string CreateStore(params (string Name, string Cols)[] tables)
     {
         Directory.CreateDirectory(DbDir);
-        using var con = new SqliteConnection("Data Source=" + DbPath);
+        using var con = new SqliteConnection("Data Source=" + DbPath + ";Pooling=false");
         con.Open();
         foreach (var (name, cols) in tables)
         {
@@ -131,12 +133,15 @@ public sealed class WorkBuddyDbTests : IDisposable
         Assert.Contains(".workbuddy", first);
         Assert.DoesNotContain("| -", first);
 
-        // the store grew: the stamp must move so a cached reader re-queries
-        using (var con = new SqliteConnection("Data Source=" + DbPath))
+        // the store grew: the stamp must move so a cached reader re-queries. The row is longer than a page, so the file
+        // surely grows, and the connection is not pooled: a pooled one keeps the file open on Windows, where the new
+        // size and time could then not be seen yet (this failed once on win-arm64)
+        using (var con = new SqliteConnection("Data Source=" + DbPath + ";Pooling=false"))
         {
             con.Open();
             using var cmd = con.CreateCommand();
-            cmd.CommandText = "INSERT INTO sessions(id) VALUES('a-longer-row');";
+            cmd.CommandText = "INSERT INTO sessions(id) VALUES($id);";
+            cmd.Parameters.AddWithValue("$id", new string('a', 8192));
             cmd.ExecuteNonQuery();
         }
         Assert.NotEqual(first, WorkBuddyDb.Stamp(_home));
@@ -168,6 +173,37 @@ public sealed class WorkBuddyDbTests : IDisposable
         File.Delete(walPath);
         Assert.NotEqual(withWal, WorkBuddyDb.Stamp(_home));
         Assert.Contains("wal:none", WorkBuddyDb.Stamp(_home));
+    }
+
+    [Fact]
+    public void GlobalEditionReadsTheSameLayoutFromItsOwnRoot()
+    {
+        // The two editions differ only in the folder under the home. A store placed at the Global
+        // edition's root must be read exactly like the CN one, and each edition must see only its own.
+        Directory.CreateDirectory(GlobalDbDir);
+        using (var con = new SqliteConnection("Data Source=" + GlobalDbPath))
+        {
+            con.Open();
+            using var cmd = con.CreateCommand();
+            cmd.CommandText = "CREATE TABLE sessions (id TEXT, status TEXT, last_activity_at INTEGER);";
+            cmd.ExecuteNonQuery();
+        }
+
+        Assert.Equal(GlobalDbPath, WorkBuddyDb.Path(_home, WorkBuddyEdition.Global));
+        using var global = WorkBuddyDb.Open(_home, 5, out var why, WorkBuddyEdition.Global);
+        Assert.NotNull(global);
+        Assert.Equal(WorkBuddyDb.Unavailable.None, why);
+        using (var cmd = global!.CreateCommand())
+        {
+            cmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name='sessions';";
+            Assert.Equal("sessions", cmd.ExecuteScalar());
+        }
+
+        // CN still resolves to its own root, which has no store here.
+        Assert.Equal(DbPath, WorkBuddyDb.Path(_home));
+        using var cn = WorkBuddyDb.Open(_home, 5, out var cnWhy);
+        Assert.Null(cn);
+        Assert.Equal(WorkBuddyDb.Unavailable.Missing, cnWhy);
     }
 
     [Fact]

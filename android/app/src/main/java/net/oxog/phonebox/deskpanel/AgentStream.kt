@@ -149,7 +149,11 @@ class AgentStream(
                                 if (rotateOnWifi && route == AgentLink.Route.WIFI && System.currentTimeMillis() - since > wifiRotateMs) break
                             }
                             line.startsWith("event:") -> event = line.substring(6).trim()
-                            line.startsWith("data:") -> data.append(line.substring(5).trimStart())
+                            line.startsWith("data:") -> {
+                                // append's third argument is an end index, not a length
+                                val from = if (line.length > 5 && line[5] == ' ') 6 else 5
+                                data.append(line, from, line.length)
+                            }
                             line.startsWith("id:") -> parseEventId(line)?.let { id = it }
                         }
                     }

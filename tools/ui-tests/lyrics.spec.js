@@ -176,6 +176,42 @@ test('an answer to an older request does not replace the newer one (A → B → 
   expect(errors).toEqual([]);
 });
 
+test("switching tracks clears the previous song's lines while the next lookup is pending", async ({ page }) => {
+  const errors = watchErrors(page);
+  await showPage(page, [{ id: 'l', type: 'lyrics', x: 0, y: 0, w: 12, h: 6, options: { lookup: true } }]);
+  const lyrics = page.locator('.w-lyrics');
+  await expect(lyrics).toHaveClass(/timed/);
+  const firstLine = (await lyrics.locator('.ly-line').allTextContents()).find((x) => x.trim());
+  // the next song's lookup is slow and stays pending
+  await page.evaluate(() => {
+    const real = window.fetch;
+    let slowOne = true;
+    window.fetch = (url, ...rest) => {
+      if (slowOne && String(url).includes('/api/lyrics')) {
+        slowOne = false;
+        return new Promise((resolve) => {
+          window.__answerSlowOne = () => resolve(new Response(JSON.stringify({
+            status: 'ok', plain: 'B plain one\nB plain two', synced: null, instrumental: false,
+          }), { headers: { 'content-type': 'application/json' } }));
+        });
+      }
+      return real(url, ...rest);
+    };
+  });
+  await page.evaluate(() => fetch('/agent/api/media/next', { method: 'POST' }));
+  await expect.poll(() => page.evaluate(() => typeof window.__answerSlowOne)).toBe('function');
+  // nothing of song A may remain on screen (to be repainted at song B's position) while B is looked up
+  await expect(lyrics.locator('.ly-line')).toHaveCount(0);
+  await expect(lyrics.locator('.ly-note')).toHaveText('Looking for lyrics…');
+  await expect(lyrics).not.toContainText(firstLine);
+  await page.evaluate(() => window.__answerSlowOne());
+  await expect(lyrics).toHaveClass(/plain/, { timeout: 8000 });
+  await expect(lyrics.locator('.ly-line')).toHaveCount(2);
+  await expect(lyrics.locator('.ly-line').first()).toHaveText('B plain one');
+  await expect(lyrics).not.toContainText(firstLine);
+  expect(errors).toEqual([]);
+});
+
 test('nothing the agent can look up reads as nothing playing, never as empty lyrics', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/panel/');
@@ -248,5 +284,54 @@ test('a tap on a synced line plays the song from that line, after the timing off
   await sixth.focus();
   await page.keyboard.press('Enter');
   await expect(sixth).toHaveClass(/\bnow\b/);
+  expect(errors).toEqual([]);
+});
+
+test('going idle resets the fetcher so the same track coming back is looked up again', async ({ page }) => {
+  const errors = watchErrors(page);
+  await showPage(page, [{ id: 'l', type: 'lyrics', x: 0, y: 0, w: 12, h: 6, options: { lookup: true } }]);
+  const lyrics = page.locator('.w-lyrics');
+  await expect(lyrics).toHaveClass(/timed/);
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.__lyricLookups = 0;
+    window.__testMedia = null;
+    window.fetch = async (url, ...rest) => {
+      const s = String(url);
+      if (s.includes('/api/lyrics')) {
+        window.__lyricLookups++;
+        const body = window.__lyricLookups === 1
+          ? { status: 'notfound' }
+          : { status: 'ok', synced: '[00:05.00] Found after idle\n[00:15.00] Second line', plain: null, instrumental: false };
+        return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+      }
+      if (s.includes('/api/media') && window.__testMedia !== null) {
+        return new Response(JSON.stringify({ media: window.__testMedia }), { headers: { 'content-type': 'application/json' } });
+      }
+      if (s.includes('/api/state') && window.__testMedia !== null) {
+        const resp = await real(url, ...rest);
+        const data = await resp.json();
+        data.media = window.__testMedia;
+        return new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } });
+      }
+      return real(url, ...rest);
+    };
+  });
+  const pushMedia = (media) => page.evaluate(async (m) => {
+    window.__testMedia = m;
+    const mod = await import('/panel/main.js');
+    mod.applyState({ ...mod.D.state, ts: Date.now() + 8000, media: m });
+  }, media);
+  const track = { title: 'Comeback Song', artist: 'Test Band', album: 'Single', playing: true, posMs: 6000, durMs: 180000, app: 'Spotify' };
+  await pushMedia(track);
+  await expect.poll(() => page.evaluate(() => window.__lyricLookups)).toBe(1);
+  await expect(lyrics.locator('.ly-note')).toHaveText('No lyrics found for this song');
+  // go idle, then play the exact same track again (simulating returning after the miss window)
+  await pushMedia({ title: '', artist: '', playing: false });
+  await expect(lyrics.locator('.ly-note')).toHaveText('Nothing playing');
+  await pushMedia(track);
+  await expect.poll(() => page.evaluate(() => window.__lyricLookups)).toBe(2);
+  await expect(lyrics).toHaveClass(/timed/);
+  await expect(lyrics.locator('.ly-line').first()).toHaveText('Found after idle');
   expect(errors).toEqual([]);
 });

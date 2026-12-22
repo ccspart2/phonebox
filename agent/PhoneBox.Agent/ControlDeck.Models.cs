@@ -61,12 +61,22 @@ public sealed class DeckProfile
 }
 public sealed record DeckLevel(string Kind, string Id, int Volume, bool Muted);
 public sealed record DeckItem(string Id, string Name, string Kind, string? State = null, bool Available = true, string? Rev = null);
+/// <summary>An audio device. HasVolume is false for a device whose volume the computer cannot set: a monitor's
+/// speakers, or a device with only a mute (CanControl stays true for that one, so its mute works).</summary>
 public sealed record DeckDevice(string Id, string Name, string Direction, bool Default, int Volume, bool Muted,
-    double Peak, int Channels, bool CanControl = true, IReadOnlyList<int>? ChannelVolumes = null);
+    double Peak, int Channels, bool CanControl = true, IReadOnlyList<int>? ChannelVolumes = null,
+    bool HasVolume = true);
 public sealed record DeckSession(string Id, string Name, int Pid, string DeviceId, int Volume, bool Muted, double Peak,
-    string? ProcessName = null, bool Active = true);
+    string? ProcessName = null, bool Active = true,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? OutputDeviceIds = null);
 public sealed record DeckAudio(bool Available, string? Error, IReadOnlyList<DeckDevice> Devices, IReadOnlyList<DeckSession> Sessions,
-    IReadOnlyDictionary<string, string>? Defaults = null);
+    IReadOnlyDictionary<string, string>? Defaults = null)
+{
+    /// <summary>False when the backend left out a device it could not read (Core Audio on macOS): a microphone missing
+    /// from such a listing may still be there, so "Unmute microphones" keeps it. Not sent to the phone.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Complete { get; init; } = true;
+}
 public sealed record DeckMedia(string Id, string Name, string Title, bool Playing, long Position, long Duration,
     bool CanSeek, bool CanShuffle, bool CanRepeat, bool Shuffle, string Repeat);
 public sealed record DeckMonitor(string Id, string Name, int? Brightness, int Width, int Height, int Hz);
@@ -87,6 +97,10 @@ internal interface IDeckNative : IDisposable
     bool Device(string id, int? volume, bool? muted, int? channel = null);
     bool Session(string id, int? volume, bool? muted);
     bool DefaultDevice(string id, int? role = null);
+    /// <summary>Whether a profile level saved for the device "default" is the default output's: on macOS, where profiles
+    /// captured before the Core Audio devices were listed saved the system output under that id. Elsewhere the id stays
+    /// as it is: a Pulse sink can itself be named "default", and a profile whose device is gone is refused.</summary>
+    bool SavedDefaultIsTheDefaultOutput => false;
     /// <summary>Whether this backend moves applications between outputs itself (pactl on Linux); on Windows routing goes
     /// through SoundVolumeView instead.</summary>
     bool CanRouteApplications => false;
@@ -132,6 +146,12 @@ internal interface IDeckNative : IDisposable
     /// <summary>Captures the named output, or the default one for "". A platform that cannot pick refuses a name.</summary>
     IAsyncEnumerable<DeckAudioPacket> Listen(string? device, CancellationToken ct) =>
         string.IsNullOrEmpty(device) ? Listen(ct) : throw new ListenDeviceUnavailableException();
+    /// <summary>Returns null when capture can start, or a short reason (HTTP 503) when capture tools are missing.</summary>
+    string? ListenUnavailableReason() => null;
+    /// <summary>Cancellable preflight check for Listen to PC audio; defaults to <see cref="ListenUnavailableReason"/>.</summary>
+    Task<string?> ListenUnavailableReasonAsync(CancellationToken ct) => Task.FromResult(ListenUnavailableReason());
+    /// <summary>Clears any cached default-output probe after the default sink is switched (e.g. Linux silence sink).</summary>
+    void InvalidateListenTarget() { }
 }
 
 internal static class ListenStartup
@@ -149,5 +169,8 @@ internal static class ListenStartup
 }
 
 /// <summary>The output chosen for Listen to PC audio is not there (unplugged, disabled, or not an output).</summary>
-public sealed class ListenDeviceUnavailableException(Exception? inner = null)
-    : Exception("The output chosen for Listen to PC audio is not available", inner);
+public sealed class ListenDeviceUnavailableException(Exception? inner = null, string? clientMessage = null)
+    : Exception(clientMessage ?? "The output chosen for Listen to PC audio is not available", inner)
+{
+    public string? ClientMessage { get; } = clientMessage;
+}

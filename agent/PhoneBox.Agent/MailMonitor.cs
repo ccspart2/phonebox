@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using MailKit;
 using MailKit.Net.Imap;
@@ -200,6 +201,21 @@ public sealed class MailMonitor(ConfigStore config, ILogger<MailMonitor> log) : 
         return new(a.Name!, ok ? Ok : Error, kind, folders.Sum(f => f.Unread), folders, now);
     }
 
+    /// <summary>
+    /// macOS checks revocation only over OCSP and never downloads a CRL, so a certificate that lists only a CRL (Gmail's,
+    /// Let's Encrypt's) ends as "revocation status unknown" and every connection failed (#2032). On macOS such a chain is
+    /// accepted when that is its only problem; a revoked, expired, untrusted or misnamed certificate is still refused.
+    /// </summary>
+    internal static bool RevocationOnlyUnknown(SslPolicyErrors errors, IEnumerable<X509ChainStatusFlags>? statuses)
+    {
+        if (errors == SslPolicyErrors.None) return true;
+        var list = statuses?.ToList();
+        if (errors != SslPolicyErrors.RemoteCertificateChainErrors || list is not { Count: > 0 }) return false;
+        // each element's flags: only "unknown" or "offline" revocation, nothing else, and at least one of them
+        const X509ChainStatusFlags unknown = X509ChainStatusFlags.RevocationStatusUnknown | X509ChainStatusFlags.OfflineRevocation;
+        return list.All(f => (f & ~unknown) == X509ChainStatusFlags.NoError) && list.Any(f => (f & unknown) != 0);
+    }
+
     private static async Task<(bool Ok, string? Kind, List<MailFolderCount> Folders)> CountFoldersAsync(MailAccount a,
         RemoteCertificateValidationCallback? check, CancellationToken ct)
     {
@@ -207,6 +223,7 @@ public sealed class MailMonitor(ConfigStore config, ILogger<MailMonitor> log) : 
         deadline.CancelAfter(CountLimit);
         using var client = new ImapClient { Timeout = 20_000, CheckCertificateRevocation = true };
         if (check is not null) client.ServerCertificateValidationCallback = check;
+        else if (OperatingSystem.IsMacOS()) client.ServerCertificateValidationCallback = (_, _, chain, errors) => RevocationOnlyUnknown(errors, chain?.ChainStatus.Select(st => st.Status));
         var folders = new List<MailFolderCount>();
         try
         {

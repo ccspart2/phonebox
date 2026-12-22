@@ -60,11 +60,11 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.gitea.token": "Jeton d'accès",
       "s.gitea.removeToken": "Supprimer le jeton enregistré",
       "w.gitea.title": "Gitea",
-      "w.gitea.turnOn": "Activez Gitea dans Réglages › Général"
+      "w.gitea.turnOn": "Activez Gitea dans Paramètres › Général"
     },
     "catalog": {
       "Gitea": "Gitea",
-      "Review requests, your pull requests with CI and unread notifications from your own Gitea server (read-only; needs a server address and an access token, see docs/GITEA.md).": "Demandes de relecture, vos pull requests avec CI et les notifications non lues de votre propre serveur Gitea (lecture seule ; demande une adresse de serveur et un jeton d'accès, voir docs/GITEA.md)."
+      "Review requests, your pull requests with CI and unread notifications from your own Gitea server (read-only; needs a server address and an access token, see docs/GITEA.md).": "Demandes de revue, vos pull requests avec CI et les notifications non lues de votre propre serveur Gitea (lecture seule ; demande une adresse de serveur et un jeton d'accès, voir docs/GITEA.md)."
     }
   },
   "es": {

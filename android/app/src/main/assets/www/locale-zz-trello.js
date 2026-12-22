@@ -84,7 +84,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.trello.removeKey": "Supprimer la clé enregistrée",
       "s.trello.removeToken": "Supprimer le jeton enregistré",
       "w.trello.title": "Tableau de tâches",
-      "w.trello.turnOn": "Activez Trello dans Réglages › Général",
+      "w.trello.turnOn": "Activez Trello dans Paramètres › Général",
       "w.trello.none": "Aucune carte à afficher",
       "w.trello.overdue": "{n} en retard",
       "w.trello.opening": "Ouverture sur le PC…",
@@ -96,7 +96,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Boards to show, by name, separated by commas (empty = all)": "Tableaux à afficher, par nom, séparés par des virgules (vide = tous)",
       "Show cards marked done": "Afficher les cartes marquées comme terminées",
       "Show cards without a due date": "Afficher les cartes sans échéance",
-      "Open cards on the PC (a tap opens the card in the computer's browser)": "Ouvrir les cartes sur le PC (un appui ouvre la carte dans le navigateur de l'ordinateur)",
+      "Open cards on the PC (a tap opens the card in the computer's browser)": "Ouvrir les cartes sur le PC (un toucher ouvre la carte dans le navigateur de l'ordinateur)",
       "a Trello card is due (today or overdue)": "une carte Trello arrive à échéance (aujourd'hui ou en retard)",
       "any board (or: work|home)": "n'importe quel tableau (ou : travail|maison)"
     }

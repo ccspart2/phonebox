@@ -6,6 +6,8 @@ import { D, I18n, approvals, curPage, eInk, gpusOf, haptic, idle, media, pages, 
 import { babbles, petMood, petOptions, readSignals } from './pet-mood.js';
 import { babblePlan, playPlan, touchPlan } from './pet-voice.js';
 import { spritePet } from './pet-sprites.js';
+import { screenPet } from './pet-screen.js';
+import { fullScreen } from './pet-full.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -68,6 +70,17 @@ function closedPath(pts) {
   return d + 'Z';
 }
 
+/** The used share (%) of the fullest disk, or undefined without a usable one. */
+export function fullestDisk(disks) {
+  let top;
+  for (const d of Array.isArray(disks) ? disks : []) {
+    if (!(d?.totalGb > 0) || typeof d.usedGb !== 'number') continue;
+    const pct = (d.usedGb / d.totalGb) * 100;
+    if (top === undefined || pct > top) top = pct;
+  }
+  return top;
+}
+
 /** What the panel knows right now, in the shape readSignals() takes. Every part may be missing. */
 export function rawSignals(opts) {
   const pc = D.state?.pc;
@@ -82,6 +95,7 @@ export function rawSignals(opts) {
     approvalPending: approvals.length > 0,
     cpu: pc?.cpu,
     ram: pc?.ramTotalGb ? (pc.ramUsedGb / pc.ramTotalGb) * 100 : undefined,
+    disk: fullestDisk(pc?.disks),
     gpuTemp: temps.length ? Math.max(...temps) : undefined,
     prs: D.work?.github ? D.work.github.myPrs || [] : undefined,
     musicPlaying: media?.playing === true,
@@ -97,13 +111,16 @@ W.pet = {
   create(box, { o, page, w, at }) {
     const opts = petOptions(o);
     // a character from PNG frames instead of the slime (pet-sprites.js)
-    if (typeof o.sprites === 'string' && o.sprites.trim()) return spritePet(box, { o, page, opts, rawSignals });
+    if (typeof o.sprites === 'string' && o.sprites.trim()) return spritePet(box, { o, page, w, opts, rawSignals });
+    // a small screen with a face on it, filling the box (pet-screen.js)
+    if (opts.look === 'screen') return screenPet(box, { o, page, w, opts, rawSignals });
     const body = HEX.test(o.color || '') ? o.color : '#4ade80';
     const ink = HEX.test(o.eyeColor || '') ? o.eyeColor : '#111111';
     const lips = HEX.test(o.mouthColor || '') ? o.mouthColor : '#111111';
 
     box.insertAdjacentHTML('beforeend', TEMPLATE);
     const svg = box.querySelector('.pet-svg');
+    const full = fullScreen(box, svg, `${page?.id}:${w?.id}`);
     svg.setAttribute('aria-label', I18n?.tc?.('Pet') ?? 'Pet');
     const q = (s) => svg.querySelector(s), qa = (s) => [...svg.querySelectorAll(s)];
     const grad = q('radialGradient'), gid = `pet-g-${++seq}`;
@@ -300,8 +317,9 @@ W.pet = {
 
     // ---- the loop: only while the widget is really visible (as Spectrum bars: not on a neighbouring page, under the
     // night screen, in a hidden Smart Stack card, or on a panel nobody can see)
+    // full screen, it is on screen whichever page is current (pet-full.js)
     const shows = () => !idle() && !document.body.classList.contains('night') && box.isConnected
-      && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+      && (full.on() || (pages[curPage] === page && !box.closest('.stack-item:not(.active)')));
     let raf = 0, last = 0, lastDrawn = 0, avg = 16;
     const step = (now) => {
       raf = 0;
@@ -320,7 +338,7 @@ W.pet = {
       if (still()) { if (changed || box.dataset.running !== 'still') { draw(0, 0); box.dataset.running = 'still'; } return; }
       if (!raf && shows()) { lastDrawn = 0; raf = requestAnimationFrame(step); }
     }
-    const watch = setInterval(() => { if (!box.isConnected) clearInterval(watch); else kick(); }, 1000);
+    const watch = setInterval(() => { if (box.isConnected) kick(); else { clearInterval(watch); full.release(); } }, 1000);
 
     // ---- touch: a squish, a face, and the eyes follow the finger while it is down
     const gazeAt = (e) => {
@@ -343,20 +361,24 @@ W.pet = {
       // a quick run of taps makes one sound at a time, not a buzz
       if (touchAt - bloopedAt > 150) { bloopedAt = touchAt; voice(touchPlan(touchMood)); }
     };
+    // A tap pulls a face at once (pointerdown); filling the screen waits for the click, so a swipe that starts on the pet
+    // still turns the page and the tap that shrinks it back is not clicked again on what is underneath.
+    const grow = () => { if (opts.tap === 'fullscreen') full.toggle(); };
     svg.addEventListener('pointerdown', (e) => { down = true; gazeAt(e); poke(); });
     // a screen reader's "activate" arrives as a click with no pointer behind it (detail 0); a real tap's click
     // (detail 1 or more) was already handled on pointerdown
-    svg.addEventListener('click', (e) => { if (e.detail === 0) poke(); });
+    svg.addEventListener('click', (e) => { if (e.detail === 0) poke(); grow(); });
     svg.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault(); // Space would scroll
-      if (!e.repeat) poke();
+      if (!e.repeat) { poke(); grow(); }
     });
     svg.addEventListener('pointermove', (e) => { if (down) gazeAt(e); });
     const up = () => { down = false; };
     svg.addEventListener('pointerup', up);
     svg.addEventListener('pointercancel', up);
 
+    if (opts.tap === 'fullscreen') full.restore();
     draw(0, 0);
     read();
     kick(true);
@@ -366,6 +388,7 @@ W.pet = {
     // quotas makes the panel load them; media makes the agent read the players while the pet is on screen
     if (opts.reactQuota) needs.push('quotas');
     if (opts.reactMusic) needs.push('media');
-    return { needs, update: read };
+    // full screen, the panel keeps it updated whichever page is current (main.js: pinned)
+    return { needs, update: read, pinned: () => full.on() };
   },
 };

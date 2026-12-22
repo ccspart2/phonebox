@@ -33,11 +33,14 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.webkit.JavascriptInterface
@@ -72,9 +75,17 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var web: WebView
     /** False when Android could not start its WebView (#385): the activity then only shows why. */
     private val hasWeb get() = ::web.isInitialized
+    private data class FullscreenView(
+        val overlay: FrameLayout,
+        val callback: WebChromeClient.CustomViewCallback,
+        val hadFullscreenFlag: Boolean,
+        val panelAccessibility: Int,
+    )
+    private var fullscreenView: FullscreenView? = null
     private val panelLanguageTag = Regex("auto|[a-z]{2}(-[A-Za-z]{2,4})?")
     // owner (GitHub's user and organization names) / repository
     private val gitHubRepo = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
+    private val directWifiStandbyKey = "direct-wifi-standby"
     private val panelPreferences by lazy { getSharedPreferences("panel-ui", MODE_PRIVATE) }
 
     private fun pairingContext(): Context {
@@ -86,6 +97,12 @@ class MainActivity : Activity(), SensorEventListener {
     // Set first in onDestroy: dictation and stream callbacks already queued on the UI thread then skip the destroyed WebView.
     @Volatile private var destroyed = false
     private val dictation by lazy { Dictation(this) { script -> if (!destroyed) web.evaluateJavascript(script, null) } }
+    private val bluetoothMicLazy = lazy {
+        BluetoothMic(this) { up ->
+            runOnUiThread { if (!destroyed) web.evaluateJavascript("window.dispatchEvent(new CustomEvent('pb-audio-route', { detail: { callLink: $up } }))", null) }
+        }
+    }
+    private val bluetoothMic by bluetoothMicLazy
     private val haVoiceTtsLazy = lazy {
         HaVoiceTts(this) { active ->
             runOnUiThread {
@@ -95,6 +112,17 @@ class MainActivity : Activity(), SensorEventListener {
     }
     private val haVoiceTts by haVoiceTtsLazy
     private lateinit var link: AgentLink
+    // The other paired computers' waiting cards, for the panel's banner (#2169): asked only while the panel is on screen
+    // and not released by standby, and only while the panel wants them (its Display switch, not the night screen)
+    private val otherPcsWatchLazy = lazy {
+        OtherPcsWatch(link, { resumed && !destroyed && (standbyMode == "off" || standbyHostAlive) }) { json ->
+            runOnUiThread {
+                if (!destroyed && resumed && hasWeb)
+                    web.evaluateJavascript("window.onOtherPcsWaiting && window.onOtherPcsWaiting(${JSONObject.quote(json.toString())})", null)
+            }
+        }
+    }
+    private val otherPcsWatch by otherPcsWatchLazy
     private lateinit var stream: AgentStream
     private val haVoiceRequestGate = Any()
     private val haVoiceRequests = mutableMapOf<Int, Future<*>>()
@@ -119,7 +147,9 @@ class MainActivity : Activity(), SensorEventListener {
     /** Safe graphics (see [SafeGraphics]): decided at the start of onCreate, changed by the owner through the bridge. */
     @Volatile private var graphicsState = SafeGraphics.State()
     @Volatile private var safeGraphics = false
+    @Volatile private var softwareGraphics = false
     @Volatile private var volumeKeysFlipPages = true
+    private val activeListenStreams = java.util.concurrent.atomic.AtomicInteger(0)
     private val sensors by lazy { getSystemService(Context.SENSOR_SERVICE) as SensorManager? }
     private val light = LightRelay()
     private val sensorHandler = Handler(Looper.getMainLooper())
@@ -182,6 +212,7 @@ class MainActivity : Activity(), SensorEventListener {
     // roll it back when their port loses power); it only speeds the wake, about a second after the host
     // kernel enumerates the phone, beside the agent's own KEYCODE_WAKEUP on reconnect.
 
+    @Volatile private var standbyConfiguredMode = "off"
     @Volatile private var standbyMode = "off"
     @Volatile private var standbyGraceMs = 30_000L
     @Volatile private var standbyAgentDataAt = 0L   // elapsedRealtime of the agent's last answer, either transport
@@ -213,34 +244,42 @@ class MainActivity : Activity(), SensorEventListener {
         // own, so after clearFlags the old keep-awake wakelock would linger and the screen would never sleep
         // (measured on Android 11). One layout request is enough - the traversal follows.
         window.decorView.requestLayout()
+        if (otherPcsWatchLazy.isInitialized()) otherPcsWatch.update() // a released screen asks the other computers nothing
     }
 
-    /** Take the criterion from whoever knows it: the panel pushes it when the setting changes */
+    /** The panel pushes the configured standby mode and grace from its bridge thread. */
     private fun applyStandbySetting(mode: String, graceSec: Int) {
-        if (standbyDestroyed) return
-        val m = when (mode.trim().lowercase()) { "power" -> "power"; "data" -> "data"; else -> "off" }
-        val g = graceSec.coerceIn(3, 600)
-        if (m == standbyMode && g * 1000L == standbyGraceMs) return
-        standbyMode = m
-        standbyGraceMs = g * 1000L
-        standbyFromAgent = true
-        Log.i("PhoneBox", "power standby: mode=$standbyMode grace=${g}s")
-        // Both callers are background threads - the settings-read executor at cold start and the JS bridge
-        // when the panel pushes display settings - and everything from here on touches the window, so hop
-        // to the main looper before anything View-related (measured: CalledFromWrongThreadException).
         standbyHandler.post {
-            standbyHostAlive = true
-            standbyLostSince = 0L
-            standbyApplyKeepAwake()
+            standbyConfiguredMode = when (mode.trim().lowercase()) { "power" -> "power"; "data" -> "data"; else -> "off" }
+            updateStandbyMode(graceSec)
+        }
+    }
 
-            if (standbyMode == "off") {
-                // Standby is disabled: no timer and no standby receivers.
-                standbyHandler.removeCallbacks(standbyTick)
-                standbyUnregisterReceivers()
-            } else {
-                // Standby is enabled: start monitoring.
-                standbyStartMonitoring()
-            }
+    /** Keep changes to the effective mode and its timer on the main looper. */
+    private fun updateStandbyMode(graceSec: Int = (standbyGraceMs / 1000L).toInt()) {
+        if (standbyDestroyed) return
+        val mode = StandbyPolicy.modeForConnection(
+            standbyConfiguredMode,
+            optedIn = panelPreferences.getBoolean(directWifiStandbyKey, false),
+            lastRoute = link.lastConnectedRoute,
+            hasPairedPc = link.pairedPc() != null,
+        )
+        val grace = graceSec.coerceIn(3, 600)
+        if (mode == standbyMode && grace * 1000L == standbyGraceMs) return
+        if (mode == StandbyPolicy.WIFI_DATA) standbyAgentDataAt = SystemClock.elapsedRealtime()
+        standbyMode = mode
+        standbyGraceMs = grace * 1000L
+        standbyFromAgent = true
+        Log.i("PhoneBox", "power standby: mode=$standbyMode grace=${grace}s")
+        standbyHostAlive = true
+        standbyLostSince = 0L
+        standbyApplyKeepAwake()
+
+        if (standbyMode == "off") {
+            standbyHandler.removeCallbacks(standbyTick)
+            standbyUnregisterReceivers()
+        } else {
+            standbyStartMonitoring()
         }
     }
 
@@ -371,13 +410,13 @@ class MainActivity : Activity(), SensorEventListener {
      * the panel. Coming back online retakes the hold and wakes the panel by itself.
      */
     private fun standbyReconcile() {
-        val absent = standbyHostLocked || when (standbyMode) {
+        val absent = (standbyHostLocked && standbyMode != StandbyPolicy.WIFI_DATA) || when (standbyMode) {
             "power" -> !standbyPlugged
             // measured: some devices never roll USB_STATE/battery back after their hub port loses VBUS (3T on
             // Lineage 18.1 kept reporting connected=true, configured=true and USB powered=true for a full
             // minute), so the data criterion must not wait for the link to drop. The link only ever speeds the
             // wake up - the enumeration edge lights the panel in about a second instead of on the next poll.
-            "data" -> SystemClock.elapsedRealtime() - standbyAgentDataAt >= standbySilenceMs
+            "data", StandbyPolicy.WIFI_DATA -> SystemClock.elapsedRealtime() - standbyAgentDataAt >= standbySilenceMs
             else -> false
         }
         if (!absent) {
@@ -386,7 +425,7 @@ class MainActivity : Activity(), SensorEventListener {
                 standbyHostAlive = true
                 Log.i("PhoneBox", "power standby: the computer is back -> holding the screen")
                 standbyApplyKeepAwake()
-                standbyWakePanel()
+                if (standbyMode != StandbyPolicy.WIFI_DATA) standbyWakePanel()
             }
             return
         }
@@ -394,7 +433,7 @@ class MainActivity : Activity(), SensorEventListener {
             standbyLostSince = SystemClock.elapsedRealtime()
             return
         }
-        if (standbyHostAlive && SystemClock.elapsedRealtime() - standbyLostSince >= standbyGraceMs) {
+        if (standbyHostAlive && StandbyPolicy.graceElapsed(SystemClock.elapsedRealtime(), standbyLostSince, standbyGraceMs)) {
             standbyHostAlive = false
             Log.i("PhoneBox", "power standby: $standbyMode says the computer is gone -> releasing the screen")
             standbyApplyKeepAwake()   // releases the hold; the system timeout then sleeps the display
@@ -473,7 +512,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun standbyMayDismissKeyguard(): Boolean {
         val at = standbyAgentWakeAt
-        return standbyMode != "off" && standbyHostAlive && at != 0L &&
+        return standbyMode != "off" && standbyMode != StandbyPolicy.WIFI_DATA && standbyHostAlive && at != 0L &&
             SystemClock.elapsedRealtime() - at < standbyAgentWakeWindowMs
     }
 
@@ -508,7 +547,7 @@ class MainActivity : Activity(), SensorEventListener {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         decideGraphics() // before the WebView is made: it is drawn in software from its first frame
-        link = AgentLink(this)
+        link = AgentLink(this) { standbyHandler.post { updateStandbyMode() } }
         // once per process, not per activity, on a thread of its own: this activity's executor may be shut down before it runs
         if (lastRunLogged.compareAndSet(false, true)) Thread({ logLastRun() }, "fd-last-run").apply { isDaemon = true }.start()
         fdChecks.scheduleWithFixedDelay({ checkFds() }, 1, 1, TimeUnit.MINUTES)
@@ -528,7 +567,9 @@ class MainActivity : Activity(), SensorEventListener {
 
         web = createPanelWebView() ?: run { showWebViewFailure(); return }
         setContentView(web)
+        updateStandbyMode()
 
+        clearStalePanelCache()
         if (panelPreferences.getBoolean(STORAGE_MOVED, false)) loadPanel() else moveStorage()
         hideSystemUi()
         if (savedInstanceState == null) standbyNoteAgentWake(intent)   // not again after a configuration change
@@ -550,7 +591,10 @@ class MainActivity : Activity(), SensorEventListener {
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
-            cacheMode = WebSettings.LOAD_NO_CACHE
+            // LOAD_DEFAULT: the WebView may keep the panel's files in its cache, which is what lets V8 reuse its
+            // compiled code cache instead of recompiling ~8 MB of script at every launch (#1652). A stale file can
+            // never answer for a new APK: clearStalePanelCache() drops the cache whenever the app version changes.
+            cacheMode = WebSettings.LOAD_DEFAULT
             textZoom = 100
             // the panel is http, so a plain http page in a frame is not mixed content; this only matters for an
             // https page that loads http parts
@@ -564,6 +608,14 @@ class MainActivity : Activity(), SensorEventListener {
                 if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
                     Log.e("PhoneBoxWeb", "${message.sourceId()}:${message.lineNumber()} ${message.message()}")
                 return true
+            }
+
+            override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
+                showFullscreenView(panel, view, callback)
+            }
+
+            override fun onHideCustomView() {
+                if (hasWeb && panel === web) dismissFullscreenView(requestExit = false)
             }
         }
         panel.webViewClient = object : WebViewClient() {
@@ -589,7 +641,13 @@ class MainActivity : Activity(), SensorEventListener {
 
             // Old WebView without document-start scripts: hand the bridge key to the main frame only (evaluateJavascript
             // never runs in iframes), and only when it shows the panel. Bridge calls before it arrives get nothing.
-            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) = giveKey(view, url)
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                if (view === web) {
+                    dismissFullscreenView()
+                    if (screenPath != null) stopScreenVideo() // a reloaded panel no longer shows that picture
+                }
+                giveKey(view, url)
+            }
             override fun onPageFinished(view: WebView, url: String?) {
                 if (storageMove != 0) moveStorageStep(view, url) else {
                     giveKey(view, url)
@@ -612,6 +670,22 @@ class MainActivity : Activity(), SensorEventListener {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             panel.setDefaultFocusHighlightEnabled(false)
         }
+        // A plugin's widget (#40) that freezes the page (a busy loop) freezes the panel's own code with it. From Android 10 the
+        // system tells the app when the renderer stops answering input: end it, and onRenderProcessGone above builds the WebView
+        // again. The panel keeps a marker per running plugin in its own storage, so the plugin that was running is counted and,
+        // the second time, paused. The system notices only while it is waiting for an answer to something (a touch, a key, a
+        // page load), so a frozen panel that nobody touches stays frozen until someone does. Older Android has no such callback:
+        // the panel then runs no plugin (Bridge.pluginRecovery).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            panel.setWebViewRenderProcessClient(object : android.webkit.WebViewRenderProcessClient() {
+                override fun onRenderProcessUnresponsive(view: WebView, renderer: android.webkit.WebViewRenderProcess?) {
+                    Log.w("PhoneBox", "panel renderer unresponsive: ending it")
+                    renderer?.terminate()
+                }
+
+                override fun onRenderProcessResponsive(view: WebView, renderer: android.webkit.WebViewRenderProcess?) {}
+            })
+        }
         panel.addJavascriptInterface(Bridge(), "Android")
         // Lets you debug the panel from the computer via chrome://inspect.
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
@@ -630,10 +704,14 @@ class MainActivity : Activity(), SensorEventListener {
             val decision = SafeGraphics.decide(saved, exits, now, packageName)
             graphicsState = decision.state
             safeGraphics = decision.safe
+            softwareGraphics = decision.software
             if (decision.state != saved) SafeGraphics.save(panelPreferences, decision.state)
-            if (decision.safe) Log.w("PhoneBox", "safe graphics on (mode ${decision.state.mode.value}, native crashes: " +
-                "${SafeGraphics.nativeCrashes(exits, now, packageName, saved.modeSetAtMs)})")
-            if (decision.tellUser) Toast.makeText(this, pairingContext().getString(R.string.safe_graphics_on), Toast.LENGTH_LONG).show()
+            if (decision.safe) Log.w("PhoneBox", "safe graphics on (mode ${decision.state.mode.value}, software ${decision.software}, native crashes: " +
+                "${SafeGraphics.nativeCrashes(exits, now, packageName, SafeGraphics.since(saved))})")
+            decision.notice?.let { notice ->
+                val text = if (notice == SafeGraphics.Notice.SOFTWARE) R.string.safe_graphics_software else R.string.safe_graphics_on
+                Toast.makeText(this, pairingContext().getString(text), Toast.LENGTH_LONG).show()
+            }
         } catch (e: Throwable) {
             Log.w("PhoneBox", "safe graphics: could not decide", e)
         }
@@ -652,9 +730,9 @@ class MainActivity : Activity(), SensorEventListener {
         return emptyList()
     }
 
-    /** Software drawing for the WebView in safe graphics, the default (hardware) drawing otherwise. */
+    /** Software drawing for the WebView once safe graphics have reached that step, the default (hardware) drawing otherwise. */
     private fun applyGraphicsLayer(panel: WebView) {
-        panel.setLayerType(if (safeGraphics) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_NONE, null)
+        panel.setLayerType(if (softwareGraphics) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_NONE, null)
     }
 
     /** The owner chose a mode (Graphics in the page overview): keep it, and switch the live WebView to match. Returns what the page reads. */
@@ -663,8 +741,9 @@ class MainActivity : Activity(), SensorEventListener {
         SafeGraphics.save(panelPreferences, state)
         graphicsState = state
         safeGraphics = SafeGraphics.isSafe(state)
+        softwareGraphics = SafeGraphics.isSoftware(state)
         runOnUiThread { if (!destroyed && hasWeb) applyGraphicsLayer(web) }
-        return SafeGraphics.json(state, safeGraphics)
+        return SafeGraphics.json(state, safeGraphics, softwareGraphics)
     }
 
     /** Says why there is no panel when Android cannot start its WebView at all (#385). */
@@ -683,6 +762,9 @@ class MainActivity : Activity(), SensorEventListener {
      *  The page restores its own night screen from storage; immersive mode and the standby screen hold are re-applied. */
     private fun recoverPanelWebView(gone: WebView) {
         if (destroyed || isFinishing || isDestroyed || gone !== web) return // a late callback from an old view
+        dismissFullscreenView(requestExit = false, restoreFocus = false)
+        stopScreenVideo()
+        screenSurface = null // goes with the old content view
         (gone.parent as? ViewGroup)?.removeView(gone)
         gone.destroy()
         val fresh = createPanelWebView() ?: run { showWebViewFailure(); return }
@@ -793,6 +875,14 @@ class MainActivity : Activity(), SensorEventListener {
                 text = context.getString(R.string.conn_auto_hint)
                 alpha = 0.7f
             })
+            addView(android.widget.CheckBox(this@MainActivity).apply {
+                text = context.getString(R.string.conn_direct_wifi_standby)
+                isChecked = panelPreferences.getBoolean(directWifiStandbyKey, false)
+                setOnCheckedChangeListener { _, on ->
+                    panelPreferences.edit().putBoolean(directWifiStandbyKey, on).apply()
+                    updateStandbyMode()
+                }
+            })
         }
         val reconnect = { stream.stop(); if (resumed) stream.start() }
         var settings: AlertDialog? = null
@@ -878,7 +968,29 @@ class MainActivity : Activity(), SensorEventListener {
             if (headers.keys.none { it.equals("X-Content-Type-Options", ignoreCase = true) })
                 headers["X-Content-Type-Options"] = "nosniff"
         }
-        return WebResourceResponse(mime, charset, status, if (status < 400) "OK" else "Error", headers, r.body)
+        val body = if (path == "/api/controls/listen" && status == 200) trackListenStream(r.body) else r.body
+        return WebResourceResponse(mime, charset, status, if (status < 400) "OK" else "Error", headers, body)
+    }
+
+    private fun trackListenStream(inner: java.io.InputStream): java.io.InputStream {
+        activeListenStreams.incrementAndGet()
+        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun release() { if (done.compareAndSet(false, true)) activeListenStreams.decrementAndGet() }
+        return object : java.io.FilterInputStream(inner) {
+            override fun read(): Int = try {
+                super.read().also { if (it < 0) release() }
+            } catch (e: java.io.IOException) {
+                release(); throw e
+            }
+            override fun read(b: ByteArray, off: Int, len: Int): Int = try {
+                super.read(b, off, len).also { if (it < 0) release() }
+            } catch (e: java.io.IOException) {
+                release(); throw e
+            }
+            override fun close() {
+                try { super.close() } finally { release() }
+            }
+        }
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -899,6 +1011,47 @@ class MainActivity : Activity(), SensorEventListener {
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
                 View.SYSTEM_UI_FLAG_FULLSCREEN
         }
+    }
+
+    /** The WebView checks the user gesture and hands us the surface it uses for fullscreen content. Keep the panel
+     * attached and laid out behind it so page changes can still be handled, and respect the phone's chosen orientation. */
+    private fun showFullscreenView(panel: WebView, view: View, callback: WebChromeClient.CustomViewCallback) {
+        val parent = panel.parent as? FrameLayout
+        if (destroyed || !resumed || isFinishing || !hasWeb || panel !== web || fullscreenView != null ||
+            parent == null || view.parent != null) {
+            callback.onCustomViewHidden()
+            return
+        }
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(0xFF000000.toInt())
+            isClickable = true // touches outside the custom view must not reach the panel underneath
+            isFocusableInTouchMode = true
+            addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        val flag = WindowManager.LayoutParams.FLAG_FULLSCREEN
+        fullscreenView = FullscreenView(overlay, callback, window.attributes.flags and flag != 0, panel.importantForAccessibility)
+        panel.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        parent.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        window.addFlags(flag)
+        hideSystemUi()
+        if (!view.requestFocus()) overlay.requestFocus()
+    }
+
+    /** Back and lifecycle exits ask WebView to leave fullscreen; its own onHideCustomView only removes the overlay.
+     * Clear our state first since the callback can call onHideCustomView again. */
+    private fun dismissFullscreenView(requestExit: Boolean = true, restoreFocus: Boolean = true): Boolean {
+        val full = fullscreenView ?: return false
+        fullscreenView = null
+        (full.overlay.parent as? ViewGroup)?.removeView(full.overlay)
+        full.overlay.removeAllViews()
+        if (!full.hadFullscreenFlag) window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        if (hasWeb) {
+            web.importantForAccessibility = full.panelAccessibility
+            if (restoreFocus) web.requestFocus()
+        }
+        hideSystemUi()
+        if (requestExit) full.callback.onCustomViewHidden()
+        return true
     }
 
     /**
@@ -980,6 +1133,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (dismissFullscreenView()) return
         // Kiosk behaviour: Back does not leave the app, it returns to the first page.
         if (!hasWeb) return super.onBackPressed() // nothing to return to without the panel
         web.evaluateJavascript("window.onAndroidBack && window.onAndroidBack()", null)
@@ -1010,7 +1164,7 @@ class MainActivity : Activity(), SensorEventListener {
         try {
             if (Build.VERSION.SDK_INT >= 30) {
                 val am = getSystemService(ActivityManager::class.java)
-                am?.getHistoricalProcessExitReasons(packageName, 0, 1)?.firstOrNull()?.let {
+                am?.getHistoricalProcessExitReasons(packageName, 0, 0)?.firstOrNull { it.processName == packageName }?.let {
                     Log.i("PhoneBox", "previous run ended: reason ${it.reason}, ${it.description ?: "no description"}")
                 }
             }
@@ -1046,12 +1200,17 @@ class MainActivity : Activity(), SensorEventListener {
         notifySystemTheme(web) // the phone's light/dark setting may have changed meanwhile
         link.searchesAutomatically = true // the automatic Wi-Fi search runs from here only, while the panel is on screen
         stream.start()
+        if (otherPcsWatchLazy.isInitialized()) otherPcsWatch.update()
         // the phone's own music for the Now playing widget: told about every change while the panel is on screen, and
         // handed what is playing now (the page also asks once when it starts)
+        PhoneMediaMonitor.clearReturnWatch()
         PhoneMediaMonitor.onChange = { json -> pushPhoneMedia(json) }
         // always, whatever the switch says: turning it off on the Phone bridge screen (this activity paused, so no onChange) published
         // "null" to nobody, and the panel would keep showing the song. The page ignores a null after a null, so it costs no redraw.
         pushPhoneMedia(if (BridgePrefs.phoneMediaEnabled(applicationContext)) PhoneMediaMonitor.current() else "null")
+        // the badges of the Apps widget: every change while the panel is on screen, and what changed (or was switched) while it was not
+        AppBadges.onChange = { runOnUiThread { tellAppBadges() } }
+        tellAppBadges()
         hideSystemUi()
         sensors?.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
         sensors?.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
@@ -1061,6 +1220,10 @@ class MainActivity : Activity(), SensorEventListener {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == Dictation.PERMISSION_REQUEST)
             dictation.onPermission(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+    }
+
+    private fun tellAppBadges() {
+        if (!destroyed && hasWeb) web.evaluateJavascript("window.dispatchEvent(new Event('phonebadges'))", null)
     }
 
     private fun pushPhoneMedia(json: String) {
@@ -1075,14 +1238,17 @@ class MainActivity : Activity(), SensorEventListener {
             resumed = false
             torch.set(false)
         }
+        dismissFullscreenView()
         cancelHaVoiceRequests()
         link.searchesAutomatically = false
         PhoneMediaMonitor.onChange = null
+        AppBadges.onChange = null
         dictation.cancel(0) // the microphone is never left open behind another app or a dark screen
         if (haVoiceTtsLazy.isInitialized()) haVoiceTts.stop()
         sensors?.unregisterListener(this)
         sensorHandler.removeCallbacks(lightFlush)
         stream.stop()
+        if (otherPcsWatchLazy.isInitialized()) otherPcsWatch.update()
         // WebView.onPause() leaves JavaScript running: tell the panel to stop polling and refreshing while nobody sees it
         if (hasWeb) {
             web.evaluateJavascript("window.onAppPause && window.onAppPause(true)", null)
@@ -1094,23 +1260,28 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onDestroy() {
         destroyed = true
         resumed = false
+        dismissFullscreenView(restoreFocus = false)
         cancelHaVoiceRequests()
         haVoiceExecutor.shutdownNow()
         PhoneMediaMonitor.onChange = null
+        AppBadges.onChange = null
         standbyDestroyed = true
         standbyHandler.removeCallbacks(standbyTick)
         standbyPowerReceiver?.let { runCatching { unregisterReceiver(it) } }
         standbyUsbReceiver?.let { runCatching { unregisterReceiver(it) } }
         standbyScreenReceiver?.let { runCatching { unregisterReceiver(it) } }
         standbyProbes.shutdownNow()
+        if (otherPcsWatchLazy.isInitialized()) otherPcsWatch.close()
         fdChecks.shutdownNow()
         dictation.cancel(0)
+        if (bluetoothMicLazy.isInitialized()) bluetoothMic.release()
         if (haVoiceTtsLazy.isInitialized()) haVoiceTts.destroy()
         if (phoneAppsLazy.isInitialized()) phoneApps.close()
         if (appUpdateLazy.isInitialized()) { AppUpdate.onState = null; appUpdateLazy.value.close() }
         sensors?.unregisterListener(this)
         sensorHandler.removeCallbacks(lightFlush)
         stream.stop()
+        endScreenPlayer()
         link.trackpadSocket.close()
         link.close()
         if (hasWeb) {
@@ -1195,6 +1366,140 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun loadPanel() = web.loadUrl("$PANEL_ORIGIN/assets/www/index.html")
 
+    // The Camera widget's enlarged picture of the computer's screen, decoded here (ScreenVideoPlayer) on a surface under
+    // the panel, which turns see-through there and keeps its buttons on top
+    private var screenSurface: SurfaceView? = null
+    private var screenPlayer: ScreenVideoPlayer? = null
+    private var screenPath: String? = null
+    private var screenBox = FloatArray(4) // the picture's box in the panel, CSS px
+    private var screenSize: Pair<Int, Int>? = null
+    private var screenLast: ScreenVideoPlayer? = null // the one stopped before, perhaps still letting go of the surface
+    private var screenRun = 0 // a player's late events are dropped once another started or the panel stopped it
+
+    private val screenAsked = java.util.concurrent.atomic.AtomicInteger()
+    private var screenFor = 0 // which of the panel's requests plays, told with every event
+
+    private fun startScreenVideo(asked: Int, path: String, box: FloatArray) {
+        endScreenPlayer()
+        screenFor = asked
+        screenPath = path
+        screenBox = box
+        val view = screenSurface ?: SurfaceView(this).also { sv ->
+            screenSurface = sv
+            sv.holder.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) = beginScreenPlayer()
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+                override fun surfaceDestroyed(holder: SurfaceHolder) = endScreenPlayer()
+            })
+        }
+        val parent = web.parent as? ViewGroup ?: return
+        if (view.parent !== parent) {
+            (view.parent as? ViewGroup)?.removeView(view)
+            // under the panel: a surface cuts its spot out of everything drawn before it
+            parent.addView(view, 0, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.START))
+            parent.setBackgroundColor(0xFF000000.toInt())
+        }
+        view.visibility = View.VISIBLE
+        placeScreenVideo()
+        web.setBackgroundColor(0)
+        beginScreenPlayer()
+    }
+
+    // Wi-Fi power saving holds incoming packets for a beacon or two: the screen view turns it off while it plays
+    private val screenWifi by lazy {
+        val wifi = applicationContext.getSystemService(WIFI_SERVICE) as? android.net.wifi.WifiManager
+        @Suppress("DEPRECATION")
+        val mode = if (Build.VERSION.SDK_INT >= 29) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        try { wifi?.createWifiLock(mode, "PhoneBox:screen")?.apply { setReferenceCounted(false) } } catch (_: Exception) { null }
+    }
+
+    private fun beginScreenPlayer() {
+        val path = screenPath ?: return
+        val surface = screenSurface?.holder?.surface?.takeIf { it.isValid } ?: return
+        if (screenPlayer != null) return
+        try { screenWifi?.acquire() } catch (_: Exception) {}
+        val run = ++screenRun
+        val asked = screenFor
+        screenPlayer = ScreenVideoPlayer(
+            open = {
+                val r = try { link.request("GET", path, 10_000) } catch (_: Exception) { null }
+                if (r != null && r.code != 200) try { r.body.close() } catch (_: Exception) {}
+                r?.takeIf { it.code == 200 }?.body
+            },
+            surface = surface,
+            onLive = { w, h ->
+                runOnUiThread {
+                    if (run != screenRun || destroyed) return@runOnUiThread
+                    screenSize = w to h
+                    placeScreenVideo()
+                    screenVideoEvent("""{"run":$asked,"state":"live","width":$w,"height":$h}""")
+                }
+            },
+            onEnd = { wasLive ->
+                runOnUiThread {
+                    if (run != screenRun || destroyed) return@runOnUiThread
+                    screenPlayer?.let { screenLast = it }
+                    screenPlayer = null
+                    releaseScreenWifi()
+                    screenVideoEvent("""{"run":$asked,"state":"end","live":$wasLive}""")
+                }
+            },
+            onStats = { st ->
+                runOnUiThread {
+                    if (run != screenRun || destroyed) return@runOnUiThread
+                    screenVideoEvent("""{"run":$asked,"state":"stats","fps":${st.fps},"skipped":${st.skipped},"kbps":${st.kbps},"decodeMs":${st.decodeMs},"lagMs":${st.lagMs}}""")
+                }
+            },
+            before = screenLast,
+        ).also { it.start() }
+        screenLast = null
+    }
+
+    /** Stops the decoding but keeps the picture's place: a surface that comes back (the app resumed) starts it again. */
+    private fun endScreenPlayer() {
+        screenRun++
+        screenPlayer?.let { it.stop(); screenLast = it }
+        screenPlayer = null
+        releaseScreenWifi()
+    }
+
+    private fun releaseScreenWifi() {
+        try { screenWifi?.takeIf { it.isHeld }?.release() } catch (_: Exception) {}
+    }
+
+    private fun stopScreenVideo() {
+        screenPath = null
+        screenSize = null
+        endScreenPlayer()
+        screenSurface?.visibility = View.GONE
+        if (hasWeb) web.setBackgroundColor(0xFF000000.toInt())
+    }
+
+    private fun placeScreenVideo() {
+        val view = screenSurface ?: return
+        val d = resources.displayMetrics.density
+        var (x, y, w, h) = screenBox.map { it * d }
+        screenSize?.let { (vw, vh) ->
+            val s = minOf(w / vw, h / vh)
+            x += (w - vw * s) / 2
+            y += (h - vh * s) / 2
+            w = vw * s
+            h = vh * s
+        }
+        val lp = view.layoutParams as? FrameLayout.LayoutParams ?: FrameLayout.LayoutParams(1, 1)
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.leftMargin = Math.round(x)
+        lp.topMargin = Math.round(y)
+        lp.width = maxOf(1, Math.round(w))
+        lp.height = maxOf(1, Math.round(h))
+        view.layoutParams = lp
+    }
+
+    private fun screenVideoEvent(json: String) {
+        if (hasWeb) web.evaluateJavascript("window.onScreenVideo && window.onScreenVideo(${JSONObject.quote(json)})", null)
+    }
+
     // The panel used to be served from https://$ASSET_HOST. Its localStorage (the settings kept for an offline start,
     // counters, timers, checklists) belongs to that origin, so it is copied over once, before the panel first starts on
     // http: read on an empty page of the old origin, written on one of the new, keeping anything already there. After a
@@ -1203,6 +1508,17 @@ class MainActivity : Activity(), SensorEventListener {
     // MOVED_KEYS in the new origin and are never written again, so a change made since is kept.
     private var storageMove = 0 // 1: reading the old origin, 2: writing to the new one, 0: done
     private var movedStorage = "null"
+
+    /** Clears the WebView cache after an app update: the panel's files ship with the APK, and a cached old script
+     *  must never answer for the new one. Keeping the cache otherwise (LOAD_DEFAULT above) lets V8 reuse its compiled
+     *  code cache, so a launch after the first skips recompiling the panel's ~8 MB of script (#1652). */
+    private fun clearStalePanelCache() {
+        val code = BuildConfig.VERSION_CODE.toLong()
+        val last = panelPreferences.getLong("panel-cache-version", 0L)
+        if (last == code) return
+        panelPreferences.edit().putLong("panel-cache-version", code).apply()
+        if (last != 0L) web.clearCache(true) // nothing to keep on the very first launch
+    }
 
     private fun moveStorage() {
         storageMove = 1
@@ -1264,7 +1580,8 @@ class MainActivity : Activity(), SensorEventListener {
         /** The phone's-music calls do nothing while its switch is off, keyed or not. */
         private fun phoneMediaOn() = BridgePrefs.phoneMediaEnabled(applicationContext)
 
-        private val validTrackpadTypes = setOf("move", "click", "rightClick", "mousedown", "mouseup", "scroll", "hscroll") +
+        // moveto: a spot of the Camera widget's picture of the computer's screen (dx, dy from 0 to 1 across display delta)
+        private val validTrackpadTypes = setOf("move", "moveto", "click", "rightClick", "mousedown", "mouseup", "scroll", "hscroll") +
             // multi-finger gestures: three or four fingers swiping, four or five spreading or pinching (the agent follows the Mac's settings)
             listOf("swipe3up", "swipe3down", "swipe3left", "swipe3right", "swipe4up", "swipe4down", "swipe4left", "swipe4right", "spread", "pinch")
 
@@ -1276,20 +1593,47 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface
         fun phoneMediaArt(key: String, id: Int): String = if (ok(key) && phoneMediaOn()) PhoneMediaMonitor.art(id) else ""
 
+        private fun phoneAudioAllowed() = phoneMediaOn() || activeListenStreams.get() > 0
+
         /** The phone's media volume and mute as the agent's audio state ("null" when it cannot be read). */
         @JavascriptInterface
-        fun phoneAudio(key: String): String = if (ok(key) && phoneMediaOn()) PhoneMediaMonitor.audioJson(applicationContext) else "null"
+        fun phoneAudio(key: String): String = if (ok(key) && phoneAudioAllowed()) PhoneMediaMonitor.audioJson(applicationContext) else "null"
 
         @JavascriptInterface
-        fun phoneVolume(key: String, percent: Int): Boolean = ok(key) && phoneMediaOn() && PhoneMediaMonitor.setVolume(applicationContext, percent)
+        fun phoneVolume(key: String, percent: Int): Boolean = ok(key) && phoneAudioAllowed() && PhoneMediaMonitor.setVolume(applicationContext, percent)
 
         @JavascriptInterface
-        fun phoneMute(key: String): Boolean = ok(key) && phoneMediaOn() && PhoneMediaMonitor.toggleMute(applicationContext)
+        fun phoneMute(key: String): Boolean = ok(key) && phoneAudioAllowed() && PhoneMediaMonitor.toggleMute(applicationContext)
 
         /** A button of the Now playing widget pressed while the phone's song is shown: playpause, next, prev or seek (to [ms]). */
         @JavascriptInterface
         fun phoneMediaControl(key: String, action: String, ms: Double): Boolean =
-            ok(key) && phoneMediaOn() && PhoneMediaMonitor.control(action, if (ms.isFinite()) ms.toLong() else 0L)
+            ok(key) && phoneMediaOn() && PhoneMediaMonitor.control(applicationContext, action, if (ms.isFinite()) ms.toLong() else 0L)
+
+        /** Installed media players discovered on the phone, as a JSON array (empty when phone music is off). */
+        @JavascriptInterface
+        fun phoneMediaPlayers(key: String): String =
+            if (ok(key) && phoneMediaOn()) PhoneMediaMonitor.playersJson(applicationContext) else "[]"
+
+        /** Launcher icon for one discovered phone media player as a PNG data URL, or "". */
+        @JavascriptInterface
+        fun phoneMediaPlayerIcon(key: String, pkg: String): String =
+            if (ok(key) && phoneMediaOn()) PhoneMediaMonitor.playerIcon(applicationContext, pkg) else ""
+
+        /** Toggles pinning [pkg] as the chosen phone media player (pinning starts playback; tapping again returns to Auto). */
+        @JavascriptInterface
+        fun selectPhoneMediaPlayer(key: String, pkg: String): Boolean =
+            ok(key) && phoneMediaOn() && PhoneMediaMonitor.selectPlayer(applicationContext, pkg)
+
+        /** Opens [pkg] (or the active/pinned phone player) to browse playlists, returning to PhoneBox when a new track starts playing. */
+        @JavascriptInterface
+        fun openPhoneMediaPlayer(key: String, pkg: String): Boolean =
+            ok(key) && phoneMediaOn() && PhoneMediaMonitor.openPlayer(applicationContext, pkg)
+
+        /** Persists the user's preferred order for the phone media player icons (comma-separated package names). */
+        @JavascriptInterface
+        fun setPhoneMediaPlayerOrder(key: String, csv: String): Boolean =
+            ok(key) && phoneMediaOn() && PhoneMediaMonitor.setPlayerOrder(applicationContext, csv)
 
         /** The play queue the phone's music app publishes for the shown song (the Phone queue widget), or "null" with the switch off. */
         @JavascriptInterface
@@ -1310,6 +1654,70 @@ class MainActivity : Activity(), SensorEventListener {
             val cleanDy = if (dy.isFinite()) dy else 0f
             val cleanDelta = if (delta.isFinite()) delta else 0f
             link.sendTrackpad(type, cleanDx, cleanDy, cleanDelta)
+        }
+
+        /** Drops the pointer events still waiting, except the release of a button already pressed. */
+        @JavascriptInterface
+        fun trackpadDrop(key: String) { if (ok(key)) link.dropTrackpad() }
+
+        /**
+         * The Camera widget's enlarged picture of the computer's screen, decoded by the app in that box (CSS px). The
+         * answer is the "run" its events carry, 0 when refused.
+         */
+        @JavascriptInterface
+        fun screenVideo(key: String, path: String, left: Float, top: Float, width: Float, height: Float): Int {
+            val box = floatArrayOf(left, top, width, height)
+            if (!ok(key) || !path.startsWith("/api/camera/video?") || !box.all { it.isFinite() }) return 0
+            val asked = screenAsked.incrementAndGet()
+            runOnUiThread { if (!destroyed && hasWeb) startScreenVideo(asked, path, box) }
+            return asked
+        }
+
+        @JavascriptInterface
+        fun screenVideoPlace(key: String, left: Float, top: Float, width: Float, height: Float) {
+            val box = floatArrayOf(left, top, width, height)
+            if (!ok(key) || !box.all { it.isFinite() }) return
+            runOnUiThread { if (!destroyed && screenPath != null) { screenBox = box; placeScreenVideo() } }
+        }
+
+        @JavascriptInterface
+        fun screenVideoStop(key: String) {
+            if (ok(key)) runOnUiThread { if (!destroyed) stopScreenVideo() }
+        }
+
+        /** This phone's clipboard text for the screen view's Paste button, read only when it is tapped; never logged. */
+        @JavascriptInterface
+        fun clipboardText(key: String): String {
+            if (!ok(key)) return ""
+            val item = (getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager)?.primaryClip
+                ?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+            // the item's own text, never coerceToText: that could read a file the item points to
+            return item?.text?.toString() ?: ""
+        }
+
+        /** The computer's clipboard text, copied here by the screen view's Copy button. */
+        @JavascriptInterface
+        fun setClipboardText(key: String, text: String): Boolean {
+            if (!ok(key) || text.isEmpty() || text.length > 100_000) return false
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return false
+            return try { clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PhoneBox", text)); true } catch (_: Exception) { false }
+        }
+
+        /** The phone's text onto the computer's clipboard, pasted there; the agent's answer comes back by request id. */
+        @JavascriptInterface
+        fun postClipboard(key: String, requestId: Int, pathAndQuery: String, text: String): Boolean {
+            if (!ok(key) || destroyed || !ClipboardPaste.accepted(requestId, pathAndQuery, text)) return false
+            val computer = link.activePc()?.id
+            Thread({
+                val (status, body) = if (computer != link.activePc()?.id) 503 to "" else try {
+                    val reply = link.request("POST", pathAndQuery, ClipboardPaste.requestBody(text), "application/json", 10_000)
+                    reply.code to reply.body.bufferedReader(Charsets.UTF_8).use { it.readText().take(4096) }
+                } catch (_: Exception) { 502 to "" }
+                runOnUiThread {
+                    if (!destroyed && hasWeb) web.evaluateJavascript(ClipboardPaste.resultScript(requestId, status, body), null)
+                }
+            }, "screen-paste").start()
+            return true
         }
 
         // The WebView receives the saved agent preference. Remember it for pairing dialogs before the next connection.
@@ -1381,7 +1789,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         /** The graphics mode and whether safe graphics are on now, as JSON: {"mode":"auto","safe":false,"tripped":false}. */
         @JavascriptInterface
-        fun graphics(key: String): String = if (ok(key)) SafeGraphics.json(graphicsState, safeGraphics) else "null"
+        fun graphics(key: String): String = if (ok(key)) SafeGraphics.json(graphicsState, safeGraphics, softwareGraphics) else "null"
 
         /** Graphics in the page overview: "auto", "hardware" or "safe". Returns the same JSON as [graphics], or "null". */
         @JavascriptInterface
@@ -1434,6 +1842,23 @@ class MainActivity : Activity(), SensorEventListener {
                 .put("source", source)
                 .put("usb", usb ?: JSONObject.NULL)
                 .toString()
+        }
+
+        /**
+         * Whether this app can end a panel that a plugin has frozen: the panel runs plugins only if so. Android 10 or later is
+         * not enough: on a low-memory device WebView may run in a single process, where the system reports a hung renderer with
+         * no renderer to end and nothing would recover. So this asks the panel's own WebView whether it has a renderer process
+         * of its own (getWebViewRenderProcess is null in single-process mode), on the UI thread.
+         */
+        @JavascriptInterface
+        fun pluginRecovery(key: String): Boolean {
+            if (!ok(key) || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+            val probe = { !destroyed && runCatching { web.webViewRenderProcess != null }.getOrDefault(false) }
+            if (Looper.myLooper() == Looper.getMainLooper()) return probe()
+            val answer = java.util.concurrent.atomic.AtomicBoolean(false)
+            val done = java.util.concurrent.CountDownLatch(1)
+            runOnUiThread { answer.set(probe()); done.countDown() }
+            return done.await(500, TimeUnit.MILLISECONDS) && answer.get()
         }
 
         /** "usb", "wifi" or "none": how the last agent request was delivered. */
@@ -1565,6 +1990,15 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
 
+        /**
+         * The panel's banner for the other paired computers (#2169): on while its Display switch is on and the night screen
+         * is off. Only their count and the banner's fields are asked for, at most every 15 s, while the panel is on screen.
+         */
+        @JavascriptInterface
+        fun watchOtherPcs(key: String, on: Boolean) {
+            if (ok(key) && !destroyed && ::link.isInitialized) otherPcsWatch.want(on)
+        }
+
         @JavascriptInterface
         fun forgetPc(key: String, id: String) {
             if (!ok(key)) return
@@ -1591,15 +2025,19 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface
         fun wakePc(key: String, id: String): Boolean = ok(key) && link.wake(id)
 
-        /** "landscape" (default), "portrait" or "auto" (follow the phone). */
+        /**
+         * "landscape" (default), "portrait" or "auto" (follow the phone). The USER_ variants turn with the sensor only
+         * while the phone's own auto-rotate is on: a phone with rotation locked keeps its lock, and the setting is
+         * left as the owner set it (#1966).
+         */
         @JavascriptInterface
         fun setOrientation(key: String, mode: String) {
             if (!ok(key)) return
             runOnUiThread {
                 val want = when (mode) {
-                    "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                    "auto" -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-                    else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    "portrait" -> ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+                    "auto" -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                    else -> ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
                 }
                 if (requestedOrientation != want) requestedOrientation = want
             }
@@ -1613,6 +2051,31 @@ class MainActivity : Activity(), SensorEventListener {
             val want = if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             if (packageManager.getComponentEnabledSetting(alias) != want)
                 packageManager.setComponentEnabledSetting(alias, want, PackageManager.DONT_KILL_APP)
+        }
+
+        /**
+         * Whether sending the panel to the background would do anything: not while screen pinning holds it, and not when
+         * PhoneBox is the phone's home app (the system would bring it straight back). The panel hides its Minimize
+         * entries then, instead of showing a button that does nothing.
+         */
+        @JavascriptInterface
+        fun canMinimize(key: String): Boolean {
+            if (!ok(key)) return false
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val pinned = if (am == null) false
+                else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+                else @Suppress("DEPRECATION") am.isInLockTaskMode
+            if (pinned) return false
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val defaultHome = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+            return defaultHome != packageName
+        }
+
+        /** Sends the panel to the background (the phone's Home screen or the last app shows); Recents brings it back. */
+        @JavascriptInterface
+        fun minimizePanel(key: String) {
+            if (!ok(key)) return
+            runOnUiThread { moveTaskToBack(true) }
         }
 
         /**
@@ -1646,6 +2109,18 @@ class MainActivity : Activity(), SensorEventListener {
 
         @JavascriptInterface
         fun cancelListening(key: String, id: Int) { if (ok(key) && id > 0) dictation.cancel(id) }
+
+        /**
+         * Phone mic with a Bluetooth headset (the agent's phoneMic.bluetooth): holds the headset's call link while [on].
+         * The panel calls it while the phone mic is on and not muted, and again from time to time to reopen a dropped link.
+         */
+        @JavascriptInterface
+        fun setBluetoothMic(key: String, on: Boolean) {
+            if (!ok(key)) return
+            // on the UI thread, as onDestroy is: the lazy is then never created after onDestroy checked isInitialized,
+            // which would leave a controller that nothing releases
+            runOnUiThread { if (!destroyed) bluetoothMic.set(on) }
+        }
 
         /**
          * Starts a feature-only JSON POST for the Home Assistant voice widget and returns immediately.
@@ -1733,6 +2208,19 @@ class MainActivity : Activity(), SensorEventListener {
          */
         @JavascriptInterface
         fun phoneApps(key: String): String = if (ok(key)) livePhoneApps()?.list() ?: "[]" else "[]"
+
+        /** Android's App info for a launcher app, by its package name only; [PhoneApps.openInfo] checks it the same way. */
+        @JavascriptInterface
+        fun appInfo(key: String, pkg: String): Boolean = ok(key) && livePhoneApps()?.openInfo(pkg) == true
+
+        /**
+         * The notification count of each app as {package: count}, or "null" while the badge switch is off or the listener is not
+         * connected (no notification access yet), so the widget can say what is missing (see [AppBadges]); a
+         * "phonebadges" event tells the page to ask again. The counts never leave the phone.
+         */
+        @JavascriptInterface
+        fun appBadges(key: String): String =
+            if (ok(key) && BridgePrefs.badgesEnabled(applicationContext) && PhoneNotificationListener.connected) JSONObject(AppBadges.current()).toString() else "null"
 
         /** Start a launcher app by its package name only; [PhoneApps.launch] checks it against a fresh launcher query. */
         @JavascriptInterface

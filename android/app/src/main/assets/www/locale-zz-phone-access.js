@@ -42,9 +42,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   },
   "fr": {
     "strings": {
-      "s.phones.usbBlockNotSaved": "Téléphone déconnecté, mais son blocage USB n’a pas pu être enregistré : après le redémarrage de l’agent, sa clé USB est de nouveau acceptée",
+      "s.phones.usbBlockNotSaved": "Téléphone déconnecté, mais son blocage USB n’a pas pu être enregistré : après le redémarrage de l’agent, sa clé de connexion USB est de nouveau acceptée",
       "s.phones.disconnect": "Déconnecter",
-      "s.phones.disconnectConfirm": "Déconnecter ce téléphone et l’empêcher de se reconnecter jusqu’à ce que vous l’autorisiez ?\n\nCela change aussi la clé Wi-Fi : tous les autres téléphones en Wi-Fi devront être appairés à nouveau.",
+      "s.phones.disconnectConfirm": "Déconnecter ce téléphone et l’empêcher de se reconnecter jusqu’à ce que vous l’autorisiez ?\n\nCela change aussi la clé Wi-Fi : tous les autres téléphones en Wi-Fi devront être jumelés à nouveau.",
       "s.phones.disconnected": "Téléphone déconnecté",
       "s.phones.allowed": "Téléphone autorisé à se reconnecter",
       "s.phones.actionFailed": "Échec de l’action",

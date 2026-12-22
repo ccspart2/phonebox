@@ -180,6 +180,7 @@ html[data-theme="depth"] .p-sheet {
   backdrop-filter: blur(26px) saturate(170%);
 }
 html[data-theme="depth"] .toast { border-radius: 999px; }
+html[data-theme="depth"] body.toast-wrap .toast { border-radius: calc(24px * var(--toast-scale, 1)); }
 html[data-theme="depth"] #overview {
   background: linear-gradient(180deg, var(--dp-sheen) 0%, transparent 40%), var(--dp-window);
   -webkit-backdrop-filter: blur(30px) saturate(170%);

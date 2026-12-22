@@ -41,6 +41,8 @@
     <string name="bridge_notifications_help">来电、消息和应用通知会连同文本一起显示在 Mac 上。逐个选择应用，或开启“所有应用”。还需要在 Mac 的手机桥接设置中开启手机通知。</string>
     <string name="bridge_media_switch">在“正在播放”中显示手机的音乐</string>
     <string name="bridge_media_help">当电脑没有播放任何内容时，这部手机正在播放的歌曲会显示在“正在播放”小组件中，小组件的按钮可控制它。它不会离开手机。需要通知访问权限。</string>
+    <string name="bridge_badges_switch">在“应用”小组件中显示通知角标</string>
+    <string name="bridge_badges_help">“应用”小组件中的每个应用会用圆点或数字显示待处理的通知，阅读或清除后即消失。仅统计数量：不保存通知内容，数字也不会离开手机。需要通知使用权。 然后在小组件的“通知角标”选项中选择“圆点”或“数量”。</string>
     <string name="bridge_access_missing">尚未允许通知访问。PhoneBox 需要它才能看到你的通知。</string>
     <string name="bridge_access_granted">已允许通知访问。</string>
     <string name="bridge_access_button">允许通知访问</string>
@@ -55,4 +57,12 @@
     <string name="bridge_access_idle">已允许通知访问，但 Android 尚未启动监听服务。请再次打开此屏幕，或检查 PhoneBox 的电池设置。</string>
     <string name="no_clock_app">未找到时钟应用</string>
     <string name="safe_graphics_on">PhoneBox 在 15 分钟内崩溃了两次，可能是这部手机的图形驱动程序所致。现已改用安全图形（无模糊和玻璃效果）。你可以在页面总览的“图形”中更改。</string>
+    <string name="safe_graphics_software">PhoneBox 现已改用软件绘制面板，速度可能会较慢：它在关闭效果后再次崩溃，可能是这部手机的图形驱动程序所致。你可以在页面总览的“图形”中更改。</string>
+    <string name="conn_direct_wifi_standby">当代理停止通过 Wi-Fi 响应时允许屏幕休眠</string>
+    <string name="bridge_players_title">播放器顺序</string>
+    <string name="bridge_players_help">选择“正在播放”中显示的播放器图标顺序。您也可以在面板上长按并拖动图标。</string>
+    <string name="bridge_players_empty">未在此手机上找到媒体播放器。</string>
+    <string name="bridge_players_reset">重置顺序</string>
+    <string name="bridge_players_up">将 %1$s 上移</string>
+    <string name="bridge_players_down">将 %1$s 下移</string>
 </resources>

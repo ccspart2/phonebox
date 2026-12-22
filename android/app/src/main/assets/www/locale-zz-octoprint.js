@@ -54,7 +54,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "strings": {
       "s.octoprint.title": "Imprimantes OctoPrint",
       "s.octoprint.enable": "Lire les imprimantes OctoPrint (pour le widget Imprimante OctoPrint)",
-      "s.octoprint.hint": "Pour les imprimantes pilotées par OctoPrint, comme OctoPi sur un Raspberry Pi. L'agent lit uniquement la tâche et les températures sur votre réseau local, et seulement lorsqu'un widget l'affiche ; il n'envoie jamais de commande et ne peut donc pas démarrer, arrêter ou modifier une impression. Saisissez l'adresse IP (port 80 sur OctoPi, 5000 pour une installation manuelle) et une clé API issue de OctoPrint › Settings › Application Keys, puis appuyez sur Test. La clé n'atteint jamais le téléphone. Voir docs/OCTOPRINT.md.",
+      "s.octoprint.hint": "Pour les imprimantes pilotées par OctoPrint, comme OctoPi sur un Raspberry Pi. L'agent lit uniquement la tâche et les températures sur votre réseau local, et seulement lorsqu'un widget l'affiche ; il n'envoie jamais de commande et ne peut donc pas démarrer, arrêter ou modifier une impression. Saisissez l'adresse IP (port 80 sur OctoPi, 5000 pour une installation manuelle) et une clé API issue d'OctoPrint › Settings › Application Keys, puis appuyez sur Tester. La clé n'atteint jamais le téléphone. Voir docs/OCTOPRINT.md.",
       "s.octoprint.key": "Clé API",
       "s.octoprint.testOk": "Connecté : OctoPrint {version}, imprimante {state}.",
       "w.octoprint.turnOn": "Activez les imprimantes OctoPrint dans Paramètres › Général",

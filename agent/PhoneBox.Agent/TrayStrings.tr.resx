@@ -54,4 +54,7 @@
     <data xml:space="preserve" name="portReserved">
         <value>PhoneBox başlatılamıyor: {0} numaralı port Windows tarafından ayrılmış. Bilgisayarı yeniden başlatmak genellikle portu serbest bırakır. Ayrılmış portları görmek için şunu çalıştırın: netsh interface ipv4 show excludedportrange protocol=tcp</value>
     </data>
+    <data xml:space="preserve" name="usbWaiting">
+        <value>{0} USB ile takılı ve güvenmenizi bekliyor. Ayarları açmak için tıklayın.</value>
+    </data>
 </root>

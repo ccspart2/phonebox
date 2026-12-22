@@ -51,6 +51,9 @@ refused** instead). The usual causes:
   revoked, at the OCSP or CRL addresses the certificate names (servers of the authority that issued it, not of your mail
   provider). On a network that blocks or cannot reach them, such as some company networks, proxies or firewalls, the
   check fails and so does the count. Allow those addresses, or try from another network to confirm it.
+  On macOS the system checks revocation only through OCSP and never downloads a CRL, so for a certificate that names
+  only a CRL (Gmail's, many Let's Encrypt ones) the answer is "unknown": there, and only for that answer, the agent
+  accepts the certificate. A revoked, expired, untrusted or misnamed certificate is still refused.
 - The certificate does not match the server name, has expired, or is self-signed.
 - With **STARTTLS**, the server does not offer the upgrade.
 

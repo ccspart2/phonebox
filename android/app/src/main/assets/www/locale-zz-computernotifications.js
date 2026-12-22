@@ -45,9 +45,9 @@ window.PhoneBoxLocaleData = Object.assign(pbComputerNotificationsMerge(window.Ph
   },
   "fr": {
     "strings": {
-      "computerNotifications.more": "{n} de plus de {app}",
+      "computerNotifications.more": "{app} : {n} de plus",
       "s.computerNotifications.title": "Notifications du système de l'ordinateur",
-      "s.computerNotifications.hint": "Reproduire les notifications de bureau Linux des applications de votre choix. Les notifications ne sont envoyées qu'à votre téléphone appairé via le lien PhoneBox, affichées pour la session et jamais stockées sur le téléphone. Activez l'interrupteur ci-dessous, puis ajoutez les applications souhaitées à la liste autorisée (un nom d'application par ligne, correspondance exacte, insensible à la casse).",
+      "s.computerNotifications.hint": "Reproduire les notifications de bureau Linux des applications de votre choix. Les notifications ne sont envoyées qu'à votre téléphone jumelé via le lien PhoneBox, affichées pour la session et jamais stockées sur le téléphone. Activez l'interrupteur ci-dessous, puis ajoutez les applications souhaitées à la liste autorisée (un nom d'application par ligne, correspondance exacte, insensible à la casse).",
       "s.computerNotifications.enable": "Reproduire les notifications de cet ordinateur",
       "s.computerNotifications.apps": "Liste autorisée (noms d'applications, un par ligne)",
       "s.computerNotifications.titleOnly": "Titre uniquement (sans corps du message)"

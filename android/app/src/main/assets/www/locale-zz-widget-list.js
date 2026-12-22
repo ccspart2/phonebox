@@ -45,12 +45,12 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.js.palChipAll": "Tous",
       "s.js.palChipHere": "Sur cette page",
       "s.js.palChips": "Afficher les widgets par catégorie",
-      "s.js.palCount": "{shown} widgets sur {total}",
+      "s.js.palCount": "{shown} sur {total} widgets",
       "s.js.palRecent": "Utilisés récemment",
       "s.js.palSize": "{w} × {h}, min. {minW} × {minH}",
       "s.js.palOnPages": "Sur les pages : {n}",
       "s.js.palDropHint": "Cliquez sur un widget pour l'ajouter à la première place libre, ou faites-le glisser sur la grille pour le placer là où vous le déposez.",
-      "s.js.palPartial": "Aucun widget ne contient tous les mots. {shown} widgets correspondant à certains d'entre eux sont affichés."
+      "s.js.palPartial": "Aucun widget ne contient tous ces mots. Widgets qui en contiennent certains : {shown}."
     }
   },
   "es": {

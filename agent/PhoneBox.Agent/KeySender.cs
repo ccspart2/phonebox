@@ -110,13 +110,17 @@ public static class KeySender
         ["numpaddecimal"] = (0x6E, "KP_Decimal", 65), ["numpaddivide"] = (0x6F, "KP_Divide", 75),
         // Windows has no key code of its own for the keypad's Enter: it is VK_RETURN with the extended flag (WinExtended)
         ["numpadenter"] = (0x0D, "KP_Enter", 76),
+        // the keypad's Num Lock (the Numpad widget, #909). A Mac keyboard has none: Clear sits in its place and does
+        // something else, so it is refused there rather than pressed as another key
+        ["numlock"] = (0x90, "Num_Lock", -1),
     };
 
     /// <summary>
     /// Keys that Windows tells apart from another key only by the "extended" flag: the keypad's Enter (VK_RETURN, like the
-    /// main Enter) and its / (whose scan code is the main / key's).
+    /// main Enter) and its / (whose scan code is the main / key's). Num Lock is sent with the flag too, as Windows' own
+    /// keyboard sends it: its scan code without the flag is Pause's.
     /// </summary>
-    internal static bool WinExtended(string k) => k is "numpadenter" or "numpaddivide";
+    internal static bool WinExtended(string k) => k is "numpadenter" or "numpaddivide" or "numlock";
 
     public static void SendKeys(string spec)
     {
@@ -271,6 +275,7 @@ public static class KeySender
 
     [DllImport("user32.dll")] private static extern uint MapVirtualKeyW(uint code, uint mapType);
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, INPUT[] inputs, int size);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
     [StructLayout(LayoutKind.Sequential)] private struct INPUT { public uint type; public InputUnion u; }
     [StructLayout(LayoutKind.Explicit)] private struct InputUnion { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
     [StructLayout(LayoutKind.Sequential)] private struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public nint dwExtraInfo; }
@@ -340,6 +345,25 @@ public static class KeySender
         if (TestMouseSink is not null) { TestMouseSink(new MouseCall("mouseUp", 0, 0, 0)); return; }
         INPUT[] inputs = [MouseInput(0, 0, 0, MOUSEEVENTF_LEFTUP)];
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+    }
+
+    private const uint MOUSEEVENTF_VIRTUALDESK = 0x4000, MOUSEEVENTF_ABSOLUTE = 0x8000;
+
+    /// <summary>To a pixel of <see cref="DisplayLayout"/>'s desktop; drags while the button is down.</summary>
+    public static void MouseMoveTo(int x, int y)
+    {
+        if (TestMouseSink is not null) { TestMouseSink(new MouseCall("moveto", x, y, 0)); return; }
+        if (DisplayLayout.Area(0) is not { } desk) return;
+        // absolute moves run from 0 to 65535 across the whole virtual desktop
+        var nx = (int)Math.Round((x - desk.X) * 65535.0 / Math.Max(desk.Width - 1, 1));
+        var ny = (int)Math.Round((y - desk.Y) * 65535.0 / Math.Max(desk.Height - 1, 1));
+        INPUT[] inputs = [MouseInput(nx, ny, 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)];
+        // with displays at different scaling Windows converts the move by the display the pointer leaves: put it on the pixel
+        DisplayLayout.InPhysicalPixels(() =>
+        {
+            SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+            SetCursorPos(x, y);
+        });
     }
     /// <summary>The Trackpad widget's multi-finger gestures are a macOS feature; elsewhere they are ignored.</summary>
     public static bool MouseGesture(string type, Action<Exception>? onFailure = null)
@@ -705,6 +729,12 @@ public static class KeySender
         if (TestMouseSink is not null) { TestMouseSink(new MouseCall("mouseUp", 0, 0, 0)); return; }
         if (OperatingSystem.IsMacOS()) { MacMouse.Up(); return; }
         UnixAction("mouseup", "1");
+    }
+
+    /// <summary>The screen is captured on Windows only: there is no picture to point at here yet.</summary>
+    public static void MouseMoveTo(int x, int y)
+    {
+        if (TestMouseSink is not null) TestMouseSink(new MouseCall("moveto", x, y, 0));
     }
     /// <summary>
     /// A three- or four-finger swipe, or a spread or pinch, from the Trackpad widget. Only macOS has these gestures,

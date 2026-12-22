@@ -26,12 +26,13 @@ public sealed record CalendarInfo(string Name, string Color);
 
 /// <summary>
 /// Upcoming events from iCalendar (ICS) feeds — Google's "secret address in iCal format", Outlook's published
-/// calendar link, iCloud public calendars, any CalDAV server's export. Fetched every 2 minutes; the URLs stay on
+/// calendar link, iCloud public calendars, any CalDAV server's export — and, on a Mac, from the calendars of this Mac's
+/// Calendar app ("mac-calendar:" addresses, read by <see cref="IMacCalendars"/>). Fetched every 2 minutes; the URLs stay on
 /// this computer (they are secrets), the phone only gets the events of the next two weeks.
 /// Recurring events are expanded for the usual rules (daily / weekly / monthly / yearly, INTERVAL, COUNT, UNTIL,
 /// BYDAY, EXDATE, moved occurrences via RECURRENCE-ID).
 /// </summary>
-public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor> log) : BackgroundService
+public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor> log, IMacCalendars? mac = null) : BackgroundService
 {
     private const int DaysAhead = 14;
     /// <summary>How often the feeds are read: a calendar on a wall screen should show a new event within minutes.</summary>
@@ -39,15 +40,63 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
     /// <summary>The colour of a calendar that has none of its own, by its place in the list: the settings page shows the
     /// same ones (CAL_COLORS in settings.html), so two calendars added without picking a colour still differ.</summary>
     internal static readonly string[] Palette = ["#60a5fa", "#f472b6", "#34d399", "#fbbf24", "#a78bfa", "#f87171"];
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
+    /// <summary>A year of a busy shared calendar is a few MB of ICS: more room than a news feed gets.</summary>
+    internal const int MaxBytes = 8 * 1024 * 1024;
+    private const string Accept = "text/calendar, */*;q=0.1";
     private volatile CalendarSnapshot _snap = new([], 0, []);
     private string _sourcesKey = "";
 
+    /// <summary>Test seam: the HTTP handler behind the fetches (the real ones refuse loopback, and private addresses except for local hosts).</summary>
+    internal HttpMessageHandler? Handler { get; init; }
+
+    // fetched as the feeds are (FeedHttp): no redirect into this computer or, from a public host, into the network,
+    // and a size cap; two clients, so a pooled connection to a local host never carries a request that must stay public
+    private HttpClient? _public, _local;
+    private HttpClient Client(bool local) => local
+        ? _local ??= new HttpClient(Handler ?? FeedHttp.CreateHandler(allowPrivate: true), disposeHandler: Handler is null) { Timeout = Timeout.InfiniteTimeSpan }
+        : _public ??= new HttpClient(Handler ?? FeedHttp.CreateHandler(allowPrivate: false), disposeHandler: Handler is null) { Timeout = Timeout.InfiniteTimeSpan };
+
     public CalendarSnapshot Snapshot() => _snap;
+
+    public override void Dispose()
+    {
+        _public?.Dispose();
+        _local?.Dispose();
+        base.Dispose();
+    }
+
+    /// <summary>
+    /// The address to fetch for a configured calendar: webcal:// and webcals:// (what calendar apps publish) become
+    /// https://; anything else but http(s), or an address with a user name or password in it, is null.
+    /// </summary>
+    internal static string? FetchAddress(string? configured)
+    {
+        if (string.IsNullOrWhiteSpace(configured)) return null;
+        var url = configured.Trim();
+        if (url.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase)) url = "https://" + url[9..];
+        else if (url.StartsWith("webcals://", StringComparison.OrdinalIgnoreCase)) url = "https://" + url[10..];
+        else if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return null;
+        return FeedHttp.ParseTarget(url)?.AbsoluteUri;
+    }
+
+    /// <summary>The ICS text of one calendar address, through the guarded fetch.</summary>
+    internal async Task<string> FetchAsync(string configured, CancellationToken ct)
+    {
+        var url = FetchAddress(configured) ?? throw new HttpRequestException("the address must start with https://, http:// or webcal://, without a user name or password");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        try
+        {
+            var r = await FeedHttp.GetAsync(Client, url, null, null, timeout.Token, MaxBytes, Accept);
+            // ICS is UTF-8 (RFC 5545); a byte order mark is skipped
+            using var reader = new StreamReader(new MemoryStream(r.Body ?? []), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            return await reader.ReadToEndAsync(ct);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new HttpRequestException("no answer in 20 s"); }
+    }
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("PhoneBox");
         var next = DateTime.MinValue;
         var wakes = Wake.Count;
         while (!ct.IsCancellationRequested)
@@ -69,23 +118,56 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
 
     private readonly Dictionary<string, List<CalendarEvent>> _lastGood = [];
 
-    private async Task Refresh(List<CalendarSource> sources, CancellationToken ct)
+    internal async Task Refresh(List<CalendarSource> sources, CancellationToken ct)
     {
         var events = new List<CalendarEvent>();
         var errors = new List<string>();
         var calendars = new List<CalendarInfo>();
         var from = DateTime.UtcNow.Date.AddDays(-1);
         var to = from.AddDays(DaysAhead + 1);
+        // the calendars of this Mac are read together, in one run of the calendar reader
+        var macSources = sources.Where(s => MacCalendarSource.IdOf(s.Url) is not null).ToList();
+        MacCalendarEvents? macEvents = null;
+        HashSet<string>? macMissing = null;
+        string? macError = null;
+        if (macSources.Count > 0)
+        {
+            try
+            {
+                if (mac is null) throw new InvalidOperationException("only on macOS");
+                macEvents = await mac.EventsAsync(macSources.Select(s => MacCalendarSource.IdOf(s.Url)!).Distinct().ToList(),
+                    new DateTimeOffset(from).ToUnixTimeMilliseconds(), new DateTimeOffset(to).ToUnixTimeMilliseconds(), ct);
+                macMissing = [.. macEvents.Missing];
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) { macError = ex.Message; }
+        }
         foreach (var (src, i) in sources.Select((s, i) => (s, i)))
         {
             var name = string.IsNullOrWhiteSpace(src.Name) ? "Calendar" : src.Name.Trim();
             var color = string.IsNullOrWhiteSpace(src.Color) ? Palette[i % Palette.Length] : src.Color;
             calendars.Add(new(name, color));
+            if (MacCalendarSource.IdOf(src.Url) is { } id)
+            {
+                if (macEvents is null || macMissing!.Contains(id))
+                {
+                    errors.Add($"{name}: {(macEvents is null ? macError : "not on this Mac any more")}");
+                    if (_lastGood.TryGetValue(src.Url, out var kept)) events.AddRange(kept);
+                    continue;
+                }
+                var fromMac = MacEvents(macEvents.Events, id, name, color, CalendarEvent.SourceOf(src.Url));
+                _lastGood[src.Url] = fromMac;
+                events.AddRange(fromMac);
+                continue;
+            }
+            if (MacCalendarSource.IsMacSource(src.Url))
+            {
+                errors.Add($"{name}: not a calendar of this Mac");
+                if (_lastGood.TryGetValue(src.Url, out var kept)) events.AddRange(kept);
+                continue;
+            }
             try
             {
-                var url = src.Url.Trim();
-                if (url.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase)) url = "https://" + url[9..];
-                var text = await Http.GetStringAsync(url, ct);
+                var text = await FetchAsync(src.Url, ct);
                 var source = CalendarEvent.SourceOf(src.Url);
                 var fresh = Ics.Parse(text, from, to).Select(e => e with { Calendar = name, Color = color, Source = source }).ToList();
                 _lastGood[src.Url] = fresh;
@@ -105,6 +187,12 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
         };
         if (sources.Count > 0) log.LogInformation("calendars: {Count} events{Errors}", events.Count, errors.Count > 0 ? "; " + string.Join("; ", errors) : "");
     }
+
+    /// <summary>The events of one calendar of this Mac, named and coloured as its source in the settings.</summary>
+    internal static List<CalendarEvent> MacEvents(IEnumerable<MacCalendarEvent> events, string calendarId, string name, string? color, string source) =>
+        events.Where(e => e.Calendar == calendarId && e.End >= e.Start)
+            .Select(e => new CalendarEvent(e.Title, e.Start, e.End, e.AllDay, string.IsNullOrWhiteSpace(e.Location) ? null : e.Location, name, color ?? "#60a5fa") { Source = source })
+            .ToList();
 
     /// <summary>The event happening now (not all-day), if any, optionally only those whose title contains one of the names.</summary>
     public CalendarEvent? Current(string[] names)

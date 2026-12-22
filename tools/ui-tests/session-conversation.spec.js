@@ -58,6 +58,15 @@ test('with the setting off the dialog says so and shows no text', async ({ page 
   await expect(dialog.locator('.conv-msg, .conv-step')).toHaveCount(0);
 });
 
+test('OpenCode shows the conversation under its own name', async ({ page }) => {
+  await open(page, [session({ id: 'opencode:ses_1', tool: 'opencode' })]);
+  await page.locator('button.sess').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('.conv-msg.assistant .conv-who')).toHaveText('OpenCode');
+  await dialog.getByRole('button', { name: /Show the conversation/ }).click();
+  await expect(dialog.locator('.conv-list .conv-msg').first()).toContainText('Add a retry');
+});
+
 test('Codex sessions have no conversation section', async ({ page }) => {
   await open(page, [session({ id: 'codex:t1', tool: 'codex' })]);
   await page.locator('button.sess').click();

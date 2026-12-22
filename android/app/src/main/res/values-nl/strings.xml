@@ -41,6 +41,8 @@
     <string name="bridge_notifications_help">Oproepen, berichten en appmeldingen verschijnen met hun tekst op de Mac. Kies afzonderlijke apps of schakel Alle apps in. Schakel telefoonmeldingen ook in bij de instellingen van de telefoonbrug op de Mac.</string>
     <string name="bridge_media_switch">Muziek van de telefoon tonen in Nu aan het spelen</string>
     <string name="bridge_media_help">Het nummer dat op deze telefoon speelt, verschijnt in de widget Nu aan het spelen als de computer niets afspeelt, en de knoppen van de widget bedienen het. Het verlaat de telefoon nooit. Vereist toegang tot meldingen.</string>
+    <string name="bridge_badges_switch">Meldingsbadges tonen in de Apps-widget</string>
+    <string name="bridge_badges_help">Elke app in de Apps-widget toont zijn openstaande meldingen als stip of aantal; de badge verdwijnt wanneer je ze leest of wist. Ze worden alleen geteld: hun tekst wordt niet bewaard en de aantallen verlaten de telefoon nooit. Vereist toegang tot meldingen. Kies daarna Stip of Aantal in de optie Meldingsbadges van de widget.</string>
     <string name="bridge_access_missing">Toegang tot meldingen is nog niet toegestaan. PhoneBox heeft die nodig om je meldingen te zien.</string>
     <string name="bridge_access_granted">Toegang tot meldingen is toegestaan.</string>
     <string name="bridge_access_button">Toegang tot meldingen toestaan</string>
@@ -55,4 +57,12 @@
     <string name="bridge_access_idle">Toegang tot meldingen is toegestaan, maar Android heeft de listener nog niet gestart. Open dit scherm opnieuw of controleer de batterij-instelling van PhoneBox.</string>
     <string name="no_clock_app">Geen klok-app gevonden</string>
     <string name="safe_graphics_on">PhoneBox is binnen 15 minuten twee keer gecrasht, waarschijnlijk door de grafische driver van deze telefoon. Het gebruikt nu veilige graphics (zonder vervaging en glaseffecten). Je kunt dit wijzigen onder Graphics in het paginaoverzicht.</string>
+    <string name="safe_graphics_software">PhoneBox tekent het paneel nu in software, wat trager kan zijn: het is opnieuw gecrasht met de effecten uitgeschakeld, waarschijnlijk door de grafische driver van deze telefoon. Je kunt dit wijzigen onder Graphics in het paginaoverzicht.</string>
+    <string name="conn_direct_wifi_standby">Scherm laten uitgaan als de agent niet meer reageert via wifi</string>
+    <string name="bridge_players_title">Volgorde van spelers</string>
+    <string name="bridge_players_help">Kies de volgorde van de spelerpictogrammen in Nu aan het spelen. Je kunt een pictogram ook ingedrukt houden en slepen op het paneel.</string>
+    <string name="bridge_players_empty">Geen mediaspelers gevonden op deze telefoon.</string>
+    <string name="bridge_players_reset">Volgorde herstellen</string>
+    <string name="bridge_players_up">%1$s omhoog verplaatsen</string>
+    <string name="bridge_players_down">%1$s omlaag verplaatsen</string>
 </resources>

@@ -115,7 +115,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "strings": {
       "s.websites.title": "État des sites web",
       "s.websites.enable": "Vérifier les sites web (pour le widget État des sites web et la règle « un site web est en panne »)",
-      "s.websites.hint": "Vérifiés depuis cet ordinateur par un simple GET, seulement lorsqu'un widget État des sites web ou une règle active utilise le site : pas de cookies, au plus 3 redirections, le certificat toujours vérifié. En ligne signifie une réponse 2xx ou 3xx (ou le statut attendu) et le mot saisi, s'il y en a un. Pour un site auto-signé, appuyez sur Test, puis sur Épingler ce certificat. Les adresses n'atteignent jamais le téléphone. Voir docs/WEBSITES.md.",
+      "s.websites.hint": "Vérifiés depuis cet ordinateur par un simple GET, seulement lorsqu'un widget État des sites web ou une règle active utilise le site : pas de cookies, au plus 3 redirections, le certificat toujours vérifié. En ligne signifie une réponse 2xx ou 3xx (ou le statut attendu) et le mot saisi, s'il y en a un. Pour un site auto-signé, appuyez sur Tester, puis sur Épingler ce certificat. Les adresses n'atteignent jamais le téléphone. Voir docs/WEBSITES.md.",
       "s.websites.every": "Vérifier toutes les (secondes, au moins 30)",
       "s.websites.add": "＋ Ajouter un site",
       "s.websites.name": "Nom",

@@ -17,13 +17,13 @@ export function contextLevel(pct) {
 /** "42% · 84k / 200k" (the tokens in the window and its size), or just the percent without the counts; null without a percent. */
 export function contextText(s) {
   if (s.contextPercent == null) return null;
-  return s.contextPercent + '%' + (s.lastInputTokens != null && s.contextWindow ? ` · ${tokens(s.lastInputTokens)} / ${tokens(s.contextWindow)}` : '');
+  return Math.round(s.contextPercent) + '%' + (s.lastInputTokens != null && s.contextWindow ? ` · ${tokens(s.lastInputTokens)} / ${tokens(s.contextWindow)}` : '');
 }
 
 /** The ring and percent for a session's meta line, or nothing (no figures yet, or the option is off). */
 export function contextChip(s, o = {}) {
   if (o.context === false || s.contextPercent == null) return null;
-  const chip = h('span', 'ctx-chip ctx-' + contextLevel(s.contextPercent), h('i', 'ctx-ring'), s.contextPercent + '%');
+  const chip = h('span', 'ctx-chip ctx-' + contextLevel(s.contextPercent), h('i', 'ctx-ring'), Math.round(s.contextPercent) + '%');
   chip.style.setProperty('--ctx-pct', String(s.contextPercent));
   chip.title = tp('Context used') + ': ' + contextText(s);
   return chip;

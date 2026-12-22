@@ -92,7 +92,9 @@ internal static class InstallerPort
                     CommentHandling = JsonCommentHandling.Skip,
                     AllowTrailingCommas = true,
                 }) as JsonObject ?? throw new JsonException("the settings are not a JSON object")
-                : [];
+                // a new file, as the defaults have it: a file without the trusted USB phones is taken for one an earlier
+                // version wrote (UsbTrust.Migrate)
+                : new JsonObject { ["trustedUsbSerials"] = new JsonArray() };
             // a name in another case would be read in place of the new one (case-insensitive, the last one wins)
             foreach (var key in settings.Select(p => p.Key).Where(k => k.Equals("port", StringComparison.OrdinalIgnoreCase)).ToList())
                 settings.Remove(key);

@@ -56,6 +56,14 @@ public sealed partial class ObsMonitor : IVirtualCamera
         return CachedDeck(fresh: false) ?? new() { ["connected"] = false, ["loading"] = true, ["error"] = "Discovering OBS controls; waiting for OBS" };
     }
 
+    // obs-websocket's InvalidResourceState: how it answers a volume request for an input without audio
+    private const int NoAudio = 604;
+
+    // Images, colours and text are inputs too, but OBS's own mixer lists only those with audio (#2233). obs-websocket gives
+    // an input's OBS output flags as inputKindCaps, where 2 is OBS_SOURCE_AUDIO; an older one leaves them out.
+    private static bool MayHaveAudio(JsonNode? input) =>
+        input?["inputKindCaps"] is not JsonValue caps || !caps.TryGetValue<long>(out var flags) || (flags & 2) != 0;
+
     private async Task<JsonObject> BuildDeckSnapshot(CancellationToken ct)
     {
         var session = _ws;
@@ -72,12 +80,18 @@ public sealed partial class ObsMonitor : IVirtualCamera
             { try { return await Request(request, args, ct); } catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; } catch { return null; } }
             var rawInputs = (await Optional("GetInputList"))?["inputs"] as JsonArray;
             var inputs = new JsonArray();
-            foreach (var input in rawInputs?.Take(64) ?? [])
+            // up to 64 inputs in the list; an older OBS is asked about at most 256, since each may turn out to have no audio
+            foreach (var input in rawInputs?.Where(MayHaveAudio).Take(256) ?? [])
             {
+                if (inputs.Count == 64) break;
                 if (!_snap.Connected || !ReferenceEquals(_ws, session)) return DisconnectedDeck();
                 var name = input?["inputName"]?.GetValue<string>(); if (string.IsNullOrEmpty(name)) continue;
                 var args = new JsonObject { ["inputName"] = name };
-                var volume = await Optional("GetInputVolume", args);
+                JsonNode? volume = null;
+                try { volume = await Request("GetInputVolume", args, ct); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (ObsRefusedException ex) when (ex.Code == NoAudio) { continue; } // an OBS older than inputKindCaps
+                catch { /* unknown: the input stays, without its volume */ }
                 var mute = await Optional("GetInputMute", new() { ["inputName"] = name });
                 inputs.Add(new JsonObject { ["id"] = name, ["name"] = name,
                     ["volume"] = volume?["inputVolumeMul"] is { } mul ? Math.Round(mul.GetValue<double>() * 100) : null,

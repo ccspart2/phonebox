@@ -64,7 +64,9 @@ public sealed class LinuxListenTests
     private sealed class BlockingOutput : Stream
     {
         public readonly ManualResetEventSlim Stopped = new();
-        public override int Read(byte[] buffer, int offset, int count) { Stopped.Wait(); return 0; }
+        /// <summary>Done once the capture has asked for sound: from then on a read blocks.</summary>
+        public readonly TaskCompletionSource Reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override int Read(byte[] buffer, int offset, int count) { Reading.TrySetResult(); Stopped.Wait(); return 0; }
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => Task.Run(() => Read(buffer, offset, count), CancellationToken.None);
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => new(Task.Run(() => Read([], 0, 0), CancellationToken.None));
         public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false;
@@ -87,10 +89,10 @@ public sealed class LinuxListenTests
             try { await foreach (var _ in native.Listen(leave.Token)) { } }
             catch (OperationCanceledException) { }
         });
-        await Task.Delay(100);
+        await output.Reading.Task.WaitAsync(TimeSpan.FromSeconds(15)); // not a fixed delay: on a busy machine the capture may start late
         leave.Cancel(); // the phone leaves while parec has nothing to say (quiet output, a read that ignores the token)
-        Assert.True(output.Stopped.Wait(2000), "parec was not stopped");
-        await listening.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(output.Stopped.Wait(TimeSpan.FromSeconds(15)), "parec was not stopped");
+        await listening.WaitAsync(TimeSpan.FromSeconds(15));
         Assert.Equal(1, stops); // stopped once, not again when the stream ends
     }
 

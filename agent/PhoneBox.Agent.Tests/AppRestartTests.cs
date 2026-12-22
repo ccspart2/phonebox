@@ -99,4 +99,12 @@ public class SessionEndingTests
         }
         finally { AdbReverse.ShuttingDown = seam; AdbReverse.ResetSessionEnding(); }
     }
+
+    [Fact]
+    public void ARestartKeepsTheArgumentsButOpensNoSecondSettingsPage()
+    {
+        // the launcher's --open-settings opened the page at the first start; the open page follows the restart (#1982)
+        var start = AppRestart.StartInfo("/usr/lib/phonebox/PhoneBoxAgent", ["--open-settings", "--port", "9000", "--restart"]);
+        Assert.Equal(["--port", "9000", "--restart"], start.ArgumentList);
+    }
 }

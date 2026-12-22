@@ -135,6 +135,40 @@ public sealed class SpectrumLinuxTests : IDisposable
         Assert.Contains(started, a => a.Contains("--device=scarlett-monitor"));
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void CustomHtmlOnLinuxFollowsTheSameSwitchAndOption(bool linuxLevels, bool optionOn)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var path = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".json");
+        var opt = optionOn ? "true" : "false";
+        File.WriteAllText(path, $$$"""{"controls":{"linuxLevels":{{{(linuxLevels ? "true" : "false")}}}},"pages":[{"id":"p","enabled":true,"widgets":[{"id":"h","type":"html","options":{"spectrum":{{{opt}}}}}]}]}""");
+        var starts = 0;
+        using var spectrum = new SpectrumAnalyzer(new ConfigStore(path), NullLogger<SpectrumAnalyzer>.Instance)
+        {
+            Pactl = Pactl(pipeWire: true), StartParec = _ => { starts++; return null; },
+        };
+        spectrum.Want();
+        Assert.Equal(0, starts);
+        Assert.False(spectrum.Active);
+    }
+
+    [Fact]
+    public void CustomHtmlOnLinuxWithBothSwitchAndOptionCapturesTheMonitor()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var path = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, """{"controls":{"linuxLevels":true},"pages":[{"id":"p","enabled":true,"widgets":[{"id":"h","type":"html","options":{"spectrum":true}}]}]}""");
+        var started = new List<string>();
+        using var spectrum = new SpectrumAnalyzer(new ConfigStore(path), NullLogger<SpectrumAnalyzer>.Instance)
+        {
+            Pactl = Pactl(pipeWire: true), StartParec = a => { started.Add(string.Join(' ', a)); return null; },
+        };
+        Assert.True(spectrum.Want());
+        Assert.Contains(started, a => a.Contains("--device=scarlett-monitor"));
+    }
+
     /// <summary>A stream that hands out its bytes in the given pieces, as a pipe may.</summary>
     private sealed class Pieces(byte[] data, params int[] sizes) : Stream
     {

@@ -40,10 +40,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   },
   "fr": {
     "strings": {
-      "s.r.onlyWhileNight": "Seulement pendant qu'il dure (puis l'écran de nuit se coupe)"
+      "s.r.onlyWhileNight": "Seulement tant que cela dure (puis l'écran de nuit se coupe)"
     },
     "catalog": {
-      "show the night screen": "Afficher l'écran de nuit",
+      "show the night screen": "afficher l'écran de nuit",
       "🌑 Away → night screen": "🌑 Absent → écran de nuit"
     }
   },

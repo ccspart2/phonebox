@@ -24,7 +24,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   },
   "fr": {
     "strings": {
-      "s.conn.phoneMissing": "« Téléphone à utiliser » est réglé sur {phone}, qui n'est pas connecté pour le moment. Tant que ce réglage reste, aucun autre téléphone n'est configuré ni mis à jour. Connectez-le ou choisissez « Tous les appareils connectés ».",
+      "s.conn.phoneMissing": "« Téléphone à utiliser » est réglé sur {phone}, qui n'est pas connecté pour le moment. Tant que ce réglage est en place, aucun autre téléphone n'est configuré ni mis à jour. Connectez-le ou choisissez « Tous les appareils connectés ».",
       "s.conn.ignoredNow": "Appareils ignorés actuellement connectés : {devices}",
       "s.phones.appVersion": "Appli {version}"
     }

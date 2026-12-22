@@ -1,6 +1,6 @@
-// Safe graphics: on phones whose GPU driver crashes the WebView, the app (SafeGraphics.kt) puts html.safe-gfx on the page and
-// draws it in software. The page overview's Graphics button (Automatic / Hardware / Safe) is the owner's switch; it exists only
-// inside the Android app of a version that has the bridge calls.
+// Safe graphics: on phones whose GPU driver crashes the WebView, the app (SafeGraphics.kt) puts html.safe-gfx on the page, and
+// draws it in software only if it still crashes then. The page overview's Graphics button (Automatic / Hardware / Safe) is
+// the owner's switch; it exists only inside the Android app of a version that has the bridge calls.
 const { test, expect } = require('@playwright/test');
 
 /** The panel with a one-note page and a stub app; [app] is its graphics state {mode, safe, tripped}, or null for no graphics calls. */
@@ -101,20 +101,30 @@ test('safe graphics turn off filters, backdrop filters, blend modes, will-change
     const probe = document.createElement('div');
     probe.id = 'gfxProbe';
     probe.style.cssText = 'filter: blur(4px); backdrop-filter: blur(6px); mix-blend-mode: multiply; will-change: transform;';
-    document.body.append(probe);
+    const mkKey = (cls) => {
+      const k = document.createElement('button');
+      k.className = cls;
+      k.style.setProperty('--k', '#2563eb');
+      return k;
+    };
+    const key = mkKey('key'), toggle = mkKey('key toggle'), cover = mkKey('key k-cover'), tile = mkKey('key k-tile');
+    document.body.append(probe, key, toggle, cover, tile);
     const pager = document.getElementById('pager');
     pager.classList.add('fade');
     const p = getComputedStyle(pager), q = getComputedStyle(probe);
     const out = { pagerFilter: p.filter, pagerTransition: p.transitionProperty,
-      filter: q.filter, backdrop: q.backdropFilter || q.webkitBackdropFilter, blend: q.mixBlendMode, willChange: q.willChange };
+      filter: q.filter, backdrop: q.backdropFilter || q.webkitBackdropFilter, blend: q.mixBlendMode, willChange: q.willChange,
+      keyImage: getComputedStyle(key).backgroundImage, toggleImage: getComputedStyle(toggle).backgroundImage,
+      coverImage: getComputedStyle(cover).backgroundImage, tileImage: getComputedStyle(tile).backgroundImage };
     pager.classList.remove('fade');
-    probe.remove();
+    probe.remove(); key.remove(); toggle.remove(); cover.remove(); tile.remove();
     return out;
   });
   const normal = await styles();
   expect(normal.pagerFilter).toContain('blur'); // the page fade blurs, unless safe graphics are on
   expect(normal.filter).toContain('blur');
   expect(normal.blend).toBe('multiply');
+  expect(normal.keyImage).toContain('linear-gradient');
 
   await page.evaluate(() => document.documentElement.classList.add('safe-gfx'));
   const safe = await styles();
@@ -125,4 +135,8 @@ test('safe graphics turn off filters, backdrop filters, blend modes, will-change
   expect(['none', '']).toContain(safe.backdrop);
   expect(safe.blend).toBe('normal');
   expect(safe.willChange).toBe('auto');
+  expect(safe.keyImage).toBe('none');
+  expect(safe.toggleImage).toContain('linear-gradient');
+  expect(safe.coverImage).toContain('linear-gradient');
+  expect(safe.tileImage).toContain('linear-gradient');
 });

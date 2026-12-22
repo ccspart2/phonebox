@@ -18,7 +18,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   },
   "fr": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Suivre le verrouillage, la mise en veille et la reprise de l'ordinateur : éteindre l'écran du téléphone quand Windows se verrouille ou se met en veille ; le réveiller et ouvrir PhoneBox quand Windows se déverrouille ou reprend (ADB requis ; uniquement le téléphone choisi dans Téléphone à utiliser ; un écran de verrouillage avec code PIN, schéma ou mot de passe demande toujours votre intervention)"
+      "s.kiosk.followWindowsLock": "Suivre le verrouillage, la mise en veille et la reprise de l'ordinateur : éteindre l'écran du téléphone quand Windows se verrouille ou se met en veille ; le réveiller et ouvrir PhoneBox quand Windows se déverrouille ou sort de veille (ADB requis ; uniquement le téléphone choisi dans Téléphone à utiliser ; un écran de verrouillage avec code PIN, schéma ou mot de passe demande toujours votre intervention)"
     }
   },
   "es": {

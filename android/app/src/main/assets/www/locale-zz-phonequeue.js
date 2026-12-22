@@ -52,16 +52,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "pq.needsApp": "Ouvrez cette page dans l’application PhoneBox sur un téléphone Android pour voir sa file de lecture",
       "pq.updateApp": "Mettez à jour l’application PhoneBox sur ce téléphone pour voir sa file de lecture",
       "pq.off": "Activez « Afficher la musique du téléphone dans Lecture en cours » pour voir la file de lecture du téléphone",
-      "pq.nothing": "Rien ne joue sur le téléphone",
+      "pq.nothing": "Aucune lecture en cours sur le téléphone",
       "pq.noQueue": "L’application de musique du téléphone ne partage pas de file de lecture",
       "pq.queue": "File d’attente",
       "pq.failed": "L’application de musique du téléphone n’a pas lu ce titre"
     },
     "catalog": {
-      "Phone queue": "File du téléphone",
+      "Phone queue": "File d'attente du téléphone",
       "The play queue of the music app on this Android phone, such as Symfonium; tap a track to play it. Uses Show the phone's music in Now playing.": "La file de lecture de l’application de musique de ce téléphone Android, comme Symfonium ; touchez un titre pour le lire. Utilise Afficher la musique du téléphone dans Lecture en cours."
     },
-    "panel": {"Phone queue": "File du téléphone"}
+    "panel": {"Phone queue": "File d'attente du téléphone"}
   },
   "es": {
     "strings": {

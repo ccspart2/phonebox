@@ -57,7 +57,7 @@ window.PhoneBoxLocaleData = Object.assign(pbClipboardMerge(window.PhoneBoxLocale
     "catalog": {
       "Clipboard history": "Historique du presse-papiers",
       "The last 10 texts copied on the computer (Windows), kept in memory only; copies Windows marks as private are skipped. Tap one to copy it again. Nothing is recorded until you switch it on.": "Les 10 derniers textes copiés sur l’ordinateur (Windows), gardés en mémoire uniquement ; les copies que Windows marque comme privées sont ignorées. Touchez-en un pour le recopier. Rien n’est enregistré tant que vous ne l’activez pas.",
-      "Remember what is copied on the computer and show it on the phone, including passwords from apps that don't mark them private (in memory only, until you turn this off)": "Mémoriser ce qui est copié sur l’ordinateur et l’afficher sur le téléphone, y compris les mots de passe des applications qui ne les marquent pas comme privés (en mémoire seulement, jusqu’à ce que vous désactiviez)",
+      "Remember what is copied on the computer and show it on the phone, including passwords from apps that don't mark them private (in memory only, until you turn this off)": "Mémoriser ce qui est copié sur l’ordinateur et l’afficher sur le téléphone, y compris les mots de passe des applications qui ne les marquent pas comme privés (en mémoire seulement, jusqu’à ce que vous désactiviez cette option)",
       "Also paste it into the window in front after a tap": "Le coller aussi dans la fenêtre au premier plan après un appui"
     },
     "panel": {

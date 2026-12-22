@@ -88,6 +88,7 @@ test('a new user sees the guide above the page tabs, with nothing ticked', async
   await open(page);
   await expect(guide(page)).toBeVisible();
   await decided(page);
+  expect((await state(page)).eligible).toBe(true);
   const [bottom, tabs] = await page.evaluate(() => [$('setupGuide').getBoundingClientRect().bottom, $('pageTabs').getBoundingClientRect().top]);
   expect(bottom).toBeLessThanOrEqual(tabs);
   await expect(page.locator('#guideTitle')).toHaveText('Set up PhoneBox');
@@ -97,32 +98,33 @@ test('a new user sees the guide above the page tabs, with nothing ticked', async
   await expect(page.locator('#canvas')).toBeVisible();
 });
 
-test('nobody else sees it: a phone seen, remembered or connected, an edited layout, or a stop', async ({ page }) => {
-  const reasons = {
-    'a phone in the list': { phones: [{ id: 'a1', model: 'Pixel', lastSeen: Date.now() - 5000, via: 'USB' }] },
-    'a Wi-Fi ADB phone remembered': { info: { ...NO_PHONE, wifiAdb: { phones: [{ hwSerial: 'R5', name: 'Anna', state: 'seen' }] } } },
-    'a phone connected now': { info: { ...NO_PHONE, connected: true, via: 'USB', devices: ['R5'] } },
-    'a widget moved': { pages: (() => { const p = shippedPages(); p[0].widgets[1].x = 5; return p; })() },
-    'an option changed': { pages: (() => { const p = shippedPages(); p[0].widgets[2].options.metric = 'ram'; return p; })() },
-    'a page switched off': { pages: (() => { const p = shippedPages(); p[0].enabled = false; return p; })() },
-    'a page missing': { pages: shippedPages().slice(0, 8) },
-    'a page added': { pages: [...shippedPages(), servedPage('clock')] },
-    'pages in another order': { pages: shippedPages().reverse() },
-    'Don\'t show again': { local: { 'pb-guide-done': '1' } },
-  };
-  // the harness works: the same setup with nothing in the way shows it
+// Who does not see it, one test each: every reason loads the page anew, and all of them in one test ran at the 30 s limit
+// on a busy CI machine. The test above shows that the same setup with nothing in the way does show it.
+const NOT_NEW = {
+  'a phone in the list': { phones: [{ id: 'a1', model: 'Pixel', lastSeen: Date.now() - 5000, via: 'USB' }] },
+  'a Wi-Fi ADB phone remembered': { info: { ...NO_PHONE, wifiAdb: { phones: [{ hwSerial: 'R5', name: 'Anna', state: 'seen' }] } } },
+  'a phone connected now': { info: { ...NO_PHONE, connected: true, via: 'USB', devices: ['R5'] } },
+  'a widget moved': { pages: (() => { const p = shippedPages(); p[0].widgets[1].x = 5; return p; })() },
+  'an option changed': { pages: (() => { const p = shippedPages(); p[0].widgets[2].options.metric = 'ram'; return p; })() },
+  'a page switched off': { pages: (() => { const p = shippedPages(); p[0].enabled = false; return p; })() },
+  'a page missing': { pages: shippedPages().slice(0, 8) },
+  'a page added': { pages: [...shippedPages(), servedPage('clock')] },
+  'pages in another order': { pages: shippedPages().reverse() },
+  'Don\'t show again': { local: { 'pb-guide-done': '1' } },
+};
+for (const [why, setup] of Object.entries(NOT_NEW)) {
+  test(`nobody else sees it: ${why}`, async ({ page }) => {
+    await open(page, setup);
+    await decided(page);
+    expect(await state(page)).toEqual({ eligible: false, latched: false });
+    await expect(guide(page)).toBeHidden();
+  });
+}
+
+test('a skip lasts for the tab only', async ({ page }) => {
   await open(page);
   await decided(page);
   expect((await state(page)).eligible).toBe(true);
-  await expect(guide(page)).toBeVisible();
-  for (const [why, setup] of Object.entries(reasons)) {
-    await open(page, setup);
-    await decided(page);
-    expect(await state(page), why).toEqual({ eligible: false, latched: false });
-    await expect(guide(page), why).toBeHidden();
-  }
-  // a skip lasts for the tab only
-  await open(page);
   await page.evaluate(() => sessionStorage.setItem('pb-guide-skip', '1'));
   await page.evaluate(() => Promise.all([loadInfo(), loadPhones()]));
   expect((await state(page)).eligible).toBe(false);

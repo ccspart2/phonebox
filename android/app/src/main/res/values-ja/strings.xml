@@ -41,6 +41,8 @@
     <string name="bridge_notifications_help">通話、メッセージ、アプリの通知が本文とともにMacに表示されます。アプリを個別に選ぶか、「すべてのアプリ」をオンにしてください。Macの電話ブリッジ設定でも電話の通知をオンにしてください。</string>
     <string name="bridge_media_switch">スマホの音楽を「再生中」に表示</string>
     <string name="bridge_media_help">パソコンが何も再生していないとき、このスマホで再生中の曲が「再生中」ウィジェットに表示され、ウィジェットのボタンで操作できます。スマホの外には出ません。通知へのアクセスが必要です。</string>
+    <string name="bridge_badges_switch">アプリウィジェットに通知バッジを表示</string>
+    <string name="bridge_badges_help">アプリウィジェットの各アプリに、未確認の通知がドットまたは件数で表示され、読むか消去すると消えます。数えるだけで、通知の本文は保存せず、件数がスマホの外に出ることもありません。通知へのアクセスが必要です。 次に、ウィジェットの「通知バッジ」オプションで「ドット」か「件数」を選んでください。</string>
     <string name="bridge_access_missing">通知へのアクセスがまだ許可されていません。PhoneBox が通知を見るために必要です。</string>
     <string name="bridge_access_granted">通知へのアクセスは許可されています。</string>
     <string name="bridge_access_button">通知へのアクセスを許可</string>
@@ -55,4 +57,12 @@
     <string name="bridge_access_idle">通知へのアクセスは許可されていますが、Android がまだリスナーを起動していません。この画面をもう一度開くか、PhoneBox のバッテリー設定を確認してください。</string>
     <string name="no_clock_app">時計アプリが見つかりません</string>
     <string name="safe_graphics_on">PhoneBox が 15 分以内に 2 回クラッシュしました。この端末のグラフィックドライバーが原因と考えられます。現在はセーフグラフィックス（ぼかしやガラス効果なし）を使用しています。ページ一覧の「グラフィックス」で変更できます。</string>
+    <string name="safe_graphics_software">PhoneBox は現在パネルをソフトウェアで描画しているため、動作が遅くなることがあります。効果をオフにした状態で再びクラッシュしました（この端末のグラフィックドライバーが原因と考えられます）。ページ一覧の「グラフィックス」で変更できます。</string>
+    <string name="conn_direct_wifi_standby">Wi-Fi 経由でエージェントの応答がなくなったら画面を消灯する</string>
+    <string name="bridge_players_title">プレーヤーの並び順</string>
+    <string name="bridge_players_help">再生中に表示するプレーヤーアイコンの順番を設定します。パネル上でアイコンを長押ししてドラッグすることもできます。</string>
+    <string name="bridge_players_empty">このスマートフォンにメディアプレーヤーが見つかりませんでした。</string>
+    <string name="bridge_players_reset">順番をリセット</string>
+    <string name="bridge_players_up">%1$s を上へ移動</string>
+    <string name="bridge_players_down">%1$s を下へ移動</string>
 </resources>

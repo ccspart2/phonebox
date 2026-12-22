@@ -2,6 +2,12 @@
 // (DOM, keys, clicks) plus the demo's PhoneBoxDemo helper, never the panel's internals.
 const { test, expect } = require('@playwright/test');
 const { staleState } = require('./state-ordering');
+const { startCoverage, stopCoverage, flush } = require('./coverage');
+
+// JS coverage of what these tests run (see coverage.js); the total is written by tests/coverage.ps1.
+test.beforeEach(({ page }) => startCoverage(page));
+test.afterEach(({ page }) => stopCoverage(page));
+test.afterAll(() => flush());
 
 test('a late poll preserves the newer state and metric history', async ({ page }) => {
   const actual = await staleState(page, { edges: true });

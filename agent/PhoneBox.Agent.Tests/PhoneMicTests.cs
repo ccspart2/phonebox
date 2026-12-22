@@ -225,6 +225,64 @@ public sealed class PhoneMicTests
     }
 
     [Fact]
+    public void TheBluetoothHeadsetNeedsAVoiceSource()
+    {
+        // Android routes these two to the phone's own microphones whatever is connected
+        Assert.Equal("mic-voice-communication", ScrcpyAudio.EffectiveSource(new() { Bluetooth = true }));
+        Assert.Equal("mic-voice-communication", ScrcpyAudio.EffectiveSource(new() { Bluetooth = true, Source = "voice-performance" }));
+        // a voice source reaches the headset as chosen
+        Assert.Equal("mic", ScrcpyAudio.EffectiveSource(new() { Bluetooth = true, Source = "mic" }));
+        Assert.Equal("mic-voice-recognition", ScrcpyAudio.EffectiveSource(new() { Bluetooth = true, Source = "mic-voice-recognition" }));
+        // without the headset nothing changes, and an unknown source is the default as before
+        Assert.Equal("mic-camcorder", ScrcpyAudio.EffectiveSource(new()));
+        Assert.Equal("mic-camcorder", ScrcpyAudio.EffectiveSource(new() { Source = "; reboot" }));
+        Assert.Contains(ScrcpyAudio.EffectiveSource(new() { Bluetooth = true, Source = "; reboot" }), ScrcpyAudio.MicSources);
+    }
+
+    [Fact]
+    public void ThePhoneIsToldToHoldTheHeadsetLink()
+    {
+        using var t = new Temp("""{ "phoneMic": { "enabled": true, "bluetooth": true } }""");
+        var store = new ConfigStore(t.Path);
+        Assert.True(store.Get().PhoneMic.Bluetooth);
+        var mic = new PhoneMic(store, null, NullLogger<PhoneMic>.Instance, (_, _, _) => new NoOutput());
+        var state = System.Text.Json.JsonSerializer.SerializeToElement(mic.PhoneState(captured: true));
+        Assert.True(state.GetProperty("bluetooth").GetBoolean());
+        Assert.False(state.GetProperty("muted").GetBoolean());
+        // another phone on the agent, or a request whose phone is unknown, keeps its headset's music
+        state = System.Text.Json.JsonSerializer.SerializeToElement(mic.PhoneState());
+        Assert.False(state.GetProperty("bluetooth").GetBoolean());
+        // nothing is recorded yet: no phone is the captured one, whatever serials it names
+        Assert.False(mic.IsCaptured(["emulator-5554"]));
+        Assert.False(mic.IsCaptured([]));
+        Assert.False(mic.IsCaptured(null));
+        // the recorded phone is recognised by any of the serials its key belongs to (a cable and Wireless debugging)
+        mic.CaptureForTest("R58M1234");
+        Assert.True(mic.IsCaptured(["192.168.1.5:5555", "R58M1234"]));
+        Assert.False(mic.IsCaptured(["emulator-5554"]));
+        Assert.False(mic.IsCaptured(null));
+    }
+
+    [Fact]
+    public void AMalformedBluetoothValueReadsAsOff()
+    {
+        // a 0 or a string must not make the whole file unreadable (the reload would keep an earlier "true")
+        using var t = new Temp("""{ "phoneMic": { "enabled": true, "bluetooth": 0, "startMuted": true } }""");
+        var c = new ConfigStore(t.Path).Get().PhoneMic;
+        Assert.False(c.Bluetooth);
+        Assert.True(c.StartMuted);
+    }
+
+    [Fact]
+    public void WithoutTheSwitchNoPhoneHoldsTheHeadsetLink()
+    {
+        using var t = new Temp("""{ "phoneMic": { "enabled": true } }""");
+        var mic = new PhoneMic(new ConfigStore(t.Path), null, NullLogger<PhoneMic>.Instance, (_, _, _) => new NoOutput());
+        var state = System.Text.Json.JsonSerializer.SerializeToElement(mic.PhoneState(captured: true));
+        Assert.False(state.GetProperty("bluetooth").GetBoolean());
+    }
+
+    [Fact]
     public void OnlyTheOfficialServerFileIsAccepted()
     {
         using var t = new Temp("not the server");

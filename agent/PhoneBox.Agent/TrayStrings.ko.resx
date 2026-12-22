@@ -54,4 +54,7 @@
     <data xml:space="preserve" name="portReserved">
         <value>PhoneBox를 시작할 수 없습니다: 포트 {0}이(가) Windows에 예약되어 있습니다. 보통 컴퓨터를 다시 시작하면 해제됩니다. 예약된 포트를 보려면 다음을 실행하세요: netsh interface ipv4 show excludedportrange protocol=tcp</value>
     </data>
+    <data xml:space="preserve" name="usbWaiting">
+        <value>{0}이(가) USB로 연결되어 신뢰를 기다리고 있습니다. 설정을 열려면 클릭하세요.</value>
+    </data>
 </root>

@@ -1028,6 +1028,7 @@ public sealed class AdbReverseTests : IDisposable
         {
             // fake adb script has no TCP server; never reach the host's real adb on 5037
             UseTrackDevices = false,
+            PollInterval = TimeSpan.FromMilliseconds(200), // these tests count rounds, so skip the four-second wait
         };
         using var cts = new CancellationTokenSource();
         await adb.StartAsync(cts.Token);
@@ -1148,6 +1149,7 @@ public sealed class AdbReverseTests : IDisposable
         var calls = await RunUntil(fake, new { adbPath = fake, deviceSerial = "FAKE1",
                 display = new { homeScreen = false, keepAwake = false, followComputerLock = false, openOnConnect = true } },
             null, c => c.Count(x => x == "devices") >= 3);
+        Assert.True(calls.Count(c => c == "devices") >= 3, "the loop did not run three times");
         Assert.Equal(1, calls.Count(x => x == "-s FAKE1 shell am start -n net.oxog.phonebox.deskpanel/.MainActivity"));
         // and the rule is set once: setting it again drops the panel's open connection
         Assert.Equal(1, calls.Count(x => x == "-s FAKE1 reverse tcp:8765 tcp:8765"));
@@ -1341,5 +1343,124 @@ public sealed class AdbReverseTests : IDisposable
         var adb = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<AdbReverse>(provider);
         var target = typeof(AdbReverse).GetProperty("TargetRule", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         Assert.Equal("tcp:45678", target.GetValue(adb));
+    }
+
+    /// <summary>The agent's AdbReverse gets the USB trust through dependency injection too, or every phone would be set up.</summary>
+    [Fact]
+    public void TheAgentsAdbReverseGetsTheUsbTrust()
+    {
+        var path = Path.Combine(_dir, "config.json");
+        File.WriteAllText(path, "{\"trustedUsbSerials\":[]}");
+        var store = new ConfigStore(path);
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, store);
+        Microsoft.Extensions.DependencyInjection.LoggingServiceCollectionExtensions.AddLogging(services);
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<UsbTrust>(services);
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<AdbReverse>(services);
+        using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        var trust = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<UsbTrust>(provider);
+        var adb = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<AdbReverse>(provider);
+        trust.Filter(["STRANGER"], store.Get());
+        Assert.Equal(["STRANGER"], adb.Untrusted);
+    }
+
+    private (ConfigStore Store, UsbLink Usb, UsbTrust Trust, AdbReverse Adb) TrustSetup(string fake, object settings)
+    {
+        var path = Path.Combine(_dir, "config.json");
+        File.WriteAllText(path, JsonSerializer.Serialize(settings));
+        var store = new ConfigStore(path);
+        Assert.Equal(fake, AdbReverse.FindAdb(store.Get().AdbPath)); // never reach the real adb
+        var usb = new UsbLink(45678, Pin) { Trusted = s => UsbTrust.IsTrusted(store.Get(), s) };
+        var trust = new UsbTrust(store, NullLogger<UsbTrust>.Instance);
+        return (store, usb, trust, new AdbReverse(store, NullLogger<AdbReverse>.Instance, usb: usb, trust: trust));
+    }
+
+    private static readonly object QuietDisplay = new { homeScreen = false, keepAwake = true, followComputerLock = false, openOnConnect = false };
+
+    /// <summary>
+    /// A phone on the cable that nobody trusted on this computer gets nothing: no key read, no tunnel, not even the
+    /// app check or keep-awake. It waits until Trust in Settings, and the next round sets it up as any other.
+    /// </summary>
+    [Fact]
+    public async Task AnUntrustedPhoneIsLeftAloneUntilItIsTrusted()
+    {
+        var fake = FakeAdb(["FAKE1"], "", homeRefused: null, usbKey: UsbKey);
+        var (_, usb, trust, adb) = TrustSetup(fake, new { adbPath = fake, trustedUsbSerials = Array.Empty<string>(), display = QuietDisplay });
+        using (adb)
+        {
+            var announced = new List<string>();
+            trust.Waiting += announced.Add;
+            await Pass(adb);
+            Assert.DoesNotContain(Calls(), c => c.StartsWith("-s FAKE1 ", StringComparison.Ordinal));
+            Assert.Equal(["FAKE1"], adb.Untrusted);
+            Assert.False(adb.Connected);
+            Assert.False(usb.HasKey("FAKE1"));
+            Assert.False(adb.UsesDevice("FAKE1")); // installing and updating the app skip it too
+            await Pass(adb); // still waiting: said once, not every round
+            Assert.Equal(["FAKE1"], announced);
+
+            Assert.Equal(200, trust.Trust("FAKE1", null).Status);
+            File.Delete(CallLog);
+            await Pass(adb);
+            var calls = Calls();
+            Assert.Contains("-s FAKE1 reverse tcp:8765 tcp:45678", calls);
+            Assert.Contains(KeyQuery, calls);
+            Assert.True(usb.HasKey("FAKE1"));
+            Assert.True(adb.Connected);
+            Assert.True(adb.UsesDevice("FAKE1"));
+            Assert.Empty(adb.Untrusted);
+        }
+    }
+
+    /// <summary>"Phone to use" naming the serial is the user's choice on this computer: that phone is set up at once.</summary>
+    [Fact]
+    public async Task ThePhoneToUseIsTrusted()
+    {
+        var fake = FakeAdb(["FAKE1"], "", homeRefused: null, usbKey: UsbKey);
+        var (_, usb, trust, adb) = TrustSetup(fake, new { adbPath = fake, deviceSerial = "FAKE1", trustedUsbSerials = Array.Empty<string>(), display = QuietDisplay });
+        using (adb)
+        {
+            await Pass(adb);
+            Assert.Contains(KeyQuery, Calls());
+            Assert.True(usb.HasKey("FAKE1"));
+            Assert.Empty(trust.Pending);
+        }
+    }
+
+    /// <summary>Ignore puts the serial with the ignored devices: it no longer waits and is never set up.</summary>
+    [Fact]
+    public async Task AnIgnoredPhoneStopsWaitingAndIsNeverSetUp()
+    {
+        var fake = FakeAdb(["FAKE1"], "", homeRefused: null, usbKey: UsbKey);
+        var (store, usb, trust, adb) = TrustSetup(fake, new { adbPath = fake, trustedUsbSerials = Array.Empty<string>(), display = QuietDisplay });
+        using (adb)
+        {
+            await Pass(adb);
+            Assert.Equal(200, trust.Ignore("FAKE1", null).Status);
+            Assert.Contains("FAKE1", store.Get().IgnoredDeviceSerials);
+            await Pass(adb);
+            Assert.Empty(adb.Untrusted);
+            Assert.DoesNotContain(Calls(), c => c.StartsWith("-s FAKE1 ", StringComparison.Ordinal));
+            Assert.False(usb.HasKey("FAKE1"));
+        }
+    }
+
+    /// <summary>A phone taken off the list while plugged in (the settings file edited) loses its key at the next round.</summary>
+    [Fact]
+    public async Task APhoneThatLosesItsTrustLosesItsKey()
+    {
+        var fake = FakeAdb(["FAKE1"], "", homeRefused: null, usbKey: UsbKey);
+        var (store, usb, _, adb) = TrustSetup(fake, new { adbPath = fake, trustedUsbSerials = new[] { "FAKE1" }, display = QuietDisplay });
+        using (adb)
+        {
+            await Pass(adb);
+            Assert.True(usb.HasKey("FAKE1"));
+            File.WriteAllText(store.Path, JsonSerializer.Serialize(new { adbPath = fake, trustedUsbSerials = Array.Empty<string>(), display = QuietDisplay }));
+            Assert.Empty(store.Get().TrustedUsbSerials!); // read again: the file changed
+            await Pass(adb);
+            Assert.False(usb.HasKey("FAKE1"));
+            Assert.Equal(["FAKE1"], adb.Untrusted);
+            Assert.Equal(UsbLink.Access.Unauthorized, usb.Authorize("GET", "/api/pair", "", "Bearer " + UsbKey));
+        }
     }
 }

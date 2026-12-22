@@ -168,6 +168,14 @@ template, and editor captions, and `tp()` for panel labels indexed by their
 English text. Preserve placeholders, HTML tags, paths, and protocol identifiers.
 Widget positions are measured from the left in both left-to-right and right-to-left interfaces.
 
+Settings › System › Translations finds the texts a language has not translated or translates in more than one way,
+and corrects them. Its export is `{ language: { entry: text } }`, entries keyed as the settings save them: dictionary
+keys as they are, catalog and panel entries as `tc:` and `tp:` followed by their English text. To turn an export into a
+pull request, run `node tools/merge-translations.js phonebox-translations.json`: it changes each translation where it
+is written (`i18n.js` or a `locale-*.js` file), adds the missing ones to a `locale-*.js` file, and lists those it cannot
+merge. A text that can be read two ways gets a context note in `assets/www/translation-notes.js`, keyed by entry
+(`tc:Clock` and `tp:Clock` apart); the settings page shows it under the text.
+
 Each locale also has Android pairing strings in `res/values-*/strings.xml`, a
 Windows `TrayStrings.<culture>.resx`, and a localized README. After adding a
 language to `i18n.js`, run `python tools/sync-locales.py` to update the two

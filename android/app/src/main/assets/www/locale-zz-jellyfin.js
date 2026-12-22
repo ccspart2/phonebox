@@ -113,7 +113,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "strings": {
       "s.jellyfin.title": "Jellyfin",
       "s.jellyfin.enable": "Lire un serveur Jellyfin (pour le widget Jellyfin)",
-      "s.jellyfin.hint": "Lecture seule. Créez une clé API dans Jellyfin › Dashboard › API Keys. L'adresse et la clé restent sur cet ordinateur et n'atteignent jamais le téléphone, et cette page ne réaffiche jamais la clé. Le serveur n'est interrogé que lorsqu'une page active affiche le widget. Utilisez https, ou http pour un serveur de votre réseau local. Voir docs/JELLYFIN.md.",
+      "s.jellyfin.hint": "Lecture seule. Créez une clé API dans Jellyfin › Tableau de bord › Clés API. L'adresse et la clé restent sur cet ordinateur et n'atteignent jamais le téléphone, et cette page ne réaffiche jamais la clé. Le serveur n'est interrogé que lorsqu'une page activée affiche le widget. Utilisez https, ou http pour un serveur de votre réseau local. Voir docs/JELLYFIN.md.",
       "s.jellyfin.url": "Adresse du serveur",
       "s.jellyfin.user": "Utilisateur pour Reprendre la lecture et Derniers ajouts",
       "s.jellyfin.connect": "Se connecter et charger les utilisateurs",

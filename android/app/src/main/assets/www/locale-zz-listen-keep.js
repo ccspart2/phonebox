@@ -10,7 +10,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "catalog": {"Keep playing on other pages": "Auf anderen Seiten weiter abspielen"}
   },
   "fr": {
-    "catalog": {"Keep playing on other pages": "Continuer sur les autres pages"}
+    "catalog": {"Keep playing on other pages": "Continuer l'écoute sur les autres pages"}
   },
   "es": {
     "catalog": {"Keep playing on other pages": "Seguir sonando en otras páginas"}

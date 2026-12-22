@@ -27,7 +27,8 @@ const def = (page, type) => page.evaluate((type) => { const d = catalog.widgets.
 async function dropOn(page, entry, x, y, cols = 12) {
   const at = await page.evaluate(({ x, y, cols }) => {
     const canvas = document.getElementById('canvas'), r = canvas.getBoundingClientRect(), c = canvas.children[y * cols + x].getBoundingClientRect();
-    return { x: c.left + c.width / 2 - r.left, y: c.top + c.height / 2 - r.top };
+    // a cell under a widget has no height, which puts its middle on the canvas's lower edge: stay 2 px inside the canvas
+    return { x: Math.min(c.left + c.width / 2 - r.left, r.width - 2), y: Math.min(c.top + c.height / 2 - r.top, r.height - 2) };
   }, { x, y, cols });
   await entry.dragTo(page.locator('#canvas'), { targetPosition: at });
 }
@@ -321,4 +322,17 @@ test('plugin widgets stay in the list under Plugins, can be found by their plugi
   await expect(chip(page, 'Plugins')).toHaveCount(0);
   await expect(chip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.locator('#palette .pal').count()).toBeGreaterThan(100);
+});
+
+test('the category just clicked keeps its colours while the pointer is still on it', async ({ page }) => {
+  await open(page);
+  const time = chip(page, 'Time');
+  const colours = (c) => c.evaluate((e) => { const s = getComputedStyle(e); return [s.backgroundColor, s.color]; });
+  await time.click();
+  await expect(time).toHaveAttribute('aria-pressed', 'true');
+  expect(await time.evaluate((e) => e.matches(':hover'))).toBe(true);
+  const hovered = await colours(time);
+  await page.mouse.move(2, 2);
+  await expect.poll(() => colours(time)).toEqual(hovered);
+  expect(hovered[0]).not.toBe((await colours(chip(page, 'All')))[0]);
 });

@@ -119,7 +119,7 @@ public sealed class CameraFeedsTests : IDisposable
         Assert.DoesNotContain("s3cret", pub);
         Assert.DoesNotContain("192.168.1.20", pub);
         Assert.DoesNotContain("Door", pub); // only the id and the frame rate, for pacing the widget
-        Assert.Contains("\"cameras\":[{\"Id\":\"cam000001\",\"Fps\":5,\"screen\":false}]", pub);
+        Assert.Contains("\"cameras\":[{\"Id\":\"cam000001\",\"Fps\":5,\"screen\":false,\"desktop\":false}]", pub);
     }
 
     [Theory]
@@ -180,7 +180,7 @@ public sealed class CameraFeedsTests : IDisposable
     {
         var runs = new List<(FakeRun, Action<byte[]>, CameraSource)>();
         long now = 1_000_000;
-        var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, source, onFrame) =>
+        var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, source, _, onFrame) =>
         {
             var r = new FakeRun();
             runs.Add((r, onFrame, source));

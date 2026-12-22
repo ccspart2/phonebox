@@ -93,7 +93,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.computerTime.hint": "Seuls les noms des applications et le temps par jour sont conservés, sur cet ordinateur, pendant 30 jours : ni titres de fenêtres, ni adresses, ni documents. Le temps compte quand l’ordinateur est utilisé, pas quand il est inactif, verrouillé ou en veille. Le téléphone ne reçoit que les totaux et les applications principales que montre son widget. Désactiver arrête l’enregistrement ; Effacer supprime ce qui a été enregistré.",
       "s.computerTime.idle": "Arrêter de compter après (minutes sans clavier ni souris)",
       "s.computerTime.ignore": "Applications à ignorer, une par ligne",
-      "s.computerTime.ignoreHint": "Une application ignorée n’est pas du tout enregistrée, et ses temps déjà enregistrés sont supprimés quand vous sauvegardez les paramètres. Cliquez sur une application enregistrée pour l’ignorer :",
+      "s.computerTime.ignoreHint": "Une application ignorée n’est pas du tout enregistrée, et ses temps déjà enregistrés sont supprimés quand vous enregistrez les paramètres. Cliquez sur une application enregistrée pour l’ignorer :",
       "s.computerTime.ignoreApp": "Ignorer {app}",
       "s.computerTime.none": "Rien d’enregistré pour l’instant",
       "s.computerTime.clear": "Effacer les temps enregistrés",

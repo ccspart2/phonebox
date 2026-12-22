@@ -54,4 +54,7 @@
     <data xml:space="preserve" name="portReserved">
         <value>PhoneBox ne peut pas démarrer : le port {0} est réservé par Windows. Redémarrer l'ordinateur le libère généralement. Pour afficher les ports réservés, exécutez : netsh interface ipv4 show excludedportrange protocol=tcp</value>
     </data>
+    <data xml:space="preserve" name="usbWaiting">
+        <value>{0} est branché en USB et attend que vous lui fassiez confiance. Cliquez pour ouvrir les réglages.</value>
+    </data>
 </root>

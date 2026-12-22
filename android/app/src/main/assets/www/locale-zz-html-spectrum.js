@@ -1,0 +1,28 @@
+// Custom HTML widget editor label: the opt-in audio spectrum option (#917).
+window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
+  "en": { "catalog": { "Receive the audio spectrum": "Receive the audio spectrum" } },
+  "tr": { "catalog": { "Receive the audio spectrum": "Ses spektrumunu al" } },
+  "de": { "catalog": { "Receive the audio spectrum": "Audiospektrum empfangen" } },
+  "fr": { "catalog": { "Receive the audio spectrum": "Recevoir le spectre audio" } },
+  "es": { "catalog": { "Receive the audio spectrum": "Recibir el espectro de audio" } },
+  "it": { "catalog": { "Receive the audio spectrum": "Ricevi lo spettro audio" } },
+  "pt": { "catalog": { "Receive the audio spectrum": "Receber o espetro de áudio" } },
+  "pt-BR": { "catalog": { "Receive the audio spectrum": "Receber o espectro de áudio" } },
+  "ro": { "catalog": { "Receive the audio spectrum": "Primește spectrul audio" } },
+  "nl": { "catalog": { "Receive the audio spectrum": "Audiospectrum ontvangen" } },
+  "pl": { "catalog": { "Receive the audio spectrum": "Odbieraj widmo dźwięku" } },
+  "ru": { "catalog": { "Receive the audio spectrum": "Получать спектр звука" } },
+  "el": { "catalog": { "Receive the audio spectrum": "Λήψη του φάσματος ήχου" } },
+  "vi": { "catalog": { "Receive the audio spectrum": "Nhận phổ âm thanh" } },
+  "zh": { "catalog": { "Receive the audio spectrum": "接收音频频谱" } },
+  "ja": { "catalog": { "Receive the audio spectrum": "オーディオスペクトルを受信" } },
+  "ko": { "catalog": { "Receive the audio spectrum": "오디오 스펙트럼 받기" } },
+  "id": { "catalog": { "Receive the audio spectrum": "Terima spektrum audio" } },
+  "th": { "catalog": { "Receive the audio spectrum": "รับสเปกตรัมเสียง" } },
+  "uk": { "catalog": { "Receive the audio spectrum": "Отримувати спектр звуку" } },
+  "hi": { "catalog": { "Receive the audio spectrum": "ऑडियो स्पेक्ट्रम प्राप्त करें" } },
+  "cs": { "catalog": { "Receive the audio spectrum": "Přijímat zvukové spektrum" } },
+  "ar": { "catalog": { "Receive the audio spectrum": "استلام طيف الصوت" } },
+  "fa": { "catalog": { "Receive the audio spectrum": "دریافت طیف صدا" } },
+  "zh-Hant": { "catalog": { "Receive the audio spectrum": "接收音訊頻譜" } }
+}));

@@ -121,8 +121,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.mail.startTls": "STARTTLS (port 143)",
       "s.mail.removePassword": "Supprimer le mot de passe enregistré",
       "s.mail.testOk": "Connecté : {n} non lus",
-      "w.mail.turnOn": "Activez Courriel dans Réglages › Général",
-      "w.mail.none": "Aucun compte. Ajoutez-en dans Réglages › Général › Courriel",
+      "w.mail.turnOn": "Activez Courriel dans Paramètres › Général",
+      "w.mail.none": "Aucun compte. Ajoutez-en dans Paramètres › Général › Courriel",
       "w.mail.notUsed": "Non compté",
       "w.mail.unread": "{n} non lus",
       "w.mail.err.auth": "connexion refusée",
@@ -136,9 +136,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "catalog": {
       "Mail": "Courriel",
-      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Courriels non lus de vos comptes IMAP : un nombre de messages non lus par compte et par dossier, lu par l'ordinateur sans rien ouvrir ni marquer (décomptes uniquement ; configurez les comptes dans Réglages › Général › Courriel, voir docs/MAIL.md).",
+      "Unread mail in your IMAP accounts: a count for each account and folder, read by the computer without opening or marking anything (counts only; set the accounts up in Settings › General › Mail, see docs/MAIL.md).": "Courriels non lus de vos comptes IMAP : un nombre de messages non lus par compte et par dossier, lu par l'ordinateur sans rien ouvrir ni marquer (décomptes uniquement ; configurez les comptes dans Paramètres › Général › Courriel, voir docs/MAIL.md).",
       "Accounts to show, by name, separated by commas (empty = all)": "Comptes à afficher, par nom, séparés par des virgules (vide = tous)",
-      "Show each folder's count": "Afficher le nombre de chaque dossier",
+      "Show each folder's count": "Afficher le compteur de chaque dossier",
       "there is unread mail": "il y a des courriels non lus",
       "any account (or: work|home)": "n'importe quel compte (ou : travail|maison)"
     }

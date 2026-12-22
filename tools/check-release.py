@@ -73,8 +73,13 @@ def check_languages():
     packs = {p.name for p in www.glob('locale-*.js')}
     assert packs
     for page in (www / 'index.html', agent / 'settings.html'):
-        loaded = re.findall(r'<script src="(?:\.\./panel/)?(locale-[\w-]+\.js)">', page.read_text(encoding='utf-8'))
-        assert len(loaded) == len(set(loaded)) and set(loaded) == packs, page
+        loaded = re.findall(r'<script (?:defer )?src="(?:\.\./panel/)?(locale-[\w-]+\.js)">', page.read_text(encoding='utf-8'))
+        assert len(loaded) == len(set(loaded)), page  # a pack must not be listed twice
+        if page.name == 'index.html':
+            # the panel loads its own language's pack from the loader above i18n.js and the rest right after it,
+            # so every pack must be named in the page: as a static tag, in the loader table or the kicker
+            loaded = set(loaded) | set(re.findall(r'locale-[\w-]+\.js', page.read_text(encoding='utf-8')))
+        assert set(loaded) == packs, page
 
     # Machine-translated packs once carried English left-overs and raw bytes (#358): "ясне" + "weather condition",
     # "冰<0xE9><0x9B><0xB9>", "синій" + "color", and empty values where English has text.

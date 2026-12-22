@@ -115,6 +115,62 @@ public class ConfigTests
     }
 
     [Fact]
+    public void AnExtraClaudeFolderCanBeKeptOutOfTheQuotaCardsAndNormalizingKeepsThat()
+    {
+        string Dir(string name) => Path.Combine(Path.GetTempPath(), name); // fully qualified on every platform
+        var c = Load(JsonSerializer.Serialize(new { claude = new { extraCredentialDirs = new object[]
+        {
+            new { label = "remote", dir = Dir("remote"), noQuota = true },
+            new { label = "work", dir = Dir("work") },
+            new { label = "home", dir = Dir("home"), noQuota = false },
+        } } }));
+        Assert.True(c.Claude.ExtraCredentialDirs.Single(d => d.Label == "remote").NoQuota);
+        Assert.False(c.Claude.ExtraCredentialDirs.Single(d => d.Label == "work").NoQuota); // a missing value is off
+        Assert.False(c.Claude.ExtraCredentialDirs.Single(d => d.Label == "home").NoQuota); // so is an explicit false
+    }
+
+    [Fact]
+    public void AMalformedNoQuotaValueStaysOffAndDoesNotDiscardTheOtherSettings()
+    {
+        string Dir(string name) => Path.Combine(Path.GetTempPath(), name); // fully qualified on every platform
+        var c = Load(JsonSerializer.Serialize(new { claude = new { replyOnStop = true, extraCredentialDirs = new object[]
+        {
+            new { label = "text", dir = Dir("a"), noQuota = "true" },
+            new { label = "nothing", dir = Dir("b"), noQuota = (string?)null },
+            new { label = "number", dir = Dir("c"), noQuota = 1 },
+            new { label = "on", dir = Dir("d"), noQuota = true },
+        } } }));
+        Assert.True(c.Claude.ReplyOnStop); // the rest of the file is still read
+        Assert.Equal(["text", "nothing", "number", "on"], c.Claude.ExtraCredentialDirs.Select(d => d.Label));
+        Assert.Equal([false, false, false, true], c.Claude.ExtraCredentialDirs.Select(d => d.NoQuota));
+    }
+
+    [Fact]
+    public void NoQuotaIsOnlyWrittenWhenItIsOnSoSavedRowsKeepTheirShape()
+    {
+        var off = JsonSerializer.Serialize(new ClaudeCredentialDir { Label = "work", Dir = "/x" }, ConfigStore.WriteOpts);
+        var on = JsonSerializer.Serialize(new ClaudeCredentialDir { Label = "work", Dir = "/x", NoQuota = true }, ConfigStore.WriteOpts);
+        Assert.DoesNotContain("noQuota", off);
+        Assert.Contains("\"noQuota\": true", on);
+    }
+
+    [Fact]
+    public void WhenTwoRowsNameTheSameFolderNoQuotaFromEitherOneIsKept()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "claude-remote");
+        var other = Path.Combine(Path.GetTempPath(), "claude-other");
+        var c = Load(JsonSerializer.Serialize(new { claude = new { extraCredentialDirs = new object[]
+        {
+            new { label = "first", dir = folder },
+            new { label = "second", dir = folder + Path.DirectorySeparatorChar, noQuota = true }, // the same folder, spelled differently
+            new { label = "plain", dir = other },
+            new { label = "plain-again", dir = other },
+        } } }));
+        Assert.Equal(["first", "plain"], c.Claude.ExtraCredentialDirs.Select(d => d.Label)); // the first row's label and folder stay
+        Assert.Equal([true, false], c.Claude.ExtraCredentialDirs.Select(d => d.NoQuota));
+    }
+
+    [Fact]
     public void ExtraClaudeLabelsAreUniqueAndShortBecauseTheyMakeTheCardId()
     {
         string Dir(string name) => Path.Combine(Path.GetTempPath(), name); // fully qualified on every platform
@@ -151,6 +207,40 @@ public class ConfigTests
             new { label = "work", dir = Path.Combine(Path.GetTempPath(), "claude-work") },
         } } }));
         Assert.Equal("work", Assert.Single(c.Claude.ExtraCredentialDirs).Label);
+    }
+
+    [Fact]
+    public void ExtraCodexHomesAreNormalizedLikeTheClaudeFoldersAndNeverReachThePhone()
+    {
+        string Dir(string name) => Path.Combine(Path.GetTempPath(), name); // fully qualified on every platform
+        var c = Load(JsonSerializer.Serialize(new { codexBar = new { extraCodexHomes = new object?[]
+        {
+            new { label = " work ", dir = " ~/.codex-work " }, new { label = "", dir = Dir("blank") }, new { label = "y", dir = "" },
+            new { label = "again", dir = "~/.codex-work/" }, new { label = "relative", dir = "codex-x" },
+            new { label = "default", dir = "~/.codex" }, new { label = "dots", dir = "~/x/../.codex" }, null,
+            new { label = "WORK", dir = Dir("b") }, new { label = "a-label-longer-than-twenty", dir = Dir("c") },
+            new { label = "nul", dir = Dir("a\0b") }, new { label = "home", dir = Dir("codex-home") },
+        } } }));
+        Assert.Equal(["work", "home"], c.CodexBar.ExtraCodexHomes.Select(d => d.Label));
+        Assert.Equal("~/.codex-work", c.CodexBar.ExtraCodexHomes[0].Dir);
+        Assert.Empty(Load("{}").CodexBar.ExtraCodexHomes);
+
+        var many = Load(JsonSerializer.Serialize(new { codexBar = new { extraCodexHomes =
+            Enumerable.Range(0, 12).Select(i => new { label = "p" + i, dir = Dir("codex-" + i) }) } }));
+        Assert.Equal(10, many.CodexBar.ExtraCodexHomes.Length);
+
+        // the phone gets the rest of codexBar, never a folder
+        var json = JsonSerializer.Serialize(c.ToPublic(), ConfigStore.WriteOpts);
+        Assert.DoesNotContain("codex-work", json);
+        Assert.DoesNotContain("codex-home", json);
+        Assert.False(JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("codexBar").TryGetProperty("extraCodexHomes", out _));
+
+        // every other codexBar field reaches the phone, so a new one is not dropped without notice
+        // null fields too: WriteOpts would leave a null default out of both lists
+        var all = new JsonSerializerOptions(ConfigStore.WriteOpts) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never };
+        var full = JsonSerializer.SerializeToElement(new CodexBarConfig(), all).EnumerateObject().Select(p => p.Name);
+        var phone = JsonSerializer.SerializeToElement(new CodexBarConfig().ForPhone(), all).EnumerateObject().Select(p => p.Name);
+        Assert.Equal(full.Where(n => n != "extraCodexHomes").Order(), phone.Order());
     }
 
     [Fact(DisplayName = "A batteries section that is not an object reads as the defaults, and the rest still loads")]
@@ -243,6 +333,44 @@ public class ConfigTests
         Assert.Null(Load("{\"display\":{\"rotationPages\":[\"no-such-page\"]}}").Display.RotationPages);
     }
 
+    [Theory]
+    [InlineData(2, 5)]        // below the minimum
+    [InlineData(40, 40)]
+    [InlineData(99999, 3600)] // above the maximum
+    public void RotationPageTimeIsClamped(int configured, int expected)
+    {
+        var known = Load("{}").Pages[0].Id;
+        var d = Load($"{{\"display\":{{\"rotationPageSec\":{{\"{known}\":{configured}}}}}}}").Display;
+        Assert.Equal(expected, d.RotationPageSec![known]);
+    }
+
+    [Fact]
+    public void RotationPageTimeDropsUnknownPagesAndEmptiesToNull()
+    {
+        var known = Load("{}").Pages[0].Id;
+        var d = Load($"{{\"display\":{{\"rotationPageSec\":{{\"{known}\":30,\"no-such-page\":30,\"\":30}}}}}}").Display;
+        Assert.Equal([known], d.RotationPageSec!.Keys);
+        Assert.Null(Load("{\"display\":{\"rotationPageSec\":{\"no-such-page\":30}}}").Display.RotationPageSec);
+        Assert.Null(Load("{\"display\":{\"rotationPageSec\":{}}}").Display.RotationPageSec);
+    }
+
+    [Fact]
+    public void RotationPageTimeDropsAPageTakenOutOfTheRotation()
+    {
+        var pages = Load("{}").Pages;
+        var in1 = pages[0].Id;
+        var in2 = pages[1].Id;
+        var out1 = pages[2].Id;
+        var d = Load($"{{\"display\":{{\"rotationPages\":[\"{in1}\",\"{in2}\"],\"rotationPageSec\":{{\"{in1}\":20,\"{out1}\":20}}}}}}").Display;
+        Assert.Equal([in1], d.RotationPageSec!.Keys);
+    }
+
+    [Fact]
+    public void RotationPageTimeIsNotWrittenWhenEmpty()
+    {
+        Assert.DoesNotContain("rotationPageSec", JsonSerializer.Serialize(Load("{}").Display, ConfigStore.WriteOpts));
+    }
+
     // The panel converts the forecast itself, so the only values the agent hands it are the two it knows how to show.
     [Theory]
     [InlineData("""{"weather":{"city":"Tallinn","lat":59.437,"lon":24.745}}""", "celsius")]
@@ -312,6 +440,11 @@ public class ConfigTests
         Assert.Equal("off", defaults.Torch);
         Assert.Equal(5, defaults.TorchMin);
         Assert.Equal("flash", Load("""{ "night": { "torch": " Flash " } }""").Night.Torch);
+        Assert.Equal("warm", defaults.TextColor);
+        Assert.Equal("white", Load("""{ "night": { "textColor": " White " } }""").Night.TextColor);
+        Assert.Equal("accent", Load("""{ "night": { "textColor": "accent" } }""").Night.TextColor);
+        Assert.Equal("warm", Load("""{ "night": { "textColor": "pink" } }""").Night.TextColor);
+        Assert.Equal("warm", Load("""{ "night": { "textColor": 3 } }""").Night.TextColor);
         Assert.Equal("screen", Load("""{ "night": { "torch": "screen" } }""").Night.Torch);
         Assert.Equal("off", Load("""{ "night": { "torch": "laser" } }""").Night.Torch);
         Assert.Equal("off", Load("""{ "night": { "torch": null } }""").Night.Torch);
@@ -373,6 +506,28 @@ public class ConfigTests
             Assert.Equal(41, store.Get().WorkBuddy.TimeoutSec);
         }
         finally { File.Delete(path); }
+    }
+
+    /// <summary>A hand-edited quickReplies value must not cost the rest of workBuddy: a non-list reads as empty
+    /// and non-text entries are dropped, then Normalize trims, drops empty/overlong/repeats and keeps six.</summary>
+    [Fact]
+    public void BadQuickRepliesDoNotDiscardOtherWorkBuddySettings()
+    {
+        // (a) a string instead of a list reads as empty, and the sibling setting still loads
+        var asString = Load("""{"workBuddy":{"quickReplies":"","timeoutSec":41}}""");
+        Assert.Empty(asString.WorkBuddy.QuickReplies);
+        Assert.Equal(41, asString.WorkBuddy.TimeoutSec);
+
+        // (b) a non-text entry is dropped, the text survives, and the sibling setting still loads
+        var withNumber = Load("""{"workBuddy":{"quickReplies":["OK",42],"timeoutSec":41}}""");
+        Assert.Equal(["OK"], withNumber.WorkBuddy.QuickReplies);
+        Assert.Equal(41, withNumber.WorkBuddy.TimeoutSec);
+
+        // (c) trim, drop null/number/blank/overlong/repeats, keep the first six, sibling intact
+        var overlong = new string('x', 81);
+        var mixed = Load($$$"""{"workBuddy":{"quickReplies":["  A  ",null,42,"   ","B","B","C ","{{{overlong}}}","D","E","F","G"],"timeoutSec":41}}""");
+        Assert.Equal(["A", "B", "C", "D", "E", "F"], mixed.WorkBuddy.QuickReplies);
+        Assert.Equal(41, mixed.WorkBuddy.TimeoutSec);
     }
 
     [Theory]
@@ -446,6 +601,22 @@ public class ConfigTests
         Assert.Equal("7", w!.Rev);
         Assert.Equal(500, w.Normal);
         Assert.Equal(850, w.Bold); // the last of repeated keys
+    }
+
+    [Fact]
+    public void DisplayMinimizeButtonIsOffUntilTurnedOn()
+    {
+        Assert.False(Load("{}").Display.MinimizeButton);
+        Assert.True(Load("""{ "display": { "minimizeButton": true } }""").Display.MinimizeButton);
+        Assert.False(Load("""{ "display": { "minimizeButton": "true" } }""").Display.MinimizeButton);
+    }
+
+    [Fact]
+    public void DisplayTapSoundIsOffUntilTurnedOn()
+    {
+        Assert.False(Load("{}").Display.TapSound);
+        Assert.True(Load("""{ "display": { "tapSound": true } }""").Display.TapSound);
+        Assert.False(Load("""{ "display": { "tapSound": "true" } }""").Display.TapSound);
     }
 
     [Fact]
@@ -574,6 +745,17 @@ public class ConfigTests
         Assert.Equal(expected, Load($$"""{ "display": { "finishToastSec": {{value}} } }""").Display.FinishToastSec);
     }
 
+    // #2076: the finished message as a banner (the default) or a full-screen card; anything else is the banner
+    [Theory]
+    [InlineData("{}", "banner")]
+    [InlineData("""{"display":{"finishStyle":"card"}}""", "card")]
+    [InlineData("""{"display":{"finishStyle":"banner"}}""", "banner")]
+    [InlineData("""{"display":{"finishStyle":"Card"}}""", "banner")]
+    [InlineData("""{"display":{"finishStyle":7}}""", "banner")]
+    [InlineData("""{"display":{"finishStyle":null}}""", "banner")]
+    public void FinishStyleIsBannerOrCard(string json, string expected) =>
+        Assert.Equal(expected, Load(json).Display.FinishStyle);
+
     // #1379: high-risk second tap stays on by default and reaches the phone through ToPublic
     [Fact]
     public void ConfirmHighRiskSecondTapDefaultsOnAndIsPublic()
@@ -582,6 +764,134 @@ public class ConfigTests
         Assert.False(Load("""{ "display": { "confirmHighRiskSecondTap": false } }""").Display.ConfirmHighRiskSecondTap);
         var display = JsonSerializer.SerializeToElement(Load("{}").ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
         Assert.True(display.GetProperty("confirmHighRiskSecondTap").GetBoolean());
+    }
+
+    // New Year fireworks: on by default, a switch turns them off, and the phone reads it through ToPublic
+    [Fact]
+    public void NewYearShowDefaultsOnAndIsPublic()
+    {
+        Assert.True(Load("{}").Display.NewYearShow);
+        var display = JsonSerializer.SerializeToElement(Load("{}").ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.True(display.GetProperty("newYearShow").GetBoolean());
+        var off = Load("""{ "display": { "newYearShow": false } }""");
+        Assert.False(off.Display.NewYearShow);
+        display = JsonSerializer.SerializeToElement(off.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.False(display.GetProperty("newYearShow").GetBoolean());
+    }
+
+    // #1666: pages in a ring stay off by default and reach the phone through ToPublic
+    [Fact]
+    public void RingPagesDefaultsOffAndIsPublic()
+    {
+        Assert.False(Load("{}").Display.RingPages);
+        // a malformed value reads as off and the rest of the file still loads (a failed load would give the defaults)
+        foreach (var bad in new[] { "null", "\"yes\"" })
+        {
+            var c = Load($$"""{ "display": { "ringPages": {{bad}}, "idleReturnSec": 41 } }""");
+            Assert.False(c.Display.RingPages);
+            Assert.Equal(41, c.Display.IdleReturnSec);
+        }
+        var on = Load("""{ "display": { "ringPages": true } }""");
+        Assert.True(on.Display.RingPages);
+        var display = JsonSerializer.SerializeToElement(on.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.True(display.GetProperty("ringPages").GetBoolean());
+    }
+
+    // #1940: page edges in the cutout strip stay off by default and reach the phone through ToPublic
+    [Fact]
+    public void PageEdgesCutoutDefaultsOffAndIsPublic()
+    {
+        Assert.False(Load("{}").Display.PageEdgesCutout);
+        foreach (var bad in new[] { "null", "\"yes\"", "1" })
+        {
+            var c = Load($$"""{ "display": { "pageEdgesCutout": {{bad}}, "idleReturnSec": 41 } }""");
+            Assert.False(c.Display.PageEdgesCutout);
+            Assert.Equal(41, c.Display.IdleReturnSec);
+        }
+        var on = Load("""{ "display": { "pageEdgesCutout": true } }""");
+        Assert.True(on.Display.PageEdgesCutout);
+        var display = JsonSerializer.SerializeToElement(on.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.True(display.GetProperty("pageEdgesCutout").GetBoolean());
+    }
+
+    // #1924: the approval card text size is 100 to 200 %, anything else reads as 100, and it reaches the phone
+    [Fact]
+    public void ApprovalTextSizeDefaultsTo100AndStaysInRange()
+    {
+        Assert.Equal(100, Load("{}").Display.ApprovalTextSize);
+        foreach (var bad in new[] { "0", "99", "201", "1000", "-150", "150.5", "null", "\"big\"", "true", "[150]" })
+        {
+            var c = Load($$"""{ "display": { "approvalTextSize": {{bad}}, "idleReturnSec": 41 } }""");
+            Assert.Equal(100, c.Display.ApprovalTextSize);
+            Assert.Equal(41, c.Display.IdleReturnSec);
+        }
+        foreach (var good in new[] { 100, 130, 200 })
+            Assert.Equal(good, Load($$"""{ "display": { "approvalTextSize": {{good}} } }""").Display.ApprovalTextSize);
+        var on = Load("""{ "display": { "approvalTextSize": 150 } }""");
+        var display = JsonSerializer.SerializeToElement(on.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.Equal(150, display.GetProperty("approvalTextSize").GetInt32());
+    }
+
+    // #1924 follow-up: the value is kept on the Settings slider's 10 % steps, so the slider, its label and the panel agree
+    [Theory]
+    [InlineData(155, 160)]
+    [InlineData(154, 150)]
+    [InlineData(105, 110)]
+    [InlineData(104, 100)]
+    [InlineData(199, 200)]
+    [InlineData(130, 130)]
+    public void ApprovalTextSizeIsKeptOnTheSlidersSteps(int stored, int read)
+    {
+        var c = Load($$"""{ "display": { "approvalTextSize": {{stored}} } }""");
+        Assert.Equal(read, c.Display.ApprovalTextSize);
+        // a value set in code is written on the steps too
+        c.Display.ApprovalTextSize = stored;
+        var display = JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.Equal(read, display.GetProperty("approvalTextSize").GetInt32());
+    }
+
+    [Fact]
+    public void ToastSizesDefaultTo100AndStayOnTheSlidersSteps()
+    {
+        var d = Load("{}").Display;
+        Assert.Equal(100, d.ToastTextSize);
+        Assert.Equal(100, d.ToastSize);
+        foreach (var bad in new[] { "0", "99", "201", "-150", "null", "\"big\"", "true", "[150]" })
+        {
+            var c = Load($$"""{ "display": { "toastTextSize": {{bad}}, "toastSize": {{bad}}, "idleReturnSec": 41 } }""");
+            Assert.Equal(100, c.Display.ToastTextSize);
+            Assert.Equal(100, c.Display.ToastSize);
+            Assert.Equal(41, c.Display.IdleReturnSec);
+        }
+        var on = Load("""{ "display": { "toastTextSize": 155, "toastSize": 120 } }""");
+        Assert.Equal(160, on.Display.ToastTextSize);
+        Assert.Equal(120, on.Display.ToastSize);
+        var display = JsonSerializer.SerializeToElement(on.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.Equal(160, display.GetProperty("toastTextSize").GetInt32());
+        Assert.Equal(120, display.GetProperty("toastSize").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("\"#FF1F3D\"", "#ff1f3d")]
+    [InlineData("\"#1c1a2b\"", "#1c1a2b")]
+    [InlineData("\"\"", "")]
+    [InlineData("\"red\"", "")]
+    [InlineData("\"#fff\"", "")]
+    [InlineData("\"#ff1f3d\\n\"", "")]
+    [InlineData("\"#ff1f3d; background: url(https://example.com/x)\"", "")]
+    [InlineData("\"url(https://example.com/x)\"", "")]
+    [InlineData("42", "")]
+    [InlineData("null", "")]
+    [InlineData("{}", "")]
+    public void ToastColoursKeepOnlyASixDigitHexColour(string stored, string read)
+    {
+        var c = Load($$"""{ "display": { "toastBackground": {{stored}}, "toastTextColor": {{stored}}, "idleReturnSec": 41 } }""");
+        Assert.Equal(read, c.Display.ToastBackground);
+        Assert.Equal(read, c.Display.ToastTextColor);
+        Assert.Equal(41, c.Display.IdleReturnSec);
+        var display = JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.Equal(read, display.GetProperty("toastBackground").GetString());
+        Assert.Equal(read, display.GetProperty("toastTextColor").GetString());
     }
 
     [Fact]
@@ -1102,6 +1412,7 @@ public class LanTests
     [InlineData("/api/shortcuts/test", false)]
     [InlineData("/api/shortcuts/icon", true)]
     [InlineData("/api/settings/shortcut-icon", false)]
+    [InlineData("/api/settings/output-icon", false)]
     [InlineData("/api/claude/hook", false)]
     [InlineData("/api/codex/hook", false)]
     [InlineData("/api/hooks/copilot/permission", true)]
@@ -1192,9 +1503,9 @@ public class ConfigConcurrencyTests
 
     private static string With(ConfigStore s, Action<AgentConfig> edit)
     {
-        var c = System.Text.Json.JsonSerializer.Deserialize<AgentConfig>(System.Text.Json.JsonSerializer.Serialize(s.Get(), ConfigStore.WriteOpts), ConfigStore.WriteOpts)!;
+        var c = JsonSerializer.Deserialize<AgentConfig>(System.Text.Json.JsonSerializer.Serialize(s.Get(), ConfigStore.WriteOpts), ConfigStore.WriteOpts)!;
         edit(c);
-        return System.Text.Json.JsonSerializer.Serialize(c, ConfigStore.WriteOpts);
+        return JsonSerializer.Serialize(c, ConfigStore.WriteOpts);
     }
 
     [Fact]
@@ -1307,6 +1618,27 @@ public class ConfigConcurrencyTests
             Thread.Sleep(20);
             Assert.Null(s.Save(With(s, c => c.Night.Start = "02:22"), null));        // scripts and backups send no version
             Assert.Equal("02:22", s.Get().Night.Start);
+        }
+        finally { File.Delete(path); File.Delete(path + ".bak"); }
+    }
+
+    [Theory]
+    [InlineData("{}", "weather")]
+    [InlineData("""{"sensorTemperatureUnit":"fahrenheit"}""", "fahrenheit")]
+    [InlineData("""{"sensorTemperatureUnit":"celsius"}""", "celsius")]
+    [InlineData("""{"sensorTemperatureUnit":"unknown"}""", "weather")]
+    [InlineData("""{"sensorTemperatureUnit":true}""", "weather")]
+    [InlineData("""{"sensorTemperatureUnit":null}""", "weather")]
+    public void SensorTemperatureUnitSurvivesSaveAndReachesThePanel(string display, string expected)
+    {
+        var (store, path) = NewStore();
+        try
+        {
+            Assert.Null(store.Save("{\"display\":" + display + "}"));
+            var saved = new ConfigStore(path).Get();
+            Assert.Equal(expected, saved.Display.SensorTemperatureUnit);
+            var publicConfig = JsonSerializer.SerializeToElement(saved.ToPublic(), ConfigStore.WriteOpts);
+            Assert.Equal(expected, publicConfig.GetProperty("display").GetProperty("sensorTemperatureUnit").GetString());
         }
         finally { File.Delete(path); File.Delete(path + ".bak"); }
     }
@@ -1430,6 +1762,44 @@ public class Hour12ConfigTests
     }
 }
 
+public class ArtTintConfigTests
+{
+    // display.artTint was an on/off switch before its levels (#1802): a saved true/false reads as subtle/off and is written
+    // back the same, so shipped configs need no migration and an older phone app (artTint !== false) keeps working.
+    [Theory]
+    [InlineData("{}", "subtle", JsonValueKind.True)]
+    [InlineData("""{"display":{"artTint":true}}""", "subtle", JsonValueKind.True)]
+    [InlineData("""{"display":{"artTint":false}}""", "off", JsonValueKind.False)]
+    [InlineData("""{"display":{"artTint":"subtle"}}""", "subtle", JsonValueKind.True)]
+    [InlineData("""{"display":{"artTint":"off"}}""", "off", JsonValueKind.False)]
+    [InlineData("""{"display":{"artTint":"vivid"}}""", "vivid", JsonValueKind.String)]
+    [InlineData("""{"display":{"artTint":" Immersive "}}""", "immersive", JsonValueKind.String)]
+    [InlineData("""{"display":{"artTint":"bogus"}}""", "subtle", JsonValueKind.True)]
+    [InlineData("""{"display":{"artTint":null}}""", "subtle", JsonValueKind.True)]
+    [InlineData("""{"display":{"artTint":3}}""", "subtle", JsonValueKind.True)]
+    public void DisplayArtTintReadsTheOldSwitchAndKeepsItsWireType(string inputJson, string expectedNormalized, JsonValueKind expectedWrittenKind)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"phonebox-tint-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, "{}");
+            var store = new ConfigStore(path);
+            Assert.Null(store.Save(inputJson));
+            Assert.Equal(expectedNormalized, store.Get().Display.ArtTint);
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            var prop = doc.RootElement.GetProperty("display").GetProperty("artTint");
+            Assert.Equal(expectedWrittenKind, prop.ValueKind);
+            if (expectedWrittenKind == JsonValueKind.String) Assert.Equal(expectedNormalized, prop.GetString());
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".bak");
+        }
+    }
+}
+
 public class ControlsSideConfigTests
 {
     [Theory]
@@ -1526,6 +1896,63 @@ public class PageBarConfigTests
     }
 }
 
+public class PageAnimationConfigTests
+{
+    [Theory]
+    [InlineData("{}", "slide")]
+    [InlineData("""{"display":{"pageAnimation":"fade"}}""", "fade")]
+    [InlineData("""{"display":{"pageAnimation":"zoom"}}""", "zoom")]
+    [InlineData("""{"display":{"pageAnimation":"slide"}}""", "slide")]
+    [InlineData("""{"display":{"pageAnimation":"spin"}}""", "slide")]
+    [InlineData("""{"display":{"pageAnimation":null}}""", "slide")]
+    [InlineData("""{"display":{"pageAnimation":3}}""", "slide")]
+    public void APageAnimationThePanelDoesNotKnowIsSavedAsTheDefault(string inputJson, string animation)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"phonebox-pageanimation-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, "{}");
+            var store = new ConfigStore(path);
+            Assert.Null(store.Save(inputJson));
+            Assert.Equal(animation, store.Get().Display.PageAnimation);
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".bak");
+        }
+    }
+}
+
+public class PageSwipeConfigTests
+{
+    [Theory]
+    [InlineData("{}", "normal")]
+    [InlineData("""{"display":{"pageSwipe":"off"}}""", "off")]
+    [InlineData("""{"display":{"pageSwipe":"short"}}""", "short")]
+    [InlineData("""{"display":{"pageSwipe":"normal"}}""", "normal")]
+    [InlineData("""{"display":{"pageSwipe":"long"}}""", "long")]
+    [InlineData("""{"display":{"pageSwipe":"far"}}""", "normal")]
+    [InlineData("""{"display":{"pageSwipe":null}}""", "normal")]
+    [InlineData("""{"display":{"pageSwipe":2}}""", "normal")]
+    public void APageSwipeThePanelDoesNotKnowIsSavedAsNormal(string inputJson, string swipe)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"phonebox-pageswipe-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, "{}");
+            var store = new ConfigStore(path);
+            Assert.Null(store.Save(inputJson));
+            Assert.Equal(swipe, store.Get().Display.PageSwipe);
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".bak");
+        }
+    }
+}
+
 public class DisplayThemeConfigTests
 {
     private static DisplayConfig SavedDisplay(string input)
@@ -1552,10 +1979,26 @@ public class DisplayThemeConfigTests
     [InlineData("""{"display":{"theme":"terminal"}}""", "terminal")]
     [InlineData("""{"display":{"theme":"neumorphism"}}""", "neumorphism")]
     [InlineData("""{"display":{"theme":"depth"}}""", "depth")]
+    [InlineData("""{"display":{"theme":"umber"}}""", "umber")]
+    [InlineData("""{"display":{"theme":"slate"}}""", "slate")]
+    [InlineData("""{"display":{"theme":"paper"}}""", "paper")]
     [InlineData("""{"display":{"theme":"system"}}""", "system")]
     [InlineData("""{"display":{"theme":"unknown"}}""", "default")]
     public void NormalizesThemeOnSave(string input, string expected) =>
         Assert.Equal(expected, SavedDisplay(input).Theme);
+
+    [Theory]
+    [InlineData("""{"display":{"fontStyle":"rounded"}}""", "rounded")]
+    [InlineData("""{"display":{"fontStyle":"serif"}}""", "serif")]
+    [InlineData("""{"display":{"fontStyle":"mono"}}""", "mono")]
+    [InlineData("""{"display":{"fontStyle":"system"}}""", "system")]
+    [InlineData("""{"display":{"fontStyle":"Comic Sans"}}""", "system")]
+    [InlineData("""{"display":{"fontStyle":"sans-serif-rounded"}}""", "system")]
+    [InlineData("""{"display":{"fontStyle":null}}""", "system")]
+    [InlineData("""{"display":{"fontStyle":2}}""", "system")]
+    [InlineData("{}", "system")]
+    public void NormalizesFontStyleOnSave(string input, string expected) =>
+        Assert.Equal(expected, SavedDisplay(input).FontStyle);
 
     [Theory]
     [InlineData("""{"display":{"eInk":true}}""", true)]
@@ -1592,6 +2035,7 @@ public class SharedProvidersConfigTests
     [Theory]
     [InlineData("""["claude","bogus","grok"]""", new[] { "claude", "grok" })] // unknown ids are dropped
     [InlineData("""["opencode","ollama"]""", new[] { "opencode", "ollama" })] // OpenCode through CodexBar (#1295)
+    [InlineData("""["kilo"]""", new[] { "kilo" })] // Kilo through CodexBar (#1964)
     [InlineData("""["codex","codex","claude","codex"]""", new[] { "codex", "claude" })] // duplicates are removed
     [InlineData("null", new string[0])] // null becomes an empty list
     [InlineData("[]", new string[0])] // an empty list stays empty

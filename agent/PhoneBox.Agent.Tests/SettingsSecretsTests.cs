@@ -159,6 +159,73 @@ public class SettingsSecretsTests
         Assert.True(Program.LanKeysShared(System.Text.Json.JsonSerializer.Serialize(proposed, ConfigStore.WriteOpts)));
     }
 
+    private const string Cams = """
+        {
+          "cameras": { "sources": [
+            { "id": "c1", "name": "Door", "kind": "rtsp", "url": "rtsp://admin:secret-c1@10.0.0.5/stream" },
+            { "id": "c2", "name": "Yard", "kind": "rtsp", "url": "rtsp://admin:secret-c2@10.0.0.6/stream" },
+            { "id": "s1", "name": "Screen", "kind": "desktop", "url": "" }
+          ] }
+        }
+        """;
+
+    private static JsonObject RedactedCams()
+    {
+        var json = Json(Read(Cams));
+        SettingsSecrets.Redact(json);
+        return json;
+    }
+
+    [Fact]
+    public void ACameraAddressStaysOutOfAPlainRead()
+    {
+        var json = RedactedCams();
+        Assert.DoesNotContain("secret-c", json.ToJsonString());
+        Assert.Equal(["c1", "c2", "s1"], json["cameras"]!["sources"]!.AsArray().Select(c => (string)c!["id"]!));
+    }
+
+    [Fact]
+    public void APlainReadSavedBackKeepsEveryCameraAddress()
+    {
+        var body = RedactedCams().ToJsonString(ConfigStore.WriteOpts);
+        var proposed = Read(body);
+        Assert.True(SettingsSecrets.Keep(proposed, Read(Cams), body));
+        Assert.Equal(Read(Cams).Cameras.Sources.Select(c => c.Url), proposed.Cameras.Sources.Select(c => c.Url));
+    }
+
+    [Fact]
+    public void CamerasMovedRemovedOrAddedKeepTheirOwnAddresses()
+    {
+        var json = RedactedCams();
+        var sources = json["cameras"]!["sources"]!.AsArray();
+        var yard = sources[1]!.DeepClone();
+        sources.Clear();
+        sources.Add(yard); // the yard first, the door removed
+        sources.Add(JsonNode.Parse("""{ "id": "c9", "name": "New", "kind": "rtsp" }"""));
+        sources.Add(JsonNode.Parse("""{ "id": "c3", "name": "Typed", "kind": "rtsp", "url": "rtsp://new" }"""));
+        var body = json.ToJsonString(ConfigStore.WriteOpts);
+        var proposed = Read(body);
+        SettingsSecrets.Keep(proposed, Read(Cams), body);
+        Assert.Equal(["rtsp://admin:secret-c2@10.0.0.6/stream", "", "rtsp://new"], proposed.Cameras.Sources.Select(c => c.Url));
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "c1", "kind": "rtsp", "url": "rtsp://other" }""", "rtsp://other")] // a typed address replaces it
+    [InlineData("""{ "id": "c1", "kind": "rtsp", "url": "" }""", "")] // an empty one clears it
+    [InlineData("""{ "id": "c1", "kind": "desktop" }""", "")] // another kind of camera gets no address
+    [InlineData("""{ "id": "", "kind": "rtsp" }""", "")]
+    [InlineData("""{ "id": null, "kind": "rtsp" }""", "")]
+    [InlineData("""{ "id": "c1", "kind": " rtsp " }""", "rtsp://admin:secret-c1@10.0.0.5/stream")] // read as the settings store it
+    [InlineData("""{ "id": "c1" }""", "rtsp://admin:secret-c1@10.0.0.5/stream")] // no kind is an IP camera
+    [InlineData("""{ "id": " C1 ", "kind": "rtsp" }""", "rtsp://admin:secret-c1@10.0.0.5/stream")] // the id as the settings store it
+    public void OnlyACameraWithoutAnAddressOfTheSameIdAndKindKeepsIt(string row, string url)
+    {
+        var body = $$"""{ "cameras": { "sources": [ {{row}} ] } }""";
+        var proposed = Read(body);
+        SettingsSecrets.Keep(proposed, Read(Cams), body);
+        Assert.Equal(url, proposed.Cameras.Sources[0].Url);
+    }
+
     [Fact]
     public void InvalidJsonKeepsNothing() => Assert.False(SettingsSecrets.Keep(null, Read(Full), "not json"));
 

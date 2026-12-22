@@ -33,7 +33,7 @@ window.PhoneBoxLocaleData = Object.assign(pbSpectrumSourceMerge(window.PhoneBoxL
     "catalog": {
       "Sound": "Son",
       "Everything the computer plays": "Tout ce que l’ordinateur joue",
-      "Only the app in Now playing (not Discord, games or system sounds)": "Seulement l’app de En cours de lecture (ni Discord, ni les jeux, ni les sons système)"
+      "Only the app in Now playing (not Discord, games or system sounds)": "Seulement l’app affichée dans « Lecture en cours » (ni Discord, ni les jeux, ni les sons système)"
     }
   },
   "es": {
@@ -180,8 +180,7 @@ window.PhoneBoxLocaleData = Object.assign(pbSpectrumSourceMerge(window.PhoneBoxL
     "catalog": {
       "Only the app in Now playing (not Discord, games or system sounds)": "فقط برنامه در حال پخش (به‌جز Discord، بازی‌ها یا صداهای سیستم)",
       "Sound": "صدا",
-      "Everything the computer plays": "هر صدایی که رایانه پخش می‌کند",
-      "Only the app in Now playing (Windows: not Discord, games or system sounds)": "فقط برنامه در حال پخش (Windows: به‌جز Discord، بازی‌ها یا صداهای سیستم)"
+      "Everything the computer plays": "هر صدایی که رایانه پخش می‌کند"
     }
   }
 }));

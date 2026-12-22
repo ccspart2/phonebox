@@ -119,8 +119,15 @@ public sealed partial class ObsMonitor(ConfigStore config, ILogger<ObsMonitor> l
             if (id is null || !_pending.TryRemove(id, out var tcs)) continue;
             var ok = d?["requestStatus"]?["result"]?.GetValue<bool>() == true;
             if (ok) tcs.TrySetResult(d?["responseData"]?.DeepClone() ?? new JsonObject());
-            else tcs.TrySetException(new Exception(d?["requestStatus"]?["comment"]?.GetValue<string>() ?? "OBS refused the request"));
+            else tcs.TrySetException(new ObsRefusedException(d?["requestStatus"]?["comment"]?.GetValue<string>() ?? "OBS refused the request",
+                d?["requestStatus"]?["code"]?.GetValue<int>() ?? 0));
         }
+    }
+
+    /// <summary>OBS answered a request with a refusal; <see cref="Code"/> is obs-websocket's RequestStatus.</summary>
+    private sealed class ObsRefusedException(string message, int code) : Exception(message)
+    {
+        public int Code => code;
     }
 
     private async Task<JsonNode?> Request(string type, JsonObject? data, CancellationToken ct)

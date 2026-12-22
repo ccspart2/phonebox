@@ -97,7 +97,7 @@ window.PhoneBoxLocaleData = Object.assign(pbPrayerMerge(window.PhoneBoxLocaleDat
     },
     "catalog": {
       "Prayer times": "Horaires de prière",
-      "Daily Islamic prayer times calculated offline with a live countdown to the next prayer.": "Horaires quotidiens de prière calculés hors ligne avec compte à rebours en direct.",
+      "Daily Islamic prayer times calculated offline with a live countdown to the next prayer.": "Horaires quotidiens des prières islamiques, calculés hors ligne, avec un compte à rebours en direct jusqu'à la prochaine prière.",
       "Calculation method": "Méthode de calcul",
       "Muslim World League": "Ligue islamique mondiale",
       "ISNA": "ISNA",

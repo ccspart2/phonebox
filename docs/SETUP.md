@@ -170,8 +170,23 @@ Update a portable copy manually. Wi-Fi pairing below works without Android USB d
      app over USB also asks for a confirmation on the phone (on some versions for updates too), and the install is
      cancelled (`INSTALL_FAILED_USER_RESTRICTED`) if nobody answers it in time.
 
-  Setup installs the app, or use *Settings › General › Install the phone app* later. Then the phone wakes up and
-  opens the panel whenever it is plugged in.
+  4. **Trust the phone on the computer.** The first time a phone is plugged in, the settings page shows *A phone on USB
+     is waiting for you to trust it* at the top, and **Settings › General › Phone connection** lists it with **Trust**
+     and **Ignore device** (Windows also shows a notification from the tray icon; macOS and Linux a desktop
+     notification where there is one). Until you click **Trust**, PhoneBox leaves that phone alone: it reads no key from
+     it, sets up no tunnel and writes nothing to it. *Allow USB debugging?* is asked on the phone, so it says nothing
+     about whose phone it is; this question is asked on the computer. Trust only your own phone: a trusted phone gets
+     the panel and the Wi-Fi pairing data. The phone chosen under **Phone to use** counts as trusted. **Ignore device**
+     puts it with the *Ignored USB devices*. A phone trusted once stays trusted under its USB serial; to take it back,
+     remove the serial from `trustedUsbSerials` in `config.json`.
+
+     The first start after updating from a version without this question trusts the phones the agent already used
+     (the USB phones it had a key from, the one under **Phone to use** and the phones remembered for Wi-Fi ADB), and a
+     phone that is on the cable during the first two minutes after the update, so nothing changes for a phone that
+     stays plugged in. A phone plugged in later is asked about.
+
+  Setup installs the app, or use *Settings › General › Install the phone app* later. Once the phone is trusted, it
+  wakes up and opens the panel whenever it is plugged in.
 - **Over Wi-Fi only**, with no developer options or adb: install the APK from the
   [release page](https://github.com/ersinkoc/phonebox/releases/latest) on the phone. Then on the computer turn on
   *Settings › General › Wi-Fi & Tailscale*, click **Pair a phone over Wi-Fi** and scan the QR code (see
@@ -181,7 +196,8 @@ The settings are at <http://127.0.0.1:8765>, on Windows also from the tray icon.
 
 **Setup guide.** On a computer that no phone has connected to yet and whose pages are still the ones PhoneBox ships,
 **Settings › Pages** opens with a **Set up PhoneBox** card above the page tabs. Step 1 shows the USB state live (the three
-phone-side steps above, *Tap Allow on the phone*, *Install the phone app*) or turns on Wi-Fi pairing for you: after you
+phone-side steps above, *Tap Allow on the phone*, *Install the phone app*, and **Trust** for a phone that waits for it)
+or turns on Wi-Fi pairing for you: after you
 confirm, it switches Wi-Fi on, saves, restarts the agent for a moment and opens the pairing codes when the page comes back.
 Step 2 picks a look (a short list of pages built from the templates) and your city for the weather; step 3 saves and shows
 the first page on the phone. **Skip** hides the card for this browser tab, **Don't show again** for good, and the
@@ -208,7 +224,11 @@ saved one. When the port is taken and the agent can't start to show its settings
 
 - **Manual download**: the [release](https://github.com/ersinkoc/phonebox/releases/latest) has the signed Android
   APK and agents for Windows x64/ARM64, Linux x64/ARM64 and macOS Apple silicon/Intel, with SHA-256 checksums and build
-  provenance. Unzip the agent and run it. It can update itself only from the install folder in the table above. On a Mac,
+  provenance. Unzip the agent and run it. On Linux, take the `.tar.gz` instead: it unpacks with the agent ready to run
+  (`tar -xzf PhoneBoxAgent-<version>-linux-x64.tar.gz`), while the agent from the zip needs `chmod +x PhoneBoxAgent` first.
+  Linux also has a `.deb` and an `.rpm` that your package manager installs and updates (see
+  [Linux packages](GUIDE.md#linux-packages-deb-and-rpm)).
+  It can update itself only from the install folder in the table above. On a Mac,
   the `.dmg` holds `PhoneBox.app`: drag it to Applications (or `~/Applications`) and open it. It has no window; the settings
   are at http://127.0.0.1:8765. If you installed with `setup.sh`, that agent is already running and holds the port, so first quit it
   and run `launchctl unload ~/Library/LaunchAgents/net.oxog.phonebox.agent.plist` (otherwise opening the app only reopens its settings,
@@ -287,8 +307,8 @@ already off, turn *Stay awake* back on in the phone's Developer options, or run
 | | Windows | Linux | macOS |
 |---|---|---|---|
 | CPU, RAM, network, disks, ping | ✓ | ✓ | ✓ |
-| CPU temperature | LibreHardwareMonitor | ✓ (hwmon) | — |
-| CPU power | LibreHardwareMonitor | RAPL, where the agent may read it (most distributions allow only root) | — |
+| CPU temperature | LibreHardwareMonitor, or MSI Afterburner while it runs | ✓ (hwmon) | — |
+| CPU power | LibreHardwareMonitor, or MSI Afterburner while it runs | RAPL, where the agent may read it (most distributions allow only root) | — |
 | GPU load, VRAM, temperature | Any vendor (Windows GPU counters); NVIDIA adds power, fan and clocks (`nvidia-smi`), AMD / Intel add them with LibreHardwareMonitor | NVIDIA (`nvidia-smi`), AMD (`amdgpu` sysfs), Intel (`i915` / `xe`: load and clock) | Apple silicon (`ioreg`); a discrete AMD GPU or eGPU in an Intel Mac adds its memory, temperature and power |
 | Now playing + controls | ✓ (apps in Windows' media controls) | ✓ (MPRIS via `playerctl`) | System media, including browser video, with `nowplaying-cli`; Spotify and Music fallback |
 | Volume | ✓ | ✓ (`wpctl` / `pactl`) | ✓ |
@@ -296,7 +316,7 @@ already off, turn *Stay awake* back on in the phone's Developer options, or run
 | Control Deck: display brightness | ✓ (DDC/CI, laptop panel) | KDE Plasma 6.2 or later (its own brightness service: laptop panel and external monitors) | — |
 | Processes, end one / all | ✓ | ✓ (your own) | ✓ (your own) |
 | App icons | ✓ | ✓ (icon theme; SVG-only icons, as most KDE and GNOME apps have, need `rsvg-convert` from `librsvg2-bin` or ImageMagick) | ✓ (app bundles) |
-| Shortcuts, lock, screen off | ✓ | ✓ (`loginctl`; screen off: `xset` on X11, `kscreen-doctor` on KDE Plasma Wayland, Mutter over D-Bus on GNOME Wayland) | ✓ (`open`, `pmset`) |
+| Shortcuts, lock, screen off | ✓ (and `builtin:screens`: off and back on from one key, per monitor over DDC/CI) | ✓ (`loginctl`; screen off: `xset` on X11, `kscreen-doctor` on KDE Plasma Wayland, Mutter over D-Bus on GNOME Wayland) | ✓ (`open`, `pmset`) |
 | Command widgets | PowerShell | bash | zsh |
 | Claude / Codex quotas & sessions, GitHub, webhooks | ✓ | ✓ | ✓ (Claude token from the Keychain) |
 | Tray icon | ✓ | — (settings in the browser) | Menu bar icon when run as `PhoneBox.app`; none for the agent `setup.sh` starts |
@@ -317,7 +337,10 @@ Codex, and [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreH
 running for CPU temperature and, on AMD and Intel graphics cards, the hot spot, memory temperature, board power in
 watts, fan speed and clocks. Without it Windows still reports any GPU's load, VRAM, temperature and power share; NVIDIA
 cards get the full set from `nvidia-smi`. A PC with two GPUs (a graphics card and the processor's integrated one) shows
-both: the card is the main GPU, the GPU details widget can show either.
+both: the card is the main GPU, the GPU details widget can show either. If you run MSI Afterburner (for example for
+RivaTuner's overlay) and not LibreHardwareMonitor, PhoneBox reads the CPU temperature and power from Afterburner's
+monitoring instead, as long as its CPU temperature and CPU power graphs are switched on (Afterburner's
+**Settings › Monitoring**); Settings › Pages then says *Sensor source connected · MSI Afterburner*.
 
 #### LibreHardwareMonitor on Windows
 
@@ -506,6 +529,24 @@ than one device is connected), check it against the release's
 from the phone's file manager.
 </details>
 
+<details><summary><b>The phone only charges after the computer is switched on, until I plug the cable in again.</b></summary>
+
+Some computers cut the power of their USB ports when they are off. At the next start the port has power again well before
+Windows, macOS or Linux answers on it; after about 5 seconds without an answer the phone takes the port for a wall
+charger, and stays with that ([#1825](https://github.com/ersinkoc/phonebox/issues/1825)). Turn on **Settings › General ›
+Phone connection › Reconnect the phone when the computer starts** (off by default, a phone with USB-C and Android 9 or later).
+
+The agent then keeps a small script on the phone, started over adb each time the phone connects on the cable. When a port
+looked like a computer for a few seconds and then like a charger, the script makes the phone detect it again, as a replug
+would, every 20 seconds or so for about 5 minutes; the screen may light up meanwhile. A wall charger, or a computer you
+switch off, does not set it off. A port that only charges but answers like a computer for its first seconds does (some
+car ports, power banks, monitors and USB-A chargers): it refuses the swap, so nothing else changes, but the phone stops
+charging for a few seconds at each try, up to 15 times. After a restart of the phone the script is gone until the phone
+has connected once. It writes what it does to `/data/local/tmp/phonebox-usb.log` on the phone (times and states only). On a phone whose kernel has no USB-C port class (a micro-USB phone or tablet, often on a custom ROM) the script ends at
+once and changes nothing.
+Tried on a Pixel 6 with Android 17.
+</details>
+
 <details><summary><b>The phone keeps dropping off USB.</b></summary>
 
 The panel carries on over Wi-Fi when Wi-Fi is on, and **Settings › General › Phone connection** says what the phone
@@ -521,7 +562,7 @@ a charger of its own works without drops.
 
 <details><summary><b>Some widgets show "—" or "No data".</b></summary>
 
-GPU values come from Windows itself (the temperature, as in Task Manager, needs Windows 10 2004 or later and a WDDM 2.4 driver), `nvidia-smi` for NVIDIA cards, `amdgpu` sysfs on Linux, an Intel card's DRM usage counters on Linux, or IORegistry on Apple Silicon. An Intel card's load on Linux needs a kernel whose driver exposes busy counters in fdinfo (`i915` from kernel 5.19, `xe`); a card whose programs never report them shows no load. A program that starts using the GPU is picked up within about 30 seconds and counts from the reading after that, and programs of other users are counted only when Linux lets the agent read them (normally as root or with `CAP_SYS_PTRACE`). The GPU hot spot and an AMD or Intel card's watts, fan and clocks need LibreHardwareMonitor. Windows CPU temperature needs LibreHardwareMonitor's web server,
+GPU values come from Windows itself (the temperature, as in Task Manager, needs Windows 10 2004 or later and a WDDM 2.4 driver), `nvidia-smi` for NVIDIA cards, `amdgpu` sysfs on Linux, an Intel card's DRM usage counters on Linux, or IORegistry on Apple Silicon. An Intel card's load on Linux needs a kernel whose driver exposes busy counters in fdinfo (`i915` from kernel 5.19, `xe`); a card whose programs never report them shows no load. A program that starts using the GPU is picked up within about 30 seconds and counts from the reading after that, and programs of other users are counted only when Linux lets the agent read them (normally as root or with `CAP_SYS_PTRACE`). The GPU hot spot and an AMD or Intel card's watts, fan and clocks need LibreHardwareMonitor. Windows CPU temperature needs LibreHardwareMonitor's web server or a running MSI Afterburner,
 GitHub needs `gh auth login`, quotas and sessions need Claude Code / Codex to have been used on this PC.
 </details>
 
@@ -561,16 +602,18 @@ Some phone GPU drivers (seen with MediaTek Helio and Mali: `adb logcat -b crash`
 inside `/vendor/lib64/egl/libGLES_mali.so`, called from `glCopyTexSubImage2D`) seem to crash when the WebView draws blur,
 glass or filter effects (the exact trigger varies with the driver). The crash takes the whole app with it and nothing in the app can catch it, so it starts again
 and crashes again. From Android 11, PhoneBox notices this: after two native crashes within 15 minutes it switches
-itself to **safe graphics** for the following launches and shows a message once. Safe graphics draw the panel in
-software and turn off blur, glass (backdrop filter), blend and filter effects and the fades of large layers; the panel
-looks plainer but works the same.
+itself to **safe graphics** for the following launches and shows a message once. Safe graphics turn off blur, glass
+(backdrop filter), blend and filter effects and the fades of large layers, and the panel keeps drawing on the GPU; it
+looks plainer but works the same. If the app crashes twice more within 15 minutes with the effects off, the panel is
+also drawn in software from the next launch, which can be slower, and a second message says so.
 
 To choose it yourself, long-press the page dots to open the page overview and tap **Graphics**: **Automatic** (the
 default: switch after two crashes, then stay on until you choose again), **Hardware** (never switch) or **Safe**
-(always). The choice is kept on that phone only. On Android 10 and older the app cannot tell why it ended, so it never
-switches by itself: pick **Safe** there. Choosing **Automatic** again forgets an earlier automatic switch and tries
-hardware drawing once more. Safe graphics are not a cure for a phone that closes the app for other reasons (low
-memory, a battery saver); `adb logcat -b crash` tells which it is.
+(always; software drawing too after crashes with the effects off, as in Automatic). The choice is kept on that phone
+only. On Android 10 and older the app cannot tell why it ended, so it never switches by itself: pick **Safe** there.
+Choosing **Automatic** again forgets an earlier automatic switch, software drawing included, and tries the effects
+once more. Safe graphics are not a cure for a phone that closes the app for other reasons (low memory, a battery
+saver); `adb logcat -b crash` tells which it is.
 </details>
 
 <details><summary><b>I want the volume keys to change the phone's volume.</b></summary>

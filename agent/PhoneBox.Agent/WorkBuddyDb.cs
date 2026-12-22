@@ -3,10 +3,11 @@ using Microsoft.Data.Sqlite;
 namespace PhoneBox.Agent;
 
 /// <summary>
-/// A read-only handle on WorkBuddy's own SQLite store (~/.workbuddy/workbuddy.db). WorkBuddy owns this
-/// database: the handle here must never write, migrate or checkpoint it. Every reader for the phone's
-/// work endpoints goes through <see cref="Open"/> and the <see cref="Schema"/> probe, so a store that is
-/// missing, locked, or from an older WorkBuddy degrades to "no data" instead of a 500 on the phone.
+/// A read-only handle on WorkBuddy's own SQLite store (~/.workbuddy/workbuddy.db for the China edition,
+/// ~/.workbuddy-ai/workbuddy.db for the Global edition). WorkBuddy owns this database: the handle here must
+/// never write, migrate or checkpoint it. Every reader for the phone's work endpoints goes through <see cref="Open"/>
+/// and the <see cref="Schema"/> probe, so a store that is missing, locked, or from an older WorkBuddy degrades
+/// to "no data" instead of a 500 on the phone.
 /// </summary>
 internal static class WorkBuddyDb
 {
@@ -32,11 +33,13 @@ internal static class WorkBuddyDb
         internal static Schema Bad(Unavailable reason) => new(false, reason);
     }
 
-    /// <summary>The absolute path of WorkBuddy's store for a home, or null when there is no home to look in.</summary>
-    internal static string? Path(string? homeDir)
+    /// <summary>The absolute path of the edition's store for a home, or null when there is no home to look in.
+    /// Cn is the default, so existing callers keep reading ~/.workbuddy unchanged.</summary>
+    internal static string? Path(string? homeDir, WorkBuddyEdition? edition = null)
     {
+        edition ??= WorkBuddyEdition.Cn;
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return home.Length == 0 ? null : System.IO.Path.Combine(home, ".workbuddy", "workbuddy.db");
+        return home.Length == 0 ? null : System.IO.Path.Combine(home, edition.Folder, "workbuddy.db");
     }
 
     /// <summary>
@@ -44,10 +47,11 @@ internal static class WorkBuddyDb
     /// owns and disposes the connection. A missing or unopenable store answers null with the reason; the
     /// reason code is deliberately a small set so no exception text travels with it.
     /// </summary>
-    internal static SqliteConnection? Open(string? homeDir, int timeoutSeconds, out Unavailable reason)
+    internal static SqliteConnection? Open(string? homeDir, int timeoutSeconds, out Unavailable reason,
+        WorkBuddyEdition? edition = null)
     {
         reason = Unavailable.None;
-        var path = Path(homeDir);
+        var path = Path(homeDir, edition);
         if (path is null || !File.Exists(path)) { reason = Unavailable.Missing; return null; }
         SqliteConnection? connection = null;
         try
@@ -141,9 +145,9 @@ internal static class WorkBuddyDb
     /// absent). Without this, a cached answer could stay stale for the whole time WorkBuddy keeps writing to
     /// the WAL.
     /// </summary>
-    internal static string Stamp(string? homeDir)
+    internal static string Stamp(string? homeDir, WorkBuddyEdition? edition = null)
     {
-        var path = Path(homeDir);
+        var path = Path(homeDir, edition);
         if (path is null) return "-";
         try
         {

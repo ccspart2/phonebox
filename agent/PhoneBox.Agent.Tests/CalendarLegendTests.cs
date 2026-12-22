@@ -23,21 +23,16 @@ public sealed class CalendarLegendTests : IDisposable
     [Fact]
     public async Task EveryCalendarIsListedInItsOrderWithTheColourItsEventsCarry()
     {
-        using var server = TestPorts.Listen();
-        var url = server.Prefixes.Single();
+        const string url = "https://calendar.example/";
         var day = DateTime.UtcNow.Date.AddDays(1);
         string Feed(string title) => "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:" + title + $"\r\nDTSTART:{day:yyyyMMdd}T090000Z\r\nDTEND:{day:yyyyMMdd}T100000Z\r\nSUMMARY:" + title + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-        var loop = Task.Run(async () =>
+        // the feeds are served by a fake handler: the real fetch refuses this computer's own addresses
+        var handler = new PhoneBox.Agent.Tests.FeedHttpTests.Fake(req =>
         {
-            while (server.IsListening)
-            {
-                HttpListenerContext ctx;
-                try { ctx = await server.GetContextAsync(); } catch { return; }
-                var path = ctx.Request.Url!.AbsolutePath.Trim('/');
-                if (path == "down") ctx.Response.StatusCode = 503;
-                else await ctx.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(Feed(path)));
-                ctx.Response.Close();
-            }
+            var path = req.RequestUri!.AbsolutePath.Trim('/');
+            return path == "down"
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Feed(path)) };
         });
 
         var cfg = Config(new
@@ -50,11 +45,10 @@ public sealed class CalendarLegendTests : IDisposable
                 new { name = "Family", url = url + "down" },     // a feed that fails is still in the legend
             },
         });
-        var monitor = new CalendarMonitor(cfg, NullLogger<CalendarMonitor>.Instance);
+        using var monitor = new CalendarMonitor(cfg, NullLogger<CalendarMonitor>.Instance) { Handler = handler };
         var refresh = typeof(CalendarMonitor).GetMethod("Refresh", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var sources = cfg.Get().Calendars.Where(c => !string.IsNullOrWhiteSpace(c.Url)).ToList();
         await (Task)refresh.Invoke(monitor, [sources, CancellationToken.None])!;
-        server.Close(); // not Stop(): Stop() then Dispose() re-binds the port on macOS and can hit "Address already in use"
 
         var snap = monitor.Snapshot();
         Assert.Equal(
