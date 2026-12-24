@@ -11,6 +11,7 @@ async function load(page, language = 'en') {
     localStorage.clear();
     localStorage.setItem('pb-demo-config', JSON.stringify({
       night: { enabled: false }, rules: [], shortcuts: [], display: { language: lang },
+      workBuddy: { sessions: true, showUsage: true },
       pages: [{ id: 'one', title: 'One', widgets: [{ id: 's', type: 'sessions', x: 0, y: 0, w: 7, h: 6, options: {} }] }],
     }));
   }, language);
@@ -151,4 +152,37 @@ test('no models means no model heading', async ({ page }) => {
   await expect(card).toBeVisible();
   await expect(card.locator('.conv-h')).toHaveCount(1); // heading only
   await expect(card.locator('.wb-check-row')).toHaveCount(3); // the three periods
+});
+
+test('disabling usage clears an open card and ignores a late answer', async ({ page }) => {
+  await load(page);
+  await answer(page, usage);
+  await setWork(page);
+  await page.locator('button.sess').click();
+  const card = page.locator('.wb-usage');
+  await expect(card).toBeVisible();
+  const setUsage = (value) => page.evaluate(async (on) => {
+    const { cfg } = await import('/panel/main.js');
+    cfg.workBuddy.showUsage = on;
+  }, value);
+  await setUsage(false);
+  await expect(card).toBeHidden();
+  await expect(card.locator('*')).toHaveCount(0);
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = async (...args) => {
+      if (!String(args[0]).includes('/work/usage')) return real(...args);
+      const response = await real(...args);
+      await new Promise(resolve => { window.releaseUsage = resolve; });
+      return response;
+    };
+  });
+  await setUsage(true);
+  await page.waitForFunction(() => typeof window.releaseUsage === 'function');
+  await setUsage(false);
+  // Wait for the config follower to invalidate the in-flight response.
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => window.releaseUsage());
+  await expect(card).toBeHidden();
+  await expect(card.locator('*')).toHaveCount(0);
 });

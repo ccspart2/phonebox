@@ -125,6 +125,10 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         if (all.Any(s => s.Tool == "copilot") && config?.Get().Copilot.Sessions != true
             && !(OperatingSystem.IsWindows() && config?.Get().Copilot.WatchWsl == true))
             all = all.Where(s => s.Tool != "copilot").ToList();
+        // DSH sessions are opt-in the same way: turning the switch off also hides rows already published before the
+        // next scan replaces the list.
+        if (all.Any(s => s.Tool == "dsh") && config?.Get().Dsh.Sessions != true)
+            all = all.Where(s => s.Tool != "dsh").ToList();
         // A WorkBuddy row keeps its chat title in Name/Project and leaves Title null, so neither
         // shortcut below can see it. Both have to know the WorkBuddy switch: otherwise a title
         // would stay on the phone until the next two-second refresh replaced the row.
@@ -143,7 +147,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         var cline = config?.Get().Cline.ShareSessionTitles ?? false;
         var kiro = config?.Get().Kiro.ShareSessionTitles ?? false;
         var copilot = config?.Get().Copilot.ShareSessionTitles ?? false;
-        if (claude && opencode && antigravity && pi && gentleShell && vibe && zcode && minimaxCode && commandCode && cline && kiro && workbuddy && hermes && copilot) return all;
+        var dsh = config?.Get().Dsh.ShareSessionTitles ?? false;
+        if (claude && opencode && antigravity && pi && gentleShell && vibe && zcode && minimaxCode && commandCode && cline && kiro && workbuddy && hermes && copilot && dsh) return all;
         return all.Select(s => s.Tool switch
         {
             "claude" when !claude && !s.GivenTitle => s with { Title = null },
@@ -160,6 +165,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             "copilot" when !copilot => s with { Title = null, Name = string.IsNullOrWhiteSpace(s.Project) ? "Copilot" : s.Project },
             "workbuddy" when !workbuddy => s with { Title = null, Name = s.UntitledName ?? s.Name, Project = s.UntitledName ?? s.Project },
             "hermes" when !hermes => s with { Title = null },
+            "dsh" when !dsh => s with { Title = null, Name = s.UntitledName ?? s.Name },
             _ => s,
         }).ToList();
     }
@@ -321,6 +327,17 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             else
             {
                 ClearKiroCache();
+            }
+            // DSH sessions are off until Settings › DeepSeek Harness › "Show DSH sessions" is enabled: the session log
+            // holds the prompts and the replies, so reading it is opt-in like the other agents' transcripts.
+            if (config?.Get().Dsh.Sessions == true)
+            {
+                try { var dsh = config!.Get().Dsh; list.AddRange(ReadDsh(titles: dsh.ShareSessionTitles, home: dsh.Home)); }
+                catch (Exception ex) { log.LogDebug("dsh sessions: {Msg}", ex.Message); }
+            }
+            else
+            {
+                ClearDshCache();
             }
             // Claude Code and Cursor inside WSL (Windows only; each off until its "Also watch … in WSL" is on)
             var cfg = config?.Get();

@@ -288,6 +288,37 @@ public sealed class WorkBuddyHistoryTests : IDisposable
     }
 
     [Fact]
+    public void ExternalSettingsReloadForgetsCachedHistoryBeforeAnyHistoryRequest()
+    {
+        CreateStore();
+        Add("cached", "completed", Now - 60_000);
+        var path = Path.Combine(_home, "config.json");
+        File.WriteAllText(path, """{"workBuddy":{"sessions":true}}""");
+        var config = new ConfigStore(path);
+        WorkBuddyHistory.ObserveSettings(config);
+        Assert.True(config.Get().WorkBuddy.Sessions);
+        Assert.Single(Read().Items);
+        Assert.Equal(1, WorkBuddyHistory.CacheCount);
+        var prior = WorkBuddyHistory.Generation;
+        var stamp = File.GetLastWriteTimeUtc(path);
+        File.WriteAllText(path, """{"workBuddy":{"sessions":false}}""");
+        File.SetLastWriteTimeUtc(path, stamp.AddSeconds(2));
+        Assert.False(config.GetLive().Config.WorkBuddy.Sessions);
+        Assert.Equal(0, WorkBuddyHistory.CacheCount);
+        Assert.True(WorkBuddyHistory.Generation > prior);
+    }
+
+    [Fact]
+    public void OnlyAMissingTitleColumnIsAnOptionalSchemaDifference()
+    {
+        Assert.True(WorkBuddyHistory.TitleAvailability(WorkBuddyDb.Schema.Ok));
+        Assert.False(WorkBuddyHistory.TitleAvailability(WorkBuddyDb.Schema.Bad(WorkBuddyDb.Unavailable.NoSuchColumn)));
+        foreach (var reason in new[] { WorkBuddyDb.Unavailable.Locked, WorkBuddyDb.Unavailable.Other,
+                     WorkBuddyDb.Unavailable.NoSuchTable, WorkBuddyDb.Unavailable.Corrupt })
+            Assert.Null(WorkBuddyHistory.TitleAvailability(WorkBuddyDb.Schema.Bad(reason)));
+    }
+
+    [Fact]
     public void SettingsFlipBeforeGenerationCaptureDiscardsBackfill()
     {
         CreateStore();

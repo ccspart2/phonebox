@@ -70,6 +70,13 @@ public sealed class ChargeGuard(ConfigStore config, HomeAssistant ha, PushStore 
         }
     }
 
+    /// <summary>
+    /// A shortcut that can't be a switch for the phone's power: it acts on this computer's session, screens or sound. With
+    /// "Lock" picked as "power off", the computer locked every ten minutes for as long as the phone stayed plugged in (#2289).
+    /// </summary>
+    internal static bool ActsOnComputer(Shortcut s) => new[] { s.Cmd, s.Toggle ? s.OffCmd : null }.Any(cmd =>
+        cmd?.Trim().ToLowerInvariant() is "builtin:lock" or "builtin:monitor-off" or "builtin:screens" or "builtin:mute");
+
     /// <summary>What to do for a battery reading: "on", "off" or null (leave the power as it is).</summary>
     public static string? Decide(ChargeConfig c, PhoneBatteryReport? r, long now, string? last, long lastAt)
     {
@@ -133,8 +140,12 @@ public sealed class ChargeGuard(ConfigStore config, HomeAssistant ha, PushStore 
         {
             var id = action == "on" ? c.OnShortcut : c.OffShortcut;
             var cfg = config.Get();
-            submitted = cfg.Shortcuts.Any(s => s.Id == id);
-            error = string.IsNullOrWhiteSpace(id) ? $"no shortcut set for power {action}" : Shortcuts.Run(cfg, id, log, push, audio);
+            var shortcut = cfg.Shortcuts.FirstOrDefault(s => s.Id == id);
+            var wrong = shortcut is not null && ActsOnComputer(shortcut);
+            submitted = shortcut is not null && !wrong;
+            error = string.IsNullOrWhiteSpace(id) ? $"no shortcut set for power {action}"
+                : wrong ? $"'{shortcut!.Label}' acts on this computer and can't switch the phone's power; choose another shortcut"
+                : Shortcuts.Run(cfg, id, log, push, audio);
         }
         else if (string.IsNullOrWhiteSpace(target.Entity)) error = "no Home Assistant switch set";
         else

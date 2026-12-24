@@ -96,6 +96,23 @@ public sealed partial class BatteryMonitor
     }
 
     /// <summary>
+    /// The mice of one scan, with two of the same model told apart by their place in path order: "VGN F1" and
+    /// "VGN F1 (2)". Numbered from every mouse found, not only from those that answer, so a mouse keeps its name while
+    /// the other one is switched off. The list keeps its order.
+    /// </summary>
+    internal static List<(string Path, string Name)> NumberVgnMice(IReadOnlyList<(string Path, string Name)> mice)
+    {
+        var numbers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var model in mice.OrderBy(m => m.Path, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(m => m.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var number = 0;
+            foreach (var mouse in model) numbers[mouse.Path] = ++number;
+        }
+        return mice.Select(m => numbers[m.Path] > 1 ? (m.Path, $"{m.Name} ({numbers[m.Path]})") : m).ToList();
+    }
+
+    /// <summary>
     /// Whether a scan must stop, because the setting was turned off while it ran: reading the mice sends requests
     /// over USB, and a setting that is off asks for none.
     /// </summary>
@@ -195,6 +212,8 @@ public sealed partial class BatteryMonitor
                     finally { Marshal.FreeHGlobal(mem); }
                 }
 
+                // two mice of the same model are told apart here, from the scan, so each keeps its name
+                mice = NumberVgnMice(mice);
                 // A mouse that did not answer on the last scans is not asked again until its back-off ends; mice that
                 // are no longer plugged in are forgotten.
                 VgnForget(mice.Select(m => m.Path));
@@ -218,8 +237,6 @@ public sealed partial class BatteryMonitor
         }
         catch (Exception ex) { lastError ??= ex.Message; }
 
-        // Two mice of the same model have the same name: they are told apart, so that the merge below keeps both.
-        DisambiguateDeviceNames(readings);
         return (MergeRazerIntoBluetooth([], readings), lastError);
     }
 
@@ -240,8 +257,9 @@ public sealed partial class BatteryMonitor
             {
                 if (Environment.TickCount64 >= deadline) return null;
                 Thread.Sleep(VgnRetryPauseMs);
-                // the setting can be turned off during the pause: the request is not sent then
-                if (VgnStopped(stillEnabled)) return null;
+                // the setting can be turned off during the pause, and the time can run out in it: the request is not
+                // sent then
+                if (VgnStopped(stillEnabled) || Environment.TickCount64 >= deadline) return null;
             }
 
             HidD_FlushQueue(handle);

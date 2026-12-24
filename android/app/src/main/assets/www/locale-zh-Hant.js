@@ -2,6 +2,12 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "zh-Hant": {
     "strings": {
+      "s.approvals.dshHint": "DSH 沒有鉤子檔案：請在 DSH 中安裝 phone-bridge 外掛並開啟此項。電腦自己的核准與手機會同時被詢問，誰先回應就以誰為準；沒有手機或無人回應時，DSH 會在自己的核准視窗中詢問。DSH 的核准請求不含指令或檔案，因此手機只顯示工具與 DSH 給出的原因：在那裡按「允許」即為核准，但看不到將要執行什麼。",
+      "s.approvals.dshTimeout": "手機等待幾秒後交回 DSH 自己的核准（電腦與手機會同時詢問，誰先回應就以誰為準）",
+      "s.approvals.dshTimeoutHint": "外掛有自己的時限（timeoutMs，預設 80 秒）：這裡設得再大，手機也不會超過它繼續等待。",
+      "s.approvals.dshSessions": "在 AI 工作階段小工具中顯示 DSH 工作階段",
+      "s.approvals.dshTitles": "在手機上顯示 DSH 工作階段標題（DSH 以你的第一個提示產生）",
+      "s.approvals.dshHome": "DSH 主資料夾（留空則用 DSH_HOME，否則 ~/.dsh）",
       "s.ap.widgetSettingsTab": "設定",
       "s.ap.widgetAppearanceTab": "外觀",
       "s.ap.useGlobalFill": "使用全域小工具填色",
@@ -690,6 +696,8 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.opencode.hint": "OpenCode 的權限請求和 agent 提問會在其背景服務執行時傳送到手機。在這裡開啟之前保持關閉。「始終允許」會替專案儲存所請求的模式，因此要經過短暫倒數後才能按下。",
       "s.opencode.askOnPhone": "在手機上詢問",
       "s.opencode.sessions": "顯示 OpenCode 工作階段",
+      "s.opencode.shareConversation": "在手機上顯示 OpenCode 對話（預設關閉；您的提示與助理的回覆，僅傳送給您的手機）",
+      "s.opencode.chat": "允許手機向 OpenCode 工作階段傳送提示（預設關閉；提示隨 JSON 本文傳送，約 16 KB）",
       "s.opencode.countdown": "“始終允許”可以按下前需等待的秒數（0 = 立即）",
       "s.opencode.watchWsl": "同時監視 WSL 中的 OpenCode（不會為此啟動已停止的發行版）",
       "s.approvals.cursor": "Cursor",
@@ -1135,6 +1143,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.adv.log": "記錄",
       "s.kiosk.pin": "固定面板: 主頁和最近使用的程式保留在它上 (Android 提問一次;按住回到和概述一起解除固定)",
       "s.kiosk.homeScreen": "使用面板作為手機的主螢幕: 它在重新啟動後開始, Home 返回到它 (關閉以恢復發射器)",
+      "s.kiosk.callScreen": "手機上的應用程式來電時開啟通話畫面：網路電話（Telegram、WhatsApp 等通話應用程式）會在面板上方開啟，而不只是顯示為通知（需要在手機上授予通知存取權）",
       "s.kiosk.keepAwake": "保持手機處於待機狀態 ： 關掉 Android的屏保 (它開始在充電器上) 並保持螢幕開啟,而插入 (設定 USB)",
       "s.kiosk.openOnConnect": "電話插入時打開 PhoneBox: 每當連接到 USB 時, 喚醒電話並將面板帶到前方 (關閉以自行打開它, 對於你也用來測試應用程式的電話)",
       "s.kiosk.followLock": "遵循電腦鎖定: 在 macOS 鎖定時關閉手機螢幕; 在 macOS 解鎖時啟動並打開 PhoneBox (需要 ADB; 手動解鎖 PIN 或密碼保護的手機)",
@@ -2039,6 +2048,17 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "Hide when there are no recent pings (the widgets next to it take its place)": "沒有近期提醒時隱藏（相鄰小工具會接手位置）"
     },
     "panel": {
+      "Nothing to send.": "沒有可傳送的內容.",
+      "That message is too long (about 16 KB at most).": "該訊息太長 (上限約 16 KB).",
+      "That session id is not valid.": "該工作階段 ID 無效.",
+      "That OpenCode session is no longer listed.": "該 OpenCode 工作階段已不再列出.",
+      "That OpenCode session was not found.": "找不到該 OpenCode 工作階段.",
+      "OpenCode answered with an error.": "OpenCode 以錯誤回應.",
+      "The prompt could not be sent.": "提示無法傳送.",
+      "Message…": "訊息…",
+      "Send": "傳送",
+      "Done": "完成",
+      "Chat failed": "聊天失敗",
       "Equalizer": "等化器",
       "Equalizer on": "等化器已開啟",
       "{name} Hz": "{name} Hz",

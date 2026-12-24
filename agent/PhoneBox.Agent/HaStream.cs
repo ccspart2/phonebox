@@ -41,6 +41,7 @@ internal sealed class HaStream : IAsyncDisposable
     internal int Strikes => Volatile.Read(ref _strikes);
     internal bool Running { get { lock (_gate) return _loop is not null; } }
     internal Task? Loop { get { lock (_gate) return _loop; } }
+    internal bool Current { get { lock (_gate) return _current; } }
 
     private sealed class Raw
     {

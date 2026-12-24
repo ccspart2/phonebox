@@ -365,12 +365,30 @@ public static class KeySender
             SetCursorPos(x, y);
         });
     }
-    /// <summary>The Trackpad widget's multi-finger gestures are a macOS feature; elsewhere they are ignored.</summary>
+    /// <summary>The Trackpad widget's multi-finger gestures act on macOS and Linux; on Windows they are ignored.</summary>
     public static bool MouseGesture(string type, Action<Exception>? onFailure = null)
     {
         if (TestMouseSink is not null) { TestMouseSink(new MouseCall(type, 0, 0, 0)); return true; }
         return false;
     }
+
+    /// <summary>Whether a gesture does something here, so the phone vibrates for one: never on Windows.</summary>
+    public static bool GesturesWork => false;
+
+    /// <summary>Whether two-finger scrolling goes through a touchpad, so the phone leaves coasting to the desktop: not on Windows.</summary>
+    public static bool TouchpadScrollWorks => false;
+
+    /// <summary>A two-finger scroll as touchpad scrolling; false: send wheel steps instead (always, on Windows).</summary>
+    public static bool TouchpadScroll(int dx, int dy) => false;
+
+    /// <summary>The Trackpad is in use (Linux keeps its virtual touchpad ready).</summary>
+    public static void TrackpadUsed(bool byRequest) { }
+
+    /// <summary>The last Trackpad socket closed (Linux removes its virtual touchpad).</summary>
+    public static void TrackpadClosed() { }
+
+    /// <summary>The agent stops (Linux removes its virtual touchpad).</summary>
+    public static void TrackpadStopping() { }
 #else
     /// <summary>Presses one parsed combo; false when xdotool, wtype or ydotool failed (macOS throws when it refuses).</summary>
     public static bool SendCombo(List<string> combo)
@@ -737,18 +755,54 @@ public static class KeySender
         if (TestMouseSink is not null) TestMouseSink(new MouseCall("moveto", x, y, 0));
     }
     /// <summary>
-    /// A three- or four-finger swipe, or a spread or pinch, from the Trackpad widget. Only macOS has these gestures,
-    /// and what they do follows the Mac's own Trackpad settings (see Unix/MacGestures.cs). The action starts in the
-    /// background: it can take a moment and the phone's next movement should not wait for it.
+    /// A three- or four-finger swipe, or a spread or pinch, from the Trackpad widget. What it does follows the computer's
+    /// own touchpad settings: the Mac's Trackpad settings (see Unix/MacGestures.cs), or on Linux the desktop's touchpad
+    /// gestures, played on a virtual touchpad (see Unix/LinuxGestures.cs). The action starts in the background: it can take
+    /// a moment and the phone's next movement should not wait for it.
     /// </summary>
     public static bool MouseGesture(string type, Action<Exception>? onFailure = null)
     {
         if (TestMouseSink is not null) { TestMouseSink(new MouseCall(type, 0, 0, 0)); return true; }
+        if (OperatingSystem.IsLinux()) return LinuxGestures.Run(type, onFailure);
         if (!OperatingSystem.IsMacOS() || !MacGestures.IsGesture(type)) return false;
         // a gesture that macOS refuses (no Accessibility permission, say) is reported to the caller, which has the logger
         Task.Run(() => { try { MacGestures.Run(type); } catch (Exception ex) { onFailure?.Invoke(ex); } });
         return true;
     }
+
+    /// <summary>
+    /// Whether a gesture does something here, so the phone vibrates for one: on a Mac, and on Linux when /dev/uinput could
+    /// really be opened.
+    /// </summary>
+    public static bool GesturesWork => OperatingSystem.IsMacOS() || LinuxGestures.Available;
+
+    /// <summary>
+    /// Whether two-finger scrolling goes through a touchpad (Linux, with /dev/uinput), so the phone stops coasting by itself
+    /// and sends the fingers' own direction: the desktop's natural-scrolling setting and its coasting apply (#2313).
+    /// </summary>
+    public static bool TouchpadScrollWorks => OperatingSystem.IsLinux() && LinuxGestures.Available;
+
+    /// <summary>A two-finger scroll as touchpad scrolling; false: the caller sends wheel steps instead.</summary>
+    public static bool TouchpadScroll(int dx, int dy)
+    {
+        if (TestMouseSink is not null) { TestMouseSink(new MouseCall("fingerScroll", dx, dy, 0)); return true; }
+        return OperatingSystem.IsLinux() && LinuxGestures.Scroll(dx, dy);
+    }
+
+    /// <summary>
+    /// The Trackpad is in use: Linux makes its virtual touchpad ahead of a gesture and keeps it. <paramref name="byRequest"/>:
+    /// the input came by HTTP request (USB), not over the Trackpad's socket.
+    /// </summary>
+    public static void TrackpadUsed(bool byRequest)
+    {
+        if (TestMouseSink is null) LinuxGestures.Touch(byRequest);
+    }
+
+    /// <summary>The last Trackpad socket closed: Linux removes its virtual touchpad.</summary>
+    public static void TrackpadClosed() => LinuxGestures.SessionClosed();
+
+    /// <summary>The agent stops: Linux removes its virtual touchpad, lifting the fingers of a gesture under way.</summary>
+    public static void TrackpadStopping() => LinuxGestures.Stop();
 
 #endif
 }

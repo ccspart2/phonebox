@@ -77,6 +77,10 @@
   "codexBar": { "providers": ["claude", "codex", "antigravity", "grok", "vibe"], "codexLiveQuota": false, "grokCliQuota": false, "extraCodexHomes": [] },
   // llama-swap (the local LLM router) stats on the phone: its address (empty = off) and the poll interval in seconds
   "llamaSwap": { "url": "", "refreshSeconds": 60 },
+  // Basalt (the local inference engine behind basalt-hub) on the phone: its address (empty = off; the widget
+  // shows the engine's status and nothing else), the API key its /v1 and /metrics endpoints require
+  // (write-only, like the Ollama key) and the poll interval in seconds
+  "basalt": { "url": "", "apiKey": null, "refreshSeconds": 30 },
   // Corsair headsets, mice and keyboards, AULA / AJAZZ wireless keyboards and VGN wireless mice on their 2.4 GHz
   // dongle, and Logitech mice, keyboards and headsets on the Device batteries widget (Windows; off by default): the
   // agent asks their USB receiver, cable or dongle for the battery level. Settings > General > Device batteries
@@ -85,7 +89,7 @@
   // background service on 127.0.0.1. Off by default: set "phoneApprovals": true (or Settings › General) to let
   // the phone answer. "shareSessionTitles" puts the session titles on the phone too.
   // "shareConversation" lets the phone read recent messages from that same local service (off by default).
-  "opencode": { "phoneApprovals": false, "sessions": false, "timeoutSec": 90, "alwaysCountdownSec": 10, "watchWsl": false, "shareSessionTitles": false, "shareConversation": false },
+  "opencode": { "phoneApprovals": false, "sessions": false, "timeoutSec": 90, "alwaysCountdownSec": 10, "watchWsl": false, "shareSessionTitles": false, "shareConversation": false, "chat": false },
   "stocks": [],
   // WorkBuddy task progress and change summaries (off by default). "showProgress" is the outer switch: while it is off
   // the tasks and changes-index folders are not read at all. "shareSessionTitles" is the inner one, and only its text:
@@ -100,6 +104,10 @@
   // default: spending is yours alone. Task-usage transcript reads need both this and "sessions" on; while
   // either is off those reads stop, but session discovery may still read transcript tails while "sessions" is on.
   "workBuddy": { "sessions": false, "showProgress": false, "shareSessionTitles": false, "showUsage": false, "phoneApprovals": false, "answerElicitations": false, "onlyWhenAway": false, "timeoutSec": 90, "alwaysAllow": false, "alwaysCountdownSec": 10, "progressDetail": "off" },
+  // DeepSeek Harness approval prompts on the phone via the DSH phone-bridge plugin (off by default); "sessions"
+  // lists its own sessions, "shareSessionTitles" their titles (DSH draws them from the first prompt), and "home"
+  // names the DSH home whose profiles and sessions are read (empty = DSH_HOME, else ~/.dsh)
+  "dsh": { "phoneApprovals": false, "onlyWhenAway": false, "timeoutSec": 90, "sessions": false, "shareSessionTitles": false, "home": "" },
   // App console widget (Windows): keys and dial bindings per app, matched by the focused window's process name.
   // "gameMode" (off) sends the keys as hardware scan codes, for games that ignore ordinary key events (#1647)
   "console": { "profiles": [], "gameMode": false },
@@ -132,6 +140,12 @@
   // Kimi for Coding quotas: paste a Kimi Code API key (kimi.com) in Settings > General > AI quotas & CodexBar,
   // write-only there; without one the agent uses the KIMI_CODE_API_KEY environment variable
   "kimi": { "apiKey": null },
+  // StepFun Step Plan quotas: paste a StepFun API key in Settings > General > AI quotas & CodexBar,
+  // write-only there; without one the agent uses the STEP_API_KEY environment variable
+  "stepfun": { "apiKey": null },
+  // NaN Builders quotas: paste a NaN Builders API key in Settings > General > AI quotas & CodexBar,
+  // write-only there; without one the agent uses the NAN_API_KEY environment variable
+  "nan": { "apiKey": null },
   // MQTT broker (off by default; Settings › General › MQTT, see docs/MQTT.md). The agent connects, the phone never sees any of it.
   // "transport" is "tcp" or "websocket" (then "webSocketPath"). A broker with its own certificate is trusted only through "caFile" or
   // "pinnedFingerprint" (SHA-256); there is no way to skip the check. "password" is write-only in Settings. "willRetain" stays off
@@ -195,7 +209,7 @@
 
   // Clock seconds, return to the first page after N idle seconds (0 = never), vibrate on session events, a message when a session finishes,
   // switch pages with the phone's volume keys
-  "display": { "eInk": false, "fontStyle": "system", "noShadows": false, "widgetFill": 100, "approvalTextSize": 100, "toastTextSize": 100, "toastSize": 100, "toastBackground": "", "toastTextColor": "", "showSeconds": true, "newYearShow": true, "weekStart": "monday", "networkSpeedUnit": "bytes", "idleReturnSec": 90, "vibrate": true, "confirmHighRiskSecondTap": true, "otherPcsAsking": false, "finishVibrationPattern": "default", "finishVibrationStrength": "default", "finishToast": true, "finishToastSec": 3, "finishStyle": "banner", "finishSound": false, "approvalSound": false, "notifySound": false, "tapSound": false, "finishTone": "rising", "approvalTone": "beeps", "notifyTone": "beeps", "finishSoundVolume": 70, "volumeKeys": true, "pixelShift": false, "pixelShiftDistance": 2, "controlsTop": false, "minimizeButton": false, "controlsSide": "none", "tabletRows": false, "phoneCardEdit": false, "pageBar": "dots", "pageBarSide": "bottom", "pageAnimation": "slide", "pageSwipe": "normal", "ringPages": false, "pageEdgesCutout": false, "idleDimMin": 0, "nightWhenUnreachable": false, "unreachableNightDelayMin": 5, "wakeOnUnlock": false, "lockPhoneWithShortcut": false, "language": "auto", "wallpaper": { "dim": 45, "blur": 0 }, "customFontWeights": null, "standby": "off", "standbyGraceSec": 30, "rotationEnabled": false, "rotationSec": 15, "rotationPages": null, "rotationPageSec": null },
+  "display": { "eInk": false, "fontStyle": "system", "noShadows": false, "widgetFill": 100, "approvalTextSize": 100, "toastTextSize": 100, "toastSize": 100, "toastBackground": "", "toastTextColor": "", "showSeconds": true, "computerTimeZone": false, "newYearShow": true, "weekStart": "monday", "networkSpeedUnit": "bytes", "idleReturnSec": 90, "vibrate": true, "confirmHighRiskSecondTap": true, "otherPcsAsking": false, "finishVibrationPattern": "default", "finishVibrationStrength": "default", "finishToast": true, "finishToastSec": 3, "finishStyle": "banner", "finishSound": false, "approvalSound": false, "notifySound": false, "notifySpeak": false, "tapSound": false, "finishTone": "rising", "approvalTone": "beeps", "notifyTone": "beeps", "finishSoundVolume": 70, "volumeKeys": true, "pixelShift": false, "pixelShiftDistance": 2, "controlsTop": false, "minimizeButton": false, "controlsSide": "none", "tabletRows": false, "phoneCardEdit": false, "pageBar": "dots", "pageBarSide": "bottom", "pageAnimation": "slide", "pageSwipe": "normal", "ringPages": false, "vibratePageWrap": true, "pageEdgesCutout": false, "idleDimMin": 0, "nightWhenUnreachable": false, "unreachableNightDelayMin": 5, "wakeOnUnlock": false, "callScreen": false, "lockPhoneWithShortcut": false, "language": "auto", "wallpaper": { "dim": 45, "blur": 0 }, "customFontWeights": null, "standby": "off", "standbyGraceSec": 30, "rotationEnabled": false, "rotationSec": 15, "rotationPages": null, "rotationPageSec": null },
 
   // Plex music control (Caldera Amp or another Plex Companion player): the server address and token, and the player address.
   // None of these go to the phone; the token is sent only to the server, never to the player.

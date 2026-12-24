@@ -39,6 +39,8 @@ public sealed record QuotaProvider(string Id, string Name, string Plan, IReadOnl
 ///  - Z.ai: api.z.ai/api/monitor/usage/quota/limit with the API key in ZAI_API_KEY, only while a page shows Z.ai quotas.
 ///  - MiniMax: the Token Plan usage endpoint of the key's own site (MINIMAX_API_KEY, or MINIMAX_CN_API_KEY for the
 ///    China site), only while a page shows MiniMax quotas.
+///  - StepFun: api.stepfun.com/step_plan/v1/usage with the API key in STEP_API_KEY, only while a page shows StepFun quotas.
+///  - NaN Builders: api.nan.builders/v1/usage with the API key in NAN_API_KEY, only while a page shows NaN Builders quotas.
 ///  - Command Code: the account summary the Command Code app keeps on this computer (Windows:
 ///    %APPDATA%\Command Code\app-state.json, macOS: ~/Library/Application Support/Command Code\app-state.json), read as the app
 ///    wrote it: no request, no key, nothing sent anywhere.
@@ -225,6 +227,9 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     /// <summary>Time all connect attempts of one request may use together; the request itself times out after 15 s.</summary>
     internal static readonly TimeSpan ConnectBudget = TimeSpan.FromSeconds(10);
 
+    /// <summary>What each address gets even when the budget is used up: a computer that was asleep or very busy tries them all.</summary>
+    private static readonly TimeSpan ShortestAttempt = TimeSpan.FromMilliseconds(250);
+
     internal static async ValueTask<Stream> ConnectIpv4First(DnsEndPoint endpoint, CancellationToken ct)
     {
         var addresses = await Dns.GetHostAddressesAsync(endpoint.Host, ct);
@@ -244,8 +249,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         Exception? last = null;
         for (var i = 0; i < ordered.Count; i++)
         {
+            if (ct.IsCancellationRequested) break;
             var left = budget - clock.Elapsed;
-            if (left <= TimeSpan.Zero) break;
             var ip = ordered[i];
             var socket = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
             var handedOver = false;
@@ -256,7 +261,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 // fires a moment late on a busy machine, and those moments must not add up to the whole budget before the
                 // address that works is tried.
                 var share = left / (ordered.Count - i);
-                attempt.CancelAfter(i < ordered.Count - 1 ? share * 0.9 : share);
+                if (i < ordered.Count - 1) share *= 0.9;
+                attempt.CancelAfter(share > ShortestAttempt ? share : ShortestAttempt);
                 await connect(socket, new IPEndPoint(ip, port), attempt.Token);
                 var stream = new NetworkStream(socket, ownsSocket: true);
                 handedOver = true;
@@ -347,7 +353,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     internal IReadOnlyList<QuotaProvider> Snapshot(long now)
     {
         var external = _external;
-        var core = new[] { "claude", "codex", "antigravity", "grok", "ollama", "vibe", "zai", "minimax", "opencodego", "kimi", "commandcode", "cline", "kiro", CopilotId }
+        var core = new[] { "claude", "codex", "antigravity", "grok", "ollama", "vibe", "zai", "minimax", "opencodego", "kimi", "stepfun", "nan", "commandcode", "cline", "kiro", CopilotId }
             .Select(id => id switch
             {
                 "codex" => CodexSnapshot(now, external.FirstOrDefault(p => p.Id == id)),
@@ -362,6 +368,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 // the same rule as Ollama and Grok: a reading with a window is a good reading
                 "opencodego" => GrokSelect(_openCodeGo, external.FirstOrDefault(p => p.Id == id), now),
                 "kimi" => GrokSelect(IsKimiEnabled() ? _kimi : null, external.FirstOrDefault(p => p.Id == id), now),
+                "stepfun" => GrokSelect(IsStepFunEnabled() ? _stepfun : null, external.FirstOrDefault(p => p.Id == id), now),
+                "nan" => GrokSelect(IsNanEnabled() ? _nan : null, external.FirstOrDefault(p => p.Id == id), now),
                 "commandcode" => GrokSelect(_commandCode, external.FirstOrDefault(p => p.Id == id), now),
                 // a balance with no windows is a good reading, like Ollama and Grok
                 "cline" => GrokSelect(IsClineEnabled() ? _cline : null, external.FirstOrDefault(p => p.Id == id), now),
@@ -373,7 +381,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             })
             .OfType<QuotaProvider>();
         var extra = external
-            .Where(p => p.Id is not ("claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "zai" or "minimax" or "opencodego" or "kimi" or "commandcode" or "cline" or "kiro" or CopilotId))
+            .Where(p => p.Id is not ("claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "zai" or "minimax" or "opencodego" or "kimi" or "stepfun" or "nan" or "commandcode" or "cline" or "kiro" or CopilotId))
             .Select(p => CodexBar.Select(null, p, now))
             .OfType<QuotaProvider>();
         // an extra account's card takes the 5-hour and weekly figures Claude Code last gave its status line when they are
@@ -658,6 +666,12 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             try { await KimiTickAsync(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex) { log.LogWarning("kimi quota: {Msg}", ex.Message); }
+            try { await StepFunTickAsync(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex) { log.LogWarning("stepfun quota: {Msg}", ex.Message); }
+            try { await NanTickAsync(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex) { log.LogWarning("nan quota: {Msg}", ex.Message); }
             try { await ExtraAccountsTickAsync(config?.Get().QuotaAccounts ?? [], DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex) { log.LogWarning("quota: {Msg}", ex.Message); }
@@ -958,7 +972,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                     CodexSessionsRoot = Path.Combine(home, "sessions"),
                 });
             }
-            x.Monitor.CodexTick();
+            // a home hidden wherever it would show (#2141) is not read; its reader stays, with its live schedule
+            if (ReadsExtraCodex(h.Label)) x.Monitor.CodexTick();
             list.Add((h.Label, key, x));
         }
         _extraCodex = list;
@@ -969,8 +984,9 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     internal async Task ExtraCodexLiveTickAsync(Func<string?> findTool,
         Func<System.Diagnostics.ProcessStartInfo, CancellationToken, Task<QuotaProvider>> read, long nowTicks, CancellationToken ct, bool woken = false)
     {
-        foreach (var (_, _, x) in _extraCodex)
+        foreach (var (label, _, x) in _extraCodex)
         {
+            if (!ReadsExtraCodex(label)) continue; // its schedule waits: shown again, it is asked when due
             if (!woken && nowTicks < x.NextLive) continue;
             // a folder that isn't there says so on its card (no earlier live reading stands in): Codex is not started for it
             var missing = !Directory.Exists(x.Home);
@@ -991,7 +1007,13 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         }
     }
 
-    private IEnumerable<QuotaProvider> ExtraCodexView(long now) => _extraCodex.Select(x =>
+    /// <summary>
+    /// Whether this extra Codex home is read: always, as a quota rule may watch it with no widget showing it, unless the user
+    /// hid it and no widget shows it.
+    /// </summary>
+    private bool ReadsExtraCodex(string label) => config is null || !config.Get().HidesQuota("codex@" + label);
+
+    private IEnumerable<QuotaProvider> ExtraCodexView(long now) => _extraCodex.Where(x => ReadsExtraCodex(x.Label)).Select(x =>
     {
         var p = x.Codex.Monitor.CodexSnapshot(now) ?? Fail("codex", "Codex", "No Codex sessions in this folder");
         // the phone gets the label, never the folder or a file in it, even when a file error names one
@@ -1426,6 +1448,16 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 limits.Add(new QuotaLimit(label, pct, resets, mins > 0 ? mins * 60 : null, pct >= 95 ? "critical" : pct >= 80 ? "warning" : "normal"));
             }
 
+            // Enterprise accounts have no ordinary windows: the spend-control limit is the whole quota (#2248).
+            if (rl.TryGetProperty("individual_limit", out var il) && il.ValueKind == JsonValueKind.Object
+                && Num(il, "remaining_percent") is { } remainingPercent && Str(il, "limit") is not "unlimited")
+            {
+                var monthly = Math.Max(0, 100 - remainingPercent);
+                var monthlyResets = il.TryGetProperty("resets_at", out var ir) && ir.TryGetInt64(out var ia) ? ia * 1000 : (long?)null;
+                limits.Add(new QuotaLimit("Monthly", monthly, monthlyResets, null,
+                    monthly >= 95 ? "critical" : monthly >= 80 ? "warning" : "normal"));
+            }
+
             string? extra = null;
             if (rl.TryGetProperty("credits", out var cr) && cr.ValueKind == JsonValueKind.Object)
             {
@@ -1509,7 +1541,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         if (minIndex == 0 && lines.Length > 0) lines[0] = lines[0].TrimStart('﻿'); // the first line may be partial when reading a tail slice
         for (var i = lines.Length - 1; i >= minIndex; i--)
         {
-            if (!lines[i].Contains(needle) || !lines[i].Contains("\"primary\"")) continue;
+            if (!lines[i].Contains(needle) || !(lines[i].Contains("\"primary\"") || lines[i].Contains("\"individual_limit\""))) continue;
             try
             {
                 using var _ = JsonDocument.Parse(lines[i]);

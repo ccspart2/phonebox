@@ -24,6 +24,12 @@ test('parseFeedsInput keeps comma URLs, pipe-titled CSV/TSV rows, case-insensiti
     csvUrlSpacedName: parseFeedsInput('https://example.com/rss, My Feed'),
     csvQueryUrlQuotedName: parseFeedsInput('https://example.com/rss?format=xml,"MyFeed"'),
     csvQuotedTitle: parseFeedsInput('"Tech, Inc.",https://example.com/rss'),
+    csvSpacedQuotedTitle: parseFeedsInput('Tech, "News, Daily", https://example.com/rss'),
+    csvUrlSpacedQuotedTitle: parseFeedsInput('https://example.com/rss, "News, Daily"'),
+    csvEmptyLeadingCatQuotedTitle: parseFeedsInput(',"News, Daily",https://example.com/rss', 'Fallback'),
+    csvEscapedQuotes: parseFeedsInput('Tech, "The ""Daily"", News", https://example.com/rss'),
+    csvUnclosedQuote: parseFeedsInput('Tech, "News, https://example.com/rss'),
+    csvUnclosedLastQuote: parseFeedsInput('Tech,"News, Daily","https://example.com/rss'),
     csvQuotedPipeUrl: parseFeedsInput('"Tech | https://example.net/notes",https://example.com/rss'),
     pipeInchMark: parseFeedsInput('6" Display News | https://example.com/rss'),
     pipeStandard: parseFeedsInput('Tech | Ars Technica | https://feeds.arstechnica.com/arstechnica/index'),
@@ -54,6 +60,12 @@ test('parseFeedsInput keeps comma URLs, pipe-titled CSV/TSV rows, case-insensiti
   expect(parsed.csvUrlSpacedName).toEqual([{ name: 'My Feed', url: 'https://example.com/rss', category: '' }]);
   expect(parsed.csvQueryUrlQuotedName).toEqual([{ name: 'MyFeed', url: 'https://example.com/rss?format=xml', category: '' }]);
   expect(parsed.csvQuotedTitle).toEqual([{ name: 'Tech, Inc.', url: 'https://example.com/rss', category: '' }]);
+  expect(parsed.csvSpacedQuotedTitle).toEqual([{ name: 'News, Daily', url: 'https://example.com/rss', category: 'Tech' }]);
+  expect(parsed.csvUrlSpacedQuotedTitle).toEqual([{ name: 'News, Daily', url: 'https://example.com/rss', category: '' }]);
+  expect(parsed.csvEmptyLeadingCatQuotedTitle).toEqual([{ name: 'News, Daily', url: 'https://example.com/rss', category: 'Fallback' }]);
+  expect(parsed.csvEscapedQuotes).toEqual([{ name: 'The "Daily", News', url: 'https://example.com/rss', category: 'Tech' }]);
+  expect(parsed.csvUnclosedQuote).toEqual([{ name: 'News', url: 'https://example.com/rss', category: 'Tech' }]);
+  expect(parsed.csvUnclosedLastQuote).toEqual([{ name: 'News, Daily', url: 'https://example.com/rss', category: 'Tech' }]);
   expect(parsed.csvQuotedPipeUrl).toEqual([{ name: 'Tech | https://example.net/notes', url: 'https://example.com/rss', category: '' }]);
   expect(parsed.pipeInchMark).toEqual([{ name: '6" Display News', url: 'https://example.com/rss', category: '' }]);
   expect(parsed.pipeStandard).toEqual([{ name: 'Ars Technica', url: 'https://feeds.arstechnica.com/arstechnica/index', category: 'Tech' }]);

@@ -142,7 +142,14 @@ public sealed partial class ControlDeck : BackgroundService
         if (wantLevels) _native.WantLevels();
         // the switch is off (or no page shows meters): what a phone asked for before stops now, not after IdleMs
         else if (!LevelsAllowed()) _native.DropLevels();
-        return ByApplication(Audio());
+        return MarkHidden(ByApplication(Audio()), _config.Get().Controls.HiddenOutputs);
+    }
+
+    internal static DeckAudio MarkHidden(DeckAudio audio, IReadOnlyCollection<string>? hidden)
+    {
+        if (hidden is not { Count: > 0 }) return audio;
+        var ids = new HashSet<string>(hidden, StringComparer.Ordinal);
+        return audio with { Devices = audio.Devices.Select(d => d.Direction == "output" && ids.Contains(d.Id) ? d with { Hidden = true } : d).ToArray() };
     }
 
     /// <summary>The application streams as the phone sees them: one per application ("application:&lt;key&gt;"), with

@@ -152,7 +152,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.mail.add": "＋ Añadir una cuenta",
       "s.mail.name": "Nombre",
       "s.mail.host": "Servidor IMAP",
-      "s.mail.username": "Usuario",
+      "s.mail.username": "Nombre de usuario",
       "s.mail.password": "Contraseña (de aplicación)",
       "s.mail.folders": "Carpetas (separadas por comas, INBOX si está vacío)",
       "s.mail.startTls": "STARTTLS (puerto 143)",

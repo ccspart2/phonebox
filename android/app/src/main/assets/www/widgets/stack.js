@@ -223,6 +223,7 @@ W.stack = {
         d.classList.toggle('on', idx === currentIndex);
       });
       dots.hidden = count < 2;
+      box.classList.toggle('has-dots', count >= 2); // the cards leave the dots their own room (#2276, style.css)
     }
 
     function setAttention(child, on) {

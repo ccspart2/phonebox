@@ -71,6 +71,46 @@ for (const stalledFile of ['compat.js', 'cq-units.js', 'grid.js']) {
   });
 }
 
+test('recovery reads packaged scripts at most one folder below widgets/ (#2261)', async ({ page }) => {
+  const root = 'http://appassets.androidplatform.net/assets/www/';
+  await page.addInitScript(() => { window.Android = {}; });
+  let main = '';
+  const reads = [];
+  await page.route('**/*', (route) => {
+    const req = route.request(), file = req.url().slice(root.length);
+    if (file === 'index.html') return route.fulfill({ path: require('path').join(__dirname, '../../android/app/src/main/assets/www/index.html') });
+    if (req.resourceType() === 'fetch') {
+      reads.push(req.url());
+      return route.fulfill({ contentType: 'text/javascript', body: file === 'main.js' ? main : '' });
+    }
+    return route.fulfill({ body: '' });
+  });
+  await page.goto(root + 'index.html');
+  const recover = (spec) => {
+    main = `import '${spec}';\n`;
+    return page.evaluate(() => window.__pbRecover().then(() => 'read', (e) => e.message));
+  };
+  for (const spec of ['./grid.js', './widgets/basic.js', './widgets/numpad/widget.js']) {
+    expect(await recover(spec), spec).toBe('read');
+    expect(reads).toContain(new URL(spec, root).href);
+  }
+  reads.length = 0;
+  for (const spec of ['./widgets/numpad/more/widget.js', './other/widget.js', './widgets/a.b/widget.js']) {
+    expect(await recover(spec), spec).toBe('Bad panel asset');
+  }
+  // a script tag's path reaches the check as written, an import's is resolved first
+  for (const src of ['widgets/../grid.js', 'widgets/numpad/../basic.js', '../grid.js']) {
+    await page.evaluate((src) => {
+      const el = document.createElement('script');
+      el.id = 'bad'; el.defer = true; el.setAttribute('src', src);
+      document.head.append(el);
+    }, src);
+    expect(await recover('./main.js'), src).toBe('Bad panel asset');
+    await page.evaluate(() => document.getElementById('bad').remove());
+  }
+  expect([...new Set(reads)]).toEqual([root + 'main.js']);
+});
+
 const FAIL = /the panel did not finish booting/;
 
 test('recent execution postpones recovery and renewed progress cancels takeover', async ({ page }) => {

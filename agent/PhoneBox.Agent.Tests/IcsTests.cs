@@ -122,6 +122,16 @@ public class IcsTests
     }
 
     [Theory]
+    [InlineData("DTSTART:20261109T100000Z", 10)]
+    [InlineData("DTSTART;TZID=America/New_York:20261109T200000", 25)] // 20:00 in New York is already the next day in UTC
+    public void UntilAsADateIncludesThatDay(string start, int firstHour)
+    {
+        // Google Calendar writes some timed events with a plain date here: that day is the last one
+        var events = Ics.Parse(Cal($"UID:u\n{start}\nRRULE:FREQ=DAILY;UNTIL=20261111\nSUMMARY:Until"), From, To);
+        Assert.Equal([From.AddHours(firstHour), From.AddDays(1).AddHours(firstHour), From.AddDays(2).AddHours(firstHour)], events.Select(e => Utc(e.Start)));
+    }
+
+    [Theory]
     [InlineData("FREQ=WEEKLY;BYDAY=MO,WE;COUNT=3", false)]
     [InlineData("freq=weekly;byday=mo,we;count=3", false)]
     [InlineData("FrEq=Weekly;ByDaY=Mo,wE;COUNT=3", true)]

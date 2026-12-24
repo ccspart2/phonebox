@@ -59,6 +59,19 @@ object BridgePrefs {
         if (on) PhoneNotificationListener.seedBadges() else AppBadges.clear()
     }
 
+    /**
+     * Open an app's call screen when it rings while the panel is in front ([CallScreen], #2112). Set by the panel from the
+     * computer's Kiosk settings. Needs the notification listener, so it also keeps that listener enabled. Off by default.
+     */
+    fun callScreenEnabled(context: Context): Boolean = prefs(context).getBoolean("callScreen", false)
+
+    fun setCallScreenEnabled(context: Context, on: Boolean) {
+        if (callScreenEnabled(context) == on) return // the panel sends it at every config load
+        prefs(context).edit().putBoolean("callScreen", on).apply()
+        BridgeEntryPoints.update(context)
+        if (on) PhoneNotificationListener.seedCallScreen() else CallScreen.clear()
+    }
+
     /** The user-selected phone media player package (stays pinned until unpinned or another is picked), or "". */
     fun phoneMediaPlayer(context: Context): String = prefs(context).getString("phoneMediaPlayer", "").orEmpty()
 

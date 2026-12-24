@@ -311,7 +311,8 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             case "goto" when !string.IsNullOrWhiteSpace(r.Page):
                 push.Emit("goto", JsonSerializer.SerializeToElement(new
                 {
-                    page = r.Page, rule = r.Id, hold = r.WhileActive, name = r.Name.Length > 0 ? r.Name : null,
+                    // Test has no RuleState, so there is no matching release for a held page.
+                    page = r.Page, rule = r.Id, hold = state is not null && r.WhileActive, name = r.Name.Length > 0 ? r.Name : null,
                     detail = r.HasDiscordEvent() ? "" : detail, priority = r.Priority, countdown = r.CountdownSec,
                 }));
                 break;

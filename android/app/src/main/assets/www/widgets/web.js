@@ -30,7 +30,7 @@ W.hackernews = {
           data = { at: Date.now(), data: items.filter(Boolean).map((i) => ({ t: i.title, u: i.url, s: i.score, c: i.descendants || 0 })) };
           store.set('nc:' + key, data);
         }
-        box.querySelector('.w-sub').textContent = ago(data.at);
+        box.querySelector('.w-sub').textContent = ago(data.at, Date.now());
         const n = Math.max(1, Math.floor((box.clientHeight - 30) / 33));
         list.replaceChildren(...data.data.slice(0, n).map((s, i) => {
           let host = '';

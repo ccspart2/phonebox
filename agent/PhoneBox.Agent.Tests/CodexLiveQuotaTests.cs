@@ -38,6 +38,37 @@ public sealed class CodexLiveQuotaTests
         }, secondary => Assert.Equal("Weekly", secondary.Label));
     }
 
+    [Fact]
+    public void AnIndividualLimitAloneIsAMonthlyLimit()
+    {
+        // Enterprise accounts report a spend-control limit and no ordinary windows (#2248)
+        var quota = Parse("""{"rateLimits":{"primary":null,"individualLimit":{"unit":"credits","limit":"35.00","used":"0.35","remainingPercent":99,"resetsAt":4102444800},"planType":"enterprise"}}""");
+        var limit = Assert.Single(quota.Limits);
+        Assert.Equal("Monthly", limit.Label);
+        Assert.Equal(1, limit.Percent);
+        Assert.Equal(4102444800000, limit.ResetsAt);
+        Assert.Null(limit.WindowSec);
+        Assert.Equal("normal", limit.Severity);
+    }
+
+    [Fact]
+    public void AnIndividualLimitJoinsTheOrdinaryWindows()
+    {
+        var quota = Parse("""{"rateLimits":{"primary":{"usedPercent":10,"windowDurationMins":300,"resetsAt":4102444800},"individualLimit":{"unit":"credits","limit":"35.00","used":"35.00","remainingPercent":0,"resetsAt":4102444800}}}""");
+        Assert.Equal(2, quota.Limits.Count);
+        Assert.Equal("Monthly", quota.Limits[1].Label);
+        Assert.Equal(100, quota.Limits[1].Percent);
+        Assert.Equal("critical", quota.Limits[1].Severity);
+        Assert.StartsWith("Limit reached", quota.Extra);
+    }
+
+    [Fact]
+    public void AnUnlimitedIndividualLimitIsNotAMeasuredLimit()
+    {
+        // "unlimited" caps carry remainingPercent 100 for compatibility; Codex ignores them for display
+        Assert.Throws<JsonException>(() => Parse("""{"rateLimits":{"primary":null,"secondary":null,"individualLimit":{"unit":"credits","limit":"unlimited","used":"0","remainingPercent":100,"resetsAt":4102444800}}}"""));
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("{\"rateLimits\":{\"primary\":{}}}")]

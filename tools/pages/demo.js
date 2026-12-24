@@ -68,7 +68,7 @@
       deviceSerial: null, adbPath: null,
       weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
       night: { enabled: false, start: '00:30', end: '07:30', brightness: 0.02 },
-      display: { appearance: null, showSeconds: true, newYearShow: true, hour12: false, idleReturnSec: 0, vibrate: true, confirmHighRiskSecondTap: true, otherPcsAsking: false, volumeKeys: true, orientation: 'landscape', theme: 'default', eInk: false, accent: '#2dd4bf',
+      display: { appearance: null, showSeconds: true, computerTimeZone: false, newYearShow: true, hour12: false, idleReturnSec: 0, vibrate: true, confirmHighRiskSecondTap: true, otherPcsAsking: false, volumeKeys: true, orientation: 'landscape', theme: 'default', eInk: false, accent: '#2dd4bf',
         pixelShift: false, idleDimMin: 0,
         artTint: true, autoBrightness: false, nightWhenDark: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, pin: false, homeScreen: false, keepAwake: true, openOnConnect: true, followComputerLock: false,
         homePage: null, switchCountdownSec: 3, touchGraceSec: 20, minDwellSec: 15, holdMaxMin: 30 },
@@ -78,6 +78,7 @@
       antigravity: { sessions: false, shareSessionTitles: false },
        hermes: { sessions: false, shareSessionTitles: false, office: true, shareTaskTitles: true },
       opencode: { phoneApprovals: false, sessions: false, timeoutSec: 90, onlyWhenAway: false, alwaysCountdownSec: 10, watchWsl: false, shareSessionTitles: false },
+      dsh: { phoneApprovals: false, onlyWhenAway: false, timeoutSec: 90, sessions: false, shareSessionTitles: false, home: '' },
       pages: PAGES.filter((id) => byId[id]).map((id) => {
         const t = byId[id], seen = {};
         // like the editor's pick() (settings.html defaultOptions): a template lists only what differs from the
@@ -225,7 +226,8 @@
       // iconRev / iconUpload: the agent sets them when a shortcut has a picture (and when the user uploaded it). The demo
       // has no uploads and serves no /agent/api/shortcuts/icon, so a config that sets them also needs that image mocked
       // (see button-cover.spec.js); without one the key keeps its emoji.
-      shortcuts: (c.shortcuts || []).map(({ id, label, icon, color, toggle, cmd, longPress, subPage, subPageHold, cycle, iconRev, iconUpload, iconSize, iconStyle }) => ({ id, label, icon, color, iconStyle: typeof iconStyle === 'string' && iconStyle.trim().toLowerCase() === 'tile' ? 'tile' : undefined, iconSize: typeof iconSize === 'string' && ['m', 'l', 'max'].includes(iconSize.trim().toLowerCase()) ? iconSize.trim().toLowerCase() : undefined, toggle: !!toggle || cmd === 'builtin:mute', cycle: cmd === 'builtin:cycle' && (cycle || []).length > 0, subPage: (c.pages || []).some((p) => p.id === subPage && p.enabled !== false) ? subPage : undefined, subPageHold: !!subPageHold, hold: !!longPress && longPress !== id && (c.shortcuts || []).some((x) => x.id === longPress), iconRev: iconRev ?? null, iconUpload: iconUpload === true })),
+      shortcuts: (c.shortcuts || []).map(({ id, label, icon, color, toggle, cmd, longPress, subPage, subPageHold, folder, folderKeepOpen, cycle, iconRev, iconUpload, iconSize, iconStyle }) => ({ id, label, icon, color, iconStyle: typeof iconStyle === 'string' && iconStyle.trim().toLowerCase() === 'tile' ? 'tile' : undefined, iconSize: typeof iconSize === 'string' && ['m', 'l', 'max'].includes(iconSize.trim().toLowerCase()) ? iconSize.trim().toLowerCase() : undefined, toggle: !!toggle || cmd === 'builtin:mute', cycle: cmd === 'builtin:cycle' && (cycle || []).length > 0, subPage: (c.pages || []).some((p) => p.id === subPage && p.enabled !== false) ? subPage : undefined, subPageHold: !!subPageHold,
+        folder: Array.isArray(folder) ? [...new Set(folder.map((x) => String(x).trim()))].filter((x) => (c.shortcuts || []).some((s) => s.id === x && !Array.isArray(s.folder))).slice(0, 60) : undefined, folderKeepOpen: !!folderKeepOpen, hold: !!longPress && longPress !== id && (c.shortcuts || []).some((x) => x.id === longPress), iconRev: iconRev ?? null, iconUpload: iconUpload === true })),
       rules: (c.rules || []).map(({ id, name, enabled, when }) => ({ id, name, enabled: enabled !== false, when })),
       // like AgentConfig.ToPublic: each camera's rate, and whether it is this computer's screen or desktop; never its name or address
       cameras: (c.cameras?.sources || []).map((s) => ({ id: s.id, fps: s.fps || 5, screen: s.kind === 'desktop' || s.kind === 'tab', desktop: s.kind === 'desktop' })),
@@ -240,7 +242,7 @@
       // like AgentConfig.ToPublic: the WorkBuddy switches as booleans, so the phone can follow them (the paths and
       // timeouts stay with the agent). showProgress is the switch the sessions widget's light sits behind.
       ...(c.workBuddy ? { workBuddy: { phoneApprovals: !!c.workBuddy.phoneApprovals, sessions: !!c.workBuddy.sessions,
-        onlyWhenAway: !!c.workBuddy.onlyWhenAway, showProgress: !!c.workBuddy.showProgress,
+        onlyWhenAway: !!c.workBuddy.onlyWhenAway, showProgress: !!c.workBuddy.showProgress, showUsage: !!c.workBuddy.showUsage,
         alwaysCountdownSec: c.workBuddy.alwaysCountdownSec ?? 10 } } : {}),
       // like the agent: the Home Assistant address (never the token), only while a page has a Home Assistant dashboard widget
       homeAssistant: (c.pages || []).some((p) => (p.widgets || []).some((w) => w.type === 'hadash' || (w.type === 'stack' && (w.options?.widgets || []).some((x) => x.type === 'hadash')))) ? // like the agent: also a Smart Stack card
@@ -343,7 +345,7 @@
   function state(since) {
     const [title, artist, album, dur] = TRACKS[player.track];
     return {
-      update: window.__demoUpdate || null, ts: now(), host: 'DESK-PC', os: window.__demoOs || 'windows', phoneMic: window.__demoPhoneMic || null, cfgVersion: cfgVersion(), pushVersion, ...(window.__demoNoAgentVersion ? {} : { agentVersion: '__demoAgentVersion' in window ? window.__demoAgentVersion : VERSION }), evSeq: seq, rules: ['music'], rulesPaused: rulesPaused > now() ? rulesPaused : null,
+      update: window.__demoUpdate || null, ts: now() + (window.__demoClockSkew || 0), ...('__demoUtcOffset' in window ? { utcOffset: window.__demoUtcOffset, utcOffsetNext: window.__demoUtcOffsetNext || null } : {}), host: 'DESK-PC', os: window.__demoOs || 'windows', ...('__demoGestures' in window ? { gestures: window.__demoGestures } : {}), ...('__demoTouchpadScroll' in window ? { touchpadScroll: window.__demoTouchpadScroll } : {}), phoneMic: window.__demoPhoneMic || null, cfgVersion: cfgVersion(), pushVersion, ...(window.__demoNoAgentVersion ? {} : { agentVersion: '__demoAgentVersion' in window ? window.__demoAgentVersion : VERSION }), evSeq: seq, rules: ['music'], rulesPaused: rulesPaused > now() ? rulesPaused : null,
       events: since == null ? [] : events.filter((e) => e.seq > since),
       pc: {
         cpu: Math.max(1, wave(37, 8, 46, 0, 6)), cpuName: 'AMD Ryzen 9 7950X 16-Core Processor', cpuTemp: wave(60, 52, 68), cpuPower: wave(41, 38, 96, 2, 4),
@@ -539,6 +541,7 @@
         s(1, 'claude', 'api-gateway', 'busy', 4), s(2, 'claude', 'docs-site', 'waiting', 2, 'approve a file edit'), s(3, 'codex', 'mobile-app', 'busy', 11),
         s(4, 'claude', 'infra', 'shell', 1), s(5, 'claude', 'blog-engine', 'idle', 38), s(6, 'codex', 'data-pipeline', 'idle', 74), s(7, 'claude', 'design-system', 'idle', 125),
         s(8, 'cursor', 'phonebox', 'busy', 3), s(9, 'cursor', 'fueltrack', 'idle', 1), s(10, 'antigravity', 'phonebox', 'busy', 2), s(11, 'grok', 'desk-widget', 'busy', 6),
+        { ...s(16, 'dsh', 'phonebox', 'busy', 2), title: 'Fix the build', model: 'deepseek-flash', effort: 'high', totalTokens: 30800, inputTokens: 15400, outputTokens: 246, cachedInputTokens: 15100, reasoningTokens: 0, contextWindow: 256000, lastTool: 'pwsh' },
         wb(12, 'workbuddy-host', 'completed', 5, 'completed'), wb(13, 'night-build', 'failed', 22, 'failed'),
         wb(14, 'lost-feed', 'unknown', 4, null, true)],
       github: { user: 'octocat', notifications: 7, error: null, updatedAt: n - 90e3,
@@ -723,7 +726,10 @@
       : deck.audio;
     const platform = window.__demoOs || deck.platform;
     const canRouteApplications = platform === 'windows' || (platform === 'linux' && !!window.__demoPulse && deckAudio.available);
-    return { ...deck, platform, audio: deckAudio, canRouteApplications, allowListening: !!controls.allowListening, allowPower: !!controls.allowPower,
+    // ControlDeck.MarkHidden
+    const hidden = Array.isArray(controls.hiddenOutputs) ? controls.hiddenOutputs : [];
+    const shownAudio = { ...deckAudio, devices: deckAudio.devices.map(d => (d.direction === 'output' && hidden.includes(d.id) ? { ...d, hidden: true } : d)) };
+    return { ...deck, platform, audio: shownAudio, canRouteApplications, allowListening: !!controls.allowListening, allowPower: !!controls.allowPower,
       // ControlDeck.Describe / DescribeShortcut: ids, labels and kinds only
       actions: (controls.actions || []).filter((a) => a.enabled !== false).map((a) => ({ id: a.id, name: a.label, kind: a.kind, state: actionState[a.id] ?? (/^(app|project|shortcut|focus)$/.test(a.kind) ? (c.shortcuts.some((x) => x.id === a.target) ? 'Ready' : 'Shortcut is missing') : null),
         available: !/^(app|project|shortcut|focus)$/.test(a.kind) || c.shortcuts.some((x) => x.id === a.target) })),
@@ -777,6 +783,8 @@
   // Jellyfin: made-up titles in the shape the agent sends them (JellyfinMonitor); ids are 32 hex digits
   const jfId = (n) => n.toString(16).padStart(32, '0');
   const JF_USERS = [{ id: jfId(0xa1), name: 'Ada' }, { id: jfId(0xa2), name: 'Linus' }];
+  // the demo's containers with a picture, and its colour
+  const UNRAID_ICONS = { database: '#3b6ea8', downloads: '#2f8f6b', streaming: '#c98a1b', web: '#7a55b8' };
   const jfMovie = (n, title, year, progress = null) => ({ id: jfId(n), title, name: null, season: null, episode: null, year, progress, poster: jfId(n), tag: 'p' + n });
   const jfEpisode = (n, series, title, name, season, episode, progress = null) => ({ id: jfId(n), title, name, season, episode, year: null, progress, poster: jfId(series), tag: 'p' + series });
   const jfSame = (a, b) => { const u = (x) => { try { const y = new URL(x); return y.origin + y.pathname.replace(/\/+$/, ''); } catch (_) { return ''; } }; return u(a) === u(b); };
@@ -1431,6 +1439,12 @@
         name: String(p.name || '').trim() || 'Printer', state: k.enabled === true ? 'connected' : 'off', errorKind: null,
         updated: k.enabled === true ? now() - 2000 : null, job: k.enabled === true ? jobs[i % 2] : null })) });
     }
+    // an Unraid container's picture, only for an id handed out below; the others keep their first letter
+    if (path === '/api/truenas/icon') {
+      const color = UNRAID_ICONS[String(q.get('id')).replace(/^icon-/, '')];
+      return color ? new Response(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="11" fill="${color}"/><path d="M24 11l12 7v13l-12 7-12-7V18z" fill="#fff" opacity=".9"/></svg>`,
+        { headers: { 'Content-Type': 'image/svg+xml' } }) : new Response('', { status: 404 });
+    }
     // Settings › NAS servers › Test: a server with a pinned certificate and a key that logs in
     if (path === '/api/truenas/test' && method === 'POST') return json((parse(body) || {}).type === 'unraid'
       ? { ok: true, errorKind: null, fingerprint: null, hostname: 'tower', version: '7.2.0' }
@@ -1444,7 +1458,8 @@
       const GB = 1e9, TB = 1e12, day = 86400000;
       const disk = (name, role, temp, size, more = {}) => ({ name, role, pool: role === 'pool' ? 'cache' : null, status: 'DISK_OK', healthy: true, temp, errors: 0,
         size, spinning: true, rotational: role !== 'pool', ...more });
-      const app = (name, state, healthy, autoStart = true) => ({ name, state, healthy, autoStart });
+      const app = (name, state, healthy, autoStart = true, upSec = null, stoppedSec = null, exitCode = null) => ({ name, state, healthy, autoStart, upSec, stoppedSec, exitCode,
+        icon: UNRAID_ICONS[name] ? 'icon-' + name : null });
       // Unraid: an array of three data disks and a parity disk, one of them spun down, a two-SSD cache pool and a few containers
       const unraid = (s) => !on ? { name: String(s.name || '').trim() || 'Unraid', type: 'unraid', state: 'off', errorKind: null, updated: null,
         info: null, array: null, pools: null, disks: null, notices: null, alerts: null, docker: null } : {
@@ -1457,8 +1472,8 @@
           disk('disk3', 'data', null, 8.0 * TB, { spinning: false }), disk('cache', 'pool', 41, 1.0 * TB), disk('cache2', 'pool', 43, 1.0 * TB)],
         notices: { info: 2, warning: 1, alert: 0 },
         alerts: [{ level: 'WARNING', subject: 'Disk 2 temperature', text: 'Disk 2 reached 46 °C', at: t - 5 * 3600000 }],
-        docker: [app('backup', 'EXITED', null, false), app('database', 'RUNNING', true), app('downloads', 'RUNNING', null),
-          app('streaming', 'RUNNING', true), app('photos', 'RUNNING', false), app('web', 'RUNNING', null)],
+        docker: [app('backup', 'EXITED', null, false, null, 9 * 86400, 0), app('database', 'RUNNING', true, true, 2 * 86400), app('downloads', 'RUNNING', null, true, 47 * 3600),
+          app('streaming', 'RUNNING', true, true, 2 * 86400), app('photos', 'RUNNING', false, true, 10 * 3600), app('web', 'RUNNING', null, true, 300)],
       };
       return json({ enabled: on, at: t, servers: (k.servers || []).slice(0, 4).map((s, i) => s.type === 'unraid' ? unraid(s) : !on ? { name: String(s.name || '').trim() || 'TrueNAS', type: 'truenas', state: 'off', errorKind: null, updated: null, info: null, pools: null, boot: null, live: null } : {
         name: String(s.name || '').trim() || 'TrueNAS', type: 'truenas', state: 'connected', errorKind: null, updated: t - 20000,
@@ -1969,6 +1984,20 @@
     // the Pet widget's own Claude Code hook (Settings › AI), off until installed
     if (path === '/api/pet/hook') return json({ installed: false, path: '' });
     if (path === '/api/antigravity/hook') return json({ installed: false, path: '~/.gemini/config/hooks.json' });
+    // DeepSeek Harness plugin install targets: the desktop profile and one CLI profile, toggled per profile
+    if (path === '/api/dsh/plugin') {
+      const profiles = ['desktop', 'web'];
+      const requested = q.get('profile') || 'desktop';
+      if (method === 'POST' || method === 'DELETE') {
+        if (!profiles.includes(requested)) return json({ error: 'unknown profile' }, 404);
+        store.set('pb-demo-dsh-' + requested, method === 'POST');
+      }
+      return json({ home: '~/.dsh', bundlePath: 'C:/Users/me/AppData/Local/PhoneBox/dsh-plugin', bundleReady: true, targets: profiles.map((profile) => ({
+        profile, kind: profile === 'desktop' ? 'desktop' : 'cli',
+        cli: profile === 'desktop' ? 'C:/Program Files/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd' : '/usr/local/bin/dsh',
+        installed: store.get('pb-demo-dsh-' + profile, false),
+      })) });
+    }
     if (path === '/api/codex/mcp/copy' && method === 'POST') return new Response(null, { status: 204 });
     if (path === '/api/codex/mcp/registration' || path === '/api/codex/mcp/registration/status') {
       if (path.endsWith('/registration') && (method === 'POST' || method === 'DELETE')) store.set('pb-demo-codex-mcp', method === 'POST');

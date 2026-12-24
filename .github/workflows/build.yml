@@ -123,6 +123,15 @@ jobs:
       - name: Check that every UI test ran in exactly one shard
         run: node tools/ui-tests/shard-manifest.js ui-manifests "${{ needs.ui-shards.outputs.count }}"
 
+  dsh-plugin:
+    name: DSH plugin (approval bridge)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run the bridge tests
+        working-directory: dsh-plugin
+        run: node --test test/bridge.test.mjs
+
   agent:
     name: Agent (${{ matrix.rid }})
     strategy:
@@ -176,6 +185,7 @@ jobs:
           ./tools/test-install-apk.ps1
           ./tools/test-windows-setup-phone.ps1
           ./tools/test-windows-source-publish.ps1
+          ./tools/test-windows-source-start.ps1
       - name: Unix installer regression checks with the system Bash
         if: runner.os != 'Windows'
         run: |

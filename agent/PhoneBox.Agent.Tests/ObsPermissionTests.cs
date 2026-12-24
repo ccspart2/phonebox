@@ -186,7 +186,9 @@ public sealed class ObsPermissionFixture : IAsyncDisposable
             _client.Abort();
             _peer?.Abort();
             foreach (var task in new[] { _read, _serve }) if (task is not null)
-                try { await task.WaitAsync(TimeSpan.FromSeconds(5)); } catch (OperationCanceledException) { } catch (WebSocketException) { }
+                // the Abort above can land between a loop's state check and its next receive, which then finds the socket disposed
+                try { await task.WaitAsync(TimeSpan.FromSeconds(5)); }
+                catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or ObjectDisposedException) { }
         }
         finally
         {

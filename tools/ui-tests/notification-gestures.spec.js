@@ -110,8 +110,8 @@ for (const pageSwipe of ['normal', 'long']) {
 test(`a swipe on a row does not turn the page, and a swipe on the rest of the card still does (${pageSwipe})`, async ({ page }) => {
   await openPanel(page, [
     { id: 'one', title: 'One', enabled: true, widgets: [
-      { id: 'n', type: 'note', x: 0, y: 0, w: 6, h: 6, options: { text: 'Left half' } },
-      inboxWidget({ x: 6, w: 6 }),
+      { id: 'n', type: 'note', x: 0, y: 0, w: 12, h: 3, options: { text: 'Above the list' } },
+      inboxWidget({ x: 0, y: 3, w: 12, h: 3 }),
     ] },
     { id: 'two', title: 'Two', enabled: true, widgets: [{ id: 'm', type: 'note', x: 0, y: 0, w: 12, h: 6, options: { text: 'Page two' } }] },
   ], { pageSwipe });
@@ -120,14 +120,16 @@ test(`a swipe on a row does not turn the page, and a swipe on the rest of the ca
   await expect(rows).toHaveCount(2);
   await expect.poll(() => active(page)).toBe(0);
 
-  await touchDrag(page, rows.nth(0), -200, 0);
+  await touchDrag(page, rows.nth(0), -400, 0); // half of the row's width
   await expect(rows).toHaveCount(1);
   expect(await titles(page)).toEqual(['Kept']);
   await page.waitForTimeout(400);
   expect(await active(page)).toBe(0);
 
   // the same finger movement on the note, outside the list, turns the page
-  await touchDrag(page, page.locator('.w-note').first(), -300, 0, 0.8, 24); // more, smaller steps: the long hold needs a longer pan
+  // well over half a page on top of the sixth that "long" holds back: a shorter one turns the page only when it is
+  // quick enough, which a busy runner isn't
+  await touchDrag(page, page.locator('.w-note').first(), -680, 0, 0.95, 36);
   await expect.poll(() => active(page)).toBe(1);
 });
 }

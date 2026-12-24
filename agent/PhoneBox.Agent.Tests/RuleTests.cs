@@ -411,6 +411,27 @@ public class RuleTests
         finally { dir.Delete(true); }
     }
 
+    [Theory]
+    [InlineData("discord-joined")]
+    [InlineData("always")]
+    public void TestingAHeldPageSwitchSendsOnePlainSwitch(string when)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var cfg = new ConfigStore(Path.Combine(dir.FullName, "config.json"));
+            using var push = new PushStore(Microsoft.Extensions.Logging.Abstractions.NullLogger<PushStore>.Instance, Path.Combine(dir.FullName, "data.json"));
+            using var engine = NewEngine(cfg, push);
+            var seq = push.Seq;
+            engine.Test(new RuleConfig { Id = "test", When = when, Then = "goto", Page = "home", WhileActive = true });
+            var go = Assert.Single(push.Since(seq).Where(e => e.Kind == "goto"));
+            Assert.Equal("home", go.Data!.Value.GetProperty("page").GetString());
+            Assert.False(go.Data!.Value.GetProperty("hold").GetBoolean());
+            Assert.Empty(engine.Active());
+        }
+        finally { dir.Delete(true); }
+    }
+
     [Fact]
     public void DiscordRulesConsumeEachPollOncePerRule()
     {

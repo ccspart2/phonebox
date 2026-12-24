@@ -1,5 +1,5 @@
-import { API, PANEL_HEADERS, h, haptic, t, toast } from '../main.js';
-import { W } from '../registry.js';
+import { API, PANEL_HEADERS, h, haptic, t, toast } from '../../main.js';
+import { W } from '../../registry.js';
 
 // ---------------------------------------------------------------- numpad (#909)
 // The 17 keys of a PC keypad. The phone sends a fixed key id and the widget it comes from; the agent maps the id to the
@@ -28,6 +28,7 @@ async function post(path) {
 }
 
 W.numpad = {
+  icon: '🔢',
   needs: [],
   create(box, { o, page, w }) {
     box.classList.add('np');

@@ -209,6 +209,9 @@ input[type=search] { background: var(--panel-2); border: 1px solid var(--line); 
 .canvas .cell.drop-ok { background: color-mix(in srgb, var(--accent) 38%, transparent); }
 .canvas .cell.drop-no { background: color-mix(in srgb, var(--danger) 30%, transparent); }
 .opts { display: flex; flex-wrap: wrap; gap: 6px 4px; align-items: center; }
+.opts > .quota-parent { flex-basis: 100%; margin-inline-end: 0; }
+.quota-limits { flex: 0 0 100%; display: grid; gap: 4px; padding-inline-start: 20px; min-width: 0; overflow-wrap: anywhere; }
+.quota-limits .check { white-space: normal; }
 .output-devices { flex: 1; min-width: 0; display: grid; gap: 6px; }
 .output-device { display: flex; align-items: center; justify-content: space-between; }
 .output-device .check { min-width: 0; overflow-wrap: anywhere; }
@@ -1361,6 +1364,8 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <div class="field" style="max-width:420px"><label data-i18n="s.display.timeFormat">Time format</label>
           <select data-bind="display.hour12" data-type="hour12"><option value="false" data-i18n="s.display.h24">24-hour (14:05)</option><option value="true" data-i18n="s.display.h12">12-hour (2:05 PM)</option><option value="auto" data-i18n="s.display.orientation.auto">Follow the phone</option></select></div>
         <label class="check"><input type="checkbox" data-bind="display.showSeconds"> <span data-i18n="s.display.showSeconds">Show seconds on the clock</span></label>
+        <label class="check"><input type="checkbox" data-bind="display.computerTimeZone"> <span data-i18n="s.display.computerTimeZone">Use the computer's time zone for the clocks</span></label>
+        <p class="hint" style="margin:0 0 6px;margin-inline-start:26px" data-i18n="s.display.computerTimeZoneHint">For a phone whose clock on the panel is an hour or more off. The Clock widgets, the night screen and the night hours follow it.</p>
         <label class="check"><input type="checkbox" data-bind="display.newYearShow"> <span data-i18n="s.display.newYearShow">Fireworks for one minute at midnight on 1 January</span></label>
         <label class="check"><input type="checkbox" data-bind="display.vibrate"> <span data-i18n="s.display.vibrate">Vibrate when a session finishes or needs input</span></label>
         <div class="field" style="max-width:420px">
@@ -1407,6 +1412,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <button type="button" class="btn sm" id="notifyToneUpload" aria-describedby="notifySoundLbl" onclick="$('notifyToneFile').click()" data-i18n="s.display.tone.upload">Upload</button>
           <button type="button" class="btn sm" id="notifyToneClear" hidden aria-describedby="notifySoundLbl" onclick="clearTone('notify')" data-i18n="s.display.tone.clear">Clear</button>
           <input type="file" id="notifyToneFile" hidden accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" onchange="uploadTone('notify', this)"></div>
+        <label class="check"><input type="checkbox" data-bind="display.notifySpeak"> <span data-i18n="s.display.notifySpeak">Let notifications speak</span></label>
         <label class="check"><input type="checkbox" data-bind="display.tapSound"> <span data-i18n="s.display.tapSound">Click when you tap a button or a widget</span></label>
         <div class="field" style="max-width:420px"><label data-i18n="s.display.finishSoundVolume">Sound volume (% of the phone's media volume)</label><input type="number" min="10" max="100" data-bind="display.finishSoundVolume" data-type="int"></div>
         <label class="check"><input type="checkbox" data-bind="display.volumeKeys"> <span data-i18n="s.display.volumeKeys">The phone's volume keys switch pages</span></label>
@@ -1425,6 +1431,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         </div>
         <span class="hint" data-i18n="s.display.pageBarHint">The page bar shows each page's icon and name; tap one to go there. Always shown, it takes a strip of the screen and the pages get a little smaller.</span>
         <label class="check"><input type="checkbox" data-bind="display.ringPages"> <span data-i18n="s.display.ringPages">Pages in a ring: past the last page, the first one comes in as you swipe</span></label>
+        <label class="check"><input type="checkbox" data-bind="display.vibratePageWrap"> <span data-i18n="s.display.vibratePageWrap">Vibrate on page wrap: swiping from the last page to the first, and back</span></label>
         <div class="field" style="margin:10px 0 0"><label for="displayPageSwipe" data-i18n="s.display.pageSwipe">Swipe to turn the page</label>
           <select id="displayPageSwipe" data-bind="display.pageSwipe"><option value="off" data-i18n="s.display.pageSwipe.off">Off</option><option value="short" data-i18n="s.display.pageSwipe.short">Short</option><option value="normal" data-i18n="s.display.pageSwipe.normal">Normal</option><option value="long" data-i18n="s.display.pageSwipe.long">Long</option></select>
           <span class="hint" data-i18n="s.display.pageSwipeHint">How far a finger slides sideways before the page starts to turn. Short and Long wait for a longer slide than Normal, so a tap whose finger slips stays a tap. Off: only the dots, the page bar and the volume keys turn the page.</span></div>
@@ -1476,10 +1483,11 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <p class="hint" style="margin:0 0 12px" data-i18n="s.kiosk.lead">Keep the phone on the panel. Neither needs root.</p>
         <label class="check"><input type="checkbox" data-bind="display.pin"> <span data-i18n="s.kiosk.pin">Pin the panel: Home and Recents stay on it (Android asks once; hold Back and Overview together to unpin)</span></label>
         <label class="check"><input type="checkbox" data-bind="display.homeScreen"> <span data-i18n="s.kiosk.homeScreen">Use the panel as the phone's home screen: it starts after a reboot and Home returns to it (turn off to get your launcher back)</span></label>
+        <label class="check"><input type="checkbox" data-bind="display.callScreen"> <span data-i18n="s.kiosk.callScreen">Open the call screen when an app on the phone rings: an internet call (Telegram, WhatsApp and other calling apps) opens over the panel instead of staying a notification (needs Notification access on the phone)</span></label>
         <label class="check"><input type="checkbox" data-bind="display.keepAwake"> <span data-i18n="s.kiosk.keepAwake">Keep the phone awake: turn off Android's screen saver (it starts on the charger) and keep the screen on while plugged in (set over USB)</span></label>
         <label class="check"><input type="checkbox" data-bind="display.openOnConnect"> <span data-i18n="s.kiosk.openOnConnect">Open PhoneBox when the phone is plugged in: wake the phone and bring the panel to the front whenever it connects over USB (turn off to open it yourself, for a phone you also use for app testing)</span></label>
         <label class="check"><input type="checkbox" data-bind="display.wakeOnUnlock"> <span data-i18n="s.kiosk.wakeOnUnlock">Wake and unlock: when PhoneBox opens over USB, step over a swipe-only lock screen (a PIN, pattern or password is never passed)</span></label>
-        <label class="check" id="followComputerLockOption" style="display:none"><input type="checkbox" data-bind="display.followComputerLock"> <span data-i18n="s.kiosk.followLock">Follow the computer lock: turn the phone screen off when macOS locks; wake it and open PhoneBox when macOS unlocks (ADB required; unlock phones secured by a PIN or password manually)</span></label>
+        <label class="check" id="followComputerLockOption" style="display:none"><input type="checkbox" data-bind="display.followComputerLock"> <span id="followComputerLockLabel" data-i18n="s.kiosk.followLock">Follow the computer lock: turn the phone screen off when macOS locks; wake it and open PhoneBox when macOS unlocks (ADB required; unlock phones secured by a PIN or password manually)</span></label>
         <label class="check" id="followWindowsLockOption" style="display:none"><input type="checkbox" data-bind="windowsSession.follow"> <span data-i18n="s.kiosk.followWindowsLock">Follow the computer lock, sleep and resume: turn the phone screen off when Windows locks or goes to sleep; wake it and open PhoneBox when Windows unlocks or wakes up (ADB required; only the phone chosen in Phone to use; a lock screen with a PIN, pattern or password still asks you)</span></label>
         <label class="check"><input type="checkbox" data-bind="display.lockPhoneWithShortcut"> <span data-i18n="s.kiosk.lockPhoneWithShortcut">Sleep the phone with the Lock shortcut: also turn the phone screen off whenever the Lock shortcut is run (ADB required)</span></label>
       </div>
@@ -1574,6 +1582,36 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="commandCode.shareSessionTitles"> <span data-i18n="s.commandCode.shareSessionTitles">Show Command Code session titles on the phone (Command Code writes a title for each session)</span></label>
       </div>
 
+      <div class="card" data-status="dsh.phoneApprovals,dsh.sessions" data-area="ai">
+        <h3>DeepSeek Harness</h3>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.approvals.dshHint">DSH has no hook file: install the DSH phone-bridge plugin in DSH and turn this on. The computer's own approval and the phone are asked at the same time and the first answer wins; without a phone, or with no answer, DSH asks in its own approval UI. DSH's approval request carries no command or file, so the phone shows the tool and DSH's reason only: an Allow there approves without showing what will run.</p>
+        <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;align-items:center">
+          <label for="dshPluginTarget" data-i18n="s.dsh.profile" style="min-width:92px">Install into</label>
+          <select id="dshPluginTarget" style="max-width:260px"></select>
+          <button class="btn" id="dshPluginBtn" data-i18n="s.dsh.install">Install plugin</button>
+          <span class="hint" id="dshPluginState" role="status"></span>
+        </div>
+        <p class="hint" id="dshPluginHint" style="margin:-4px 0 12px" data-i18n="s.dsh.restart">Restart DeepSeek Harness after installing or removing the plugin.</p>
+        <details id="dshManualInstall" style="margin:-4px 0 12px" hidden>
+          <summary data-i18n="s.dsh.manualSummary">Install from DSH's own Plugins page (no restart)</summary>
+          <p class="hint" style="margin:6px 0" data-i18n="s.dsh.manualSteps">In DSH open Plugins → Add plugin, paste the folder path below and install, then choose Enable now. DSH applies the bridge without a restart.</p>
+          <div class="row" style="gap:8px;align-items:center;margin-top:6px">
+            <code id="dshPluginPath" style="flex:1;min-width:0;word-break:break-all;font-size:12px"></code>
+            <button class="btn sm" id="dshPluginCopy" type="button" data-i18n="s.dsh.manualCopy">Copy path</button>
+          </div>
+        </details>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="dsh.phoneApprovals" aria-labelledby="dshAskOnPhoneLabel"><span></span></label> <span id="dshAskOnPhoneLabel" data-i18n="s.claude.askOnPhone">Ask on the phone</span></div>
+        <label class="check"><input type="checkbox" data-bind="dsh.onlyWhenAway"> <span data-i18n="s.claude.onlyWhenAway">Only when I am away from the PC (no keyboard or mouse for a minute)</span></label>
+        <div class="field" style="max-width:260px;margin-top:12px"><label data-i18n="s.approvals.dshTimeout">Seconds to answer before DSH's own approval takes over (the computer and the phone are asked at the same time; the first answer wins)</label><input type="number" min="10" max="3600" data-bind="dsh.timeoutSec" data-type="int"></div>
+        <p class="hint" style="margin:4px 0 0" data-i18n="s.approvals.dshTimeoutHint">The plugin has its own limit (timeoutMs, 80 seconds by default): a longer value here does not keep the phone able to answer past it.</p>
+        <label class="check" style="margin-top:12px"><input type="checkbox" data-bind="dsh.sessions"> <span data-i18n="s.approvals.dshSessions">Show DSH sessions on the AI sessions widget</span></label>
+        <label class="check"><input type="checkbox" data-bind="dsh.shareSessionTitles"> <span data-i18n="s.approvals.dshTitles">Show DSH session titles on the phone (DSH draws them from your first prompt)</span></label>
+        <details id="dshManualHome" style="margin-top:10px">
+          <summary data-i18n="s.approvals.dshHome">DSH home folder (empty = DSH_HOME, else ~/.dsh)</summary>
+          <div class="field" style="max-width:420px;margin-top:8px"><label data-i18n="s.approvals.dshHome">DSH home folder (empty = DSH_HOME, else ~/.dsh)</label><input type="text" data-bind="dsh.home" placeholder="C:\Users\you\.dsh"></div>
+        </details>
+      </div>
+
       <div class="card" data-status="hermes.sessions" data-area="ai">
         <h3 data-i18n="s.hermes.title">Hermes</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.hermes.hint">Show Hermes Agent on the phone (off by default). The agent reads Hermes' local SQLite stores read-only while a switch here is on: session metadata and token counters for the AI sessions widget, and per-profile state plus the kanban board for the Office widget. Stores: $HERMES_HOME/state.db (%LOCALAPPDATA%\hermes on Windows when it exists, ~/.hermes otherwise, plus one store per named profile). Messages, prompts, replies, tool arguments and task bodies are never read, stored or sent.</p>
@@ -1630,6 +1668,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <p class="hint" style="margin:0 0 12px" data-i18n="s.llamaswap.hint">Show the llama-swap router on a llama-swap widget: which models are loaded, the requests in flight with their elapsed time, requests and tokens for today, and the generation speed (off by default). Only counters, model names, the router version, the time of the last request, and the id and elapsed time of each in-flight request are sent to the phone — no prompts, requests or responses.</p>
         <div class="field" style="max-width:420px;margin-bottom:8px"><label data-i18n="s.llamaswap.url" for="llamaSwapUrl">Server address (empty = off)</label><input id="llamaSwapUrl" type="text" data-bind="llamaSwap.url" placeholder="http://127.0.0.1:8080" autocomplete="off" spellcheck="false"></div>
         <div class="field" style="max-width:420px"><label data-i18n="s.llamaswap.refresh" for="llamaSwapRefresh">Refresh every (seconds)</label><input id="llamaSwapRefresh" type="number" min="10" max="3600" data-bind="llamaSwap.refreshSeconds" data-type="int"></div>
+      </div>
+
+      <div class="card" data-area="ai">
+        <h3 data-i18n="s.basalt.title">Basalt engine</h3>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.basalt.hint">Show the local Basalt engine's status on a Basalt widget: the live decode speed, the expert map, the slot and cache pressure, the request totals and the models (off by default). The agent asks the engine over your usual PhoneBox link, USB and Wi-Fi alike, and only while a widget shows it. The API key stays on this computer.</p>
+        <div class="field" style="max-width:420px;margin-bottom:8px"><label for="basaltUrl" data-i18n="s.basalt.url">Server address (empty = off)</label><input id="basaltUrl" type="text" data-bind="basalt.url" placeholder="http://127.0.0.1:8080" autocomplete="off" spellcheck="false"></div>
+        <div class="field" style="max-width:420px;margin-bottom:8px"><label for="basaltKey" data-i18n="s.basalt.key">API key (the engine's, for its /v1 and /metrics endpoints)</label><input id="basaltKey" type="password" autocomplete="new-password" spellcheck="false"><button class="btn sm" id="basaltKeyRemove" hidden data-i18n="s.basalt.keyRemove">Remove the saved key</button></div>
+        <div class="field" style="max-width:420px"><label for="basaltRefresh" data-i18n="s.basalt.refresh">Refresh every (seconds)</label><input id="basaltRefresh" type="number" min="10" max="3600" data-bind="basalt.refreshSeconds" data-type="int"></div>
       </div>
 
       <div class="card" data-area="ai">
@@ -1720,6 +1766,7 @@ codex</pre>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="opencode.sessions"><span></span></label> <span data-i18n="s.opencode.sessions">Show OpenCode sessions</span></div>
         <label class="check"><input type="checkbox" data-bind="opencode.shareSessionTitles"> <span data-i18n="s.opencode.shareSessionTitles">Show OpenCode session titles on the phone (OpenCode draws them from the conversation)</span></label>
         <label class="check"><input type="checkbox" data-bind="opencode.shareConversation"> <span data-i18n="s.opencode.shareConversation">Show the OpenCode conversation on the phone (recent prompts and replies from the local service)</span></label>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="opencode.chat"><span></span></label> <span data-i18n="s.opencode.chat">Let the phone send a prompt to an OpenCode session</span></div>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="opencode.watchWsl"><span></span></label> <span data-i18n="s.opencode.watchWsl">Also watch OpenCode in WSL</span></div>
         <div class="field" style="max-width:260px"><label data-i18n="s.opencode.countdown">Seconds before Allow always can be pressed (0 = at once)</label><input type="number" min="0" max="60" data-bind="opencode.alwaysCountdownSec" data-type="int"></div>
 
@@ -1755,6 +1802,8 @@ codex</pre>
             <label class="check"><input type="checkbox" id="cb_zai"> Z.ai</label>
             <label class="check"><input type="checkbox" id="cb_minimax"> MiniMax</label>
             <label class="check"><input type="checkbox" id="cb_kimi"> Kimi for Coding</label>
+            <label class="check"><input type="checkbox" id="cb_stepfun"> StepFun</label>
+            <label class="check"><input type="checkbox" id="cb_nan"> NaN Builders</label>
             <label class="check"><input type="checkbox" id="cb_commandcode"> Command Code</label>
             <label class="check"><input type="checkbox" id="cb_cline"> Cline</label>
             <label class="check"><input type="checkbox" id="cb_kiro"> Kiro</label>
@@ -1771,6 +1820,8 @@ codex</pre>
           <span class="hint" data-i18n="s.quotas.minimaxHint">MiniMax (off by default) needs a Token Plan subscription key (a pay-as-you-go API key is refused): create one at platform.minimax.io and paste it below, or set the MINIMAX_API_KEY environment variable (MINIMAX_CN_API_KEY for the China site). The key is write-only: this page never shows it again. PhoneBox asks minimax.io (minimaxi.com for a China key) only while an enabled page shows MiniMax quotas, and never sends the key to the phone or the log.</span>
           <span class="hint" data-i18n="s.quotas.opencodeGoHint">OpenCode Go (off by default) needs the API key of your plan: paste it below, or set the OPENCODE_GO_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks opencode.ai only while an enabled page shows OpenCode Go quotas, and never sends the key to the phone or the log.</span>
           <span class="hint" data-i18n="s.quotas.kimiHint">Kimi for Coding (off by default) needs a Kimi Code API key: paste it below, or set the KIMI_CODE_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks api.kimi.com only while an enabled page shows Kimi quotas, and never sends the key to the phone or the log.</span>
+          <span class="hint" data-i18n="s.quotas.stepfunHint">StepFun (off by default) needs a StepFun API key: paste it below, or set the STEP_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks api.stepfun.com only while an enabled page shows StepFun quotas, and never sends the key to the phone or the log.</span>
+          <span class="hint" data-i18n="s.quotas.nanHint">NaN Builders (off by default) needs a NaN Builders API key: paste it below, or set the NAN_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks api.nan.builders only while an enabled page shows NaN Builders quotas, and never sends the key to the phone or the log.</span>
         </div>
         <div class="grid2" style="margin-top:8px">
           <div class="field"><label for="ollamaKey" data-i18n="s.quotas.ollamaKey">Ollama API key</label><input id="ollamaKey" type="password" autocomplete="new-password" spellcheck="false">
@@ -1783,11 +1834,15 @@ codex</pre>
             <button class="btn sm" id="opencodeGoKeyRemove" data-i18n="s.quotas.opencodeGoRemoveKey" hidden>Remove the saved key</button></div>
           <div class="field"><label for="kimiKey" data-i18n="s.quotas.kimiKey">Kimi for Coding API key</label><input id="kimiKey" type="password" autocomplete="new-password" spellcheck="false">
             <button class="btn sm" id="kimiKeyRemove" data-i18n="s.quotas.removeSavedKey" hidden>Remove the saved key</button></div>
+          <div class="field"><label for="stepfunKey" data-i18n="s.quotas.stepfunKey">StepFun API key</label><input id="stepfunKey" type="password" autocomplete="new-password" spellcheck="false">
+            <button class="btn sm" id="stepfunKeyRemove" data-i18n="s.quotas.removeSavedKey" hidden>Remove the saved key</button></div>
+          <div class="field"><label for="nanKey" data-i18n="s.quotas.nanKey">NaN Builders API key</label><input id="nanKey" type="password" autocomplete="new-password" spellcheck="false">
+            <button class="btn sm" id="nanKeyRemove" data-i18n="s.quotas.removeSavedKey" hidden>Remove the saved key</button></div>
         </div>
         <div class="field" style="margin-top:10px">
           <label data-i18n="s.quotas.accountsTitle">Other accounts</label>
           <span class="hint" data-i18n="s.quotas.accountsHint">Z.ai, Ollama and MiniMax can have more than one account. Each one gets a card of its own on the AI quotas widget, next to the card of the provider's own key. The keys are write-only: this page never shows them again, and PhoneBox asks a provider only while an enabled page shows its quotas.</span>
-          <span class="hint" data-i18n="s.quotas.accountsMoreHint">OpenCode Go and Kimi for Coding are added with their API keys; Cline with its data folder (the one holding settings/providers.json) or its providers.json; Command Code with its app-state.json or the folder that holds it.</span>
+          <span class="hint" data-i18n="s.quotas.accountsMoreHint">OpenCode Go, Kimi for Coding, StepFun and NaN Builders are added with their API keys; Cline with its data folder (the one holding settings/providers.json) or its providers.json; Command Code with its app-state.json or the folder that holds it.</span>
           <div id="quotaAccountList"></div>
           <button class="btn sm" id="quotaAccountAdd" data-i18n="s.quotas.addAccount">＋ Add an account</button>
           <span class="hint" style="margin-top:10px" data-i18n="s.quotas.codexHomes">Other Codex profiles for the quota and sessions: a label and the folder used as CODEX_HOME. Only the label reaches the phone. The label is part of the card id: renaming it changes the id, so pick the profile again in widgets set to it.</span>
@@ -2003,6 +2058,9 @@ codex</pre>
 <script src="../panel/locale-zz-tap-sound.js"></script>
 <script src="../panel/locale-zz-minimize.js"></script>
 <script src="../panel/locale-zz-version.js"></script>
+<script src="../panel/locale-zz-vibrate-wrap.js"></script>
+<script src="../panel/locale-zz-notify-speak.js"></script>
+<script src="../panel/locale-zz-hidden-outputs.js"></script>
 <script src="../panel/locale-zz-network-scale.js"></script>
 <script src="../panel/locale-zz-quota-remaining.js"></script>
 <script src="../panel/locale-zz-metric-details.js"></script>
@@ -2044,6 +2102,7 @@ codex</pre>
 <script src="../panel/locale-zz-ghstars.js"></script>
 <script src="../panel/locale-zz-hermes.js"></script>
 <script src="../panel/locale-zz-kiro.js"></script>
+<script src="../panel/locale-zz-dsh.js"></script>
 <script src="../panel/locale-zz-spectrum-source.js"></script>
 <script src="../panel/locale-zz-clipboard.js"></script>
 <script src="../panel/locale-zz-ghnotes.js"></script>
@@ -2061,6 +2120,7 @@ codex</pre>
 <script src="../panel/locale-zz-weather.js"></script>
 <script src="../panel/locale-zz-audio-devices.js"></script>
 <script src="../panel/locale-zz-app-output.js"></script>
+<script src="../panel/locale-zz-mixer-apps.js"></script>
 <script src="../panel/locale-zz-skip-buttons.js"></script>
 <script src="../panel/locale-zz-local-file-art.js"></script>
 <script src="../panel/locale-zz-discord-bar.js"></script>
@@ -2086,9 +2146,12 @@ codex</pre>
 <script src="../panel/locale-zz-opencodego.js"></script>
 <script src="../panel/locale-zz-copilot.js"></script>
 <script src="../panel/locale-zz-kimi.js"></script>
+<script src="../panel/locale-zz-stepfun.js"></script>
+<script src="../panel/locale-zz-nan.js"></script>
 <script src="../panel/locale-zz-cpu-clock.js"></script>
 <script src="../panel/locale-zz-safe-graphics.js"></script>
 <script src="../panel/locale-zz-subpage.js"></script>
+<script src="../panel/locale-zz-shortcut-folder.js"></script>
 <script src="../panel/locale-zz-quota-list.js"></script>
 <script src="../panel/locale-zz-icon-style.js"></script>
 <script src="../panel/locale-zz-widget-list.js"></script>
@@ -2102,10 +2165,12 @@ codex</pre>
 <script src="../panel/locale-zz-page-animations.js"></script>
 <script src="../panel/locale-zz-page-swipe.js"></script>
 <script src="../panel/locale-zz-card-edit.js"></script>
+<script src="../panel/locale-zz-clock-zone.js"></script>
 <script src="../panel/locale-zz-dev-servers.js"></script>
 <script src="../panel/locale-zz-games.js"></script>
 <script src="../panel/locale-zz-output-icons.js"></script>
 <script src="../panel/locale-zz-quota-accounts.js"></script>
+<script src="../panel/locale-zz-quota-limits.js"></script>
 <script src="../panel/locale-zz-more-accounts.js"></script>
 <script src="../panel/locale-zz-logitech.js"></script>
 <script src="../panel/locale-zz-claude-remote.js"></script>
@@ -2131,6 +2196,7 @@ codex</pre>
 <script src="../panel/locale-zz-extra-folder-quota.js"></script>
 <script src="../panel/locale-zz-photobg-fit.js"></script>
 <script src="../panel/locale-zz-antigravity-approvals.js"></script>
+<script src="../panel/locale-zz-linux-lock.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/translation-notes.js"></script>
 <script src="../panel/appearance.js"></script>
@@ -2575,7 +2641,16 @@ const FOLLOWS_SHARED = new Set(['clock', 'quotas', 'codexbar']);
 // The providers ticked when nothing is saved yet. Ollama and OpenCode are known but not among them: Ollama needs an API key,
 // and OpenCode needs an active session, so they are off until someone ticks them (Config.cs keeps the same default).
 const DEFAULT_PROVIDERS = ['claude', 'codex', 'antigravity', 'grok', 'vibe'];
-const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'commandcode', 'cline', 'kiro', 'copilot', 'kilo'];
+const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'stepfun', 'nan', 'commandcode', 'cline', 'kiro', 'copilot', 'kilo'];
+// The most accounts one widget can hide, and how its hiddenAccounts are read (#2141): the same rule as hiddenAccountsFor in
+// main.js and HiddenAccounts in Config.cs. Only `provider@label` ids count, trimmed of ASCII white space, each once, the
+// first 32.
+const MAX_HIDDEN_ACCOUNTS = 32;
+const normalizeHiddenAccounts = (list) => {
+  if (!Array.isArray(list)) return [];
+  const ids = list.filter((x) => typeof x === 'string').map((x) => x.replace(/^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g, '')).filter((x) => { const at = x.indexOf('@'); return at > 0 && at < x.length - 1; });
+  return [...new Set(ids)].slice(0, MAX_HIDDEN_ACCOUNTS);
+};
 const sharedProviders = () => Array.isArray(cfg.codexBar?.providers) ? cfg.codexBar.providers : DEFAULT_PROVIDERS;
 const followsShared = (w) => FOLLOWS_SHARED.has(w.type) && !Array.isArray(w.options?.providers);
 function optVal(w, o) {
@@ -3942,6 +4017,11 @@ function outputEdit(w, stack, id) {
   if (!edits.has(key)) edits.set(key, { revision: 0 });
   return edits.get(key);
 }
+// Save reloads cfg. A picture chosen behind an in-flight save would otherwise be queued
+// with the old draft and silently discarded. Disable even an already-open file picker.
+function syncOutputPictureControls() {
+  for (const el of document.querySelectorAll('[data-output-picture]')) el.disabled = !!saving;
+}
 function outputDeviceRow(check, name, value, edit, choose) {
   const title = t('s.output.icon') + ' · ' + name;
   const picker = h('div', { class: 'output-picker', hidden: true });
@@ -3957,10 +4037,12 @@ function outputDeviceRow(check, name, value, edit, choose) {
     toggle.setAttribute('aria-expanded', 'false');
     render(next);
   };
-  const file = h('input', { type: 'file', hidden: true, accept: '.png,.webp,.svg,image/png,image/webp,image/svg+xml', onchange: () => {
+  const file = h('input', { type: 'file', hidden: true, 'data-output-picture': '', disabled: !!saving, accept: '.png,.webp,.svg,image/png,image/webp,image/svg+xml', onchange: () => {
     const picture = iconPicture(file.files[0]);
     file.value = '';
     if (!picture) return;
+    // A native file dialog opened before Save can still return a selection. Do not drop it silently.
+    if (saving) { toast(t('s.k.uploadFailed'), true); return; }
     const draft = cfg;
     const revision = ++edit.revision;
     const current = () => draft === cfg && revision === edit.revision;
@@ -3995,7 +4077,7 @@ function outputDeviceRow(check, name, value, edit, choose) {
       h('button', { type: 'button', class: 'icon-btn', title: symbol, 'aria-label': symbol, 'aria-pressed': String(symbol === current),
         onclick: () => select(symbol) }, emo(symbol)))),
       h('div', { class: 'row' }, file,
-        h('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, t('s.k.upload') + '…'),
+        h('button', { type: 'button', class: 'btn sm', 'data-output-picture': '', disabled: !!saving, onclick: () => file.click() }, t('s.k.upload') + '…'),
         h('button', { type: 'button', class: 'btn sm', disabled: !current, onclick: () => select(null) }, t('s.k.remove')),
         h('span', { class: 'hint' }, t('s.output.iconHint'))));
   }
@@ -4034,7 +4116,7 @@ function nasServerType(w) {
   const servers = cfg.trueNas?.servers || [];
   const want = String(w.options?.server || '').trim().toLowerCase();
   const s = want ? servers.find((x) => String(x.name || '').trim().toLowerCase() === want) : servers[0];
-  return s?.type === 'unraid' ? 'unraid' : 'truenas';
+  return ['unraid', 'synology'].includes(s?.type) ? s.type : 'truenas';
 }
 function optionField(w, o, onValChange, stack) {
   if (o.type === 'stack-widgets' || (w.type === 'stack' && o.key === 'widgets')) {
@@ -4073,10 +4155,13 @@ function optionField(w, o, onValChange, stack) {
       // Cursor stay, and fill() keeps the ring's current choice.
       const ringOn = (choices) => o.key === 'provider' && w.type === 'quotaring'
         ? choices.filter(([k]) => { const base = String(k).split('@')[0]; return k === optVal(w, o) || !ALL_PROVIDERS.includes(base) || sharedProviders().includes(base); }) : choices;
-      // NAS: Docker is offered for an Unraid server only (the widget's server, or the first one); a widget that already
-      // shows it keeps it
-      const nasShow = (choices) => w.type === 'truenas' && o.key === 'show' && nasServerType(w) !== 'unraid'
-        ? choices.filter(([k]) => k !== 'docker' || k === optVal(w, o)) : choices;
+      // NAS: Docker is offered for an Unraid server only, Alerts for anything but a Synology one (its API has no
+      // alerts to read); a widget that already shows the dropped choice keeps it
+      const showType = nasServerType(w);
+      const nasShow = (choices) => w.type === 'truenas' && o.key === 'show'
+        ? choices.filter(([k]) =>
+          (k !== 'docker' || showType === 'unraid' || k === optVal(w, o))
+          && (k !== 'alerts' || showType !== 'synology' || k === optVal(w, o))) : choices;
       fill(nasShow(ringOn([...(o.choices || [])])));
       // Quota ring: offer every provider CodexBar / local quotas currently report.
       if (o.key === 'provider' && w.type === 'quotaring') {
@@ -4102,29 +4187,135 @@ function optionField(w, o, onValChange, stack) {
       const canFollow = o.key === 'providers' && FOLLOWS_SHARED.has(w.type);
       const following = () => canFollow && followsShared(w);
       let currentChoices = [...(o.choices || [])];
+      const listed = new Set(); // the account ids /api/quotas reported
+      // Accounts of a provider ("claude@work", #2141): with the provider itself in the list an account shows unless the
+      // widget hides it (hiddenAccounts); without it, the list names the accounts that show, as before.
+      const isAccount = (k) => o.key === 'providers' && String(k).includes('@');
+      const providerOf = (k) => String(k).split('@')[0];
+      const hiddenNow = () => following() ? [] : normalizeHiddenAccounts(w.options?.hiddenAccounts);
+      const accountShown = (k, selected) => !hiddenNow().includes(k) && (selected.includes(k) || selected.includes(providerOf(k)));
+      const setHidden = (list) => {
+        if (list.length) { set('hiddenAccounts', list); return; }
+        // nothing hidden: the widget keeps no such list, like one that never had it
+        const { hiddenAccounts: _gone, ...rest } = w.options || {};
+        w.options = rest;
+        if (onValChange) onValChange('hiddenAccounts', undefined); else { changed(); renderCanvas(); }
+      };
+      // Only the widget's display is filtered. The provider and account ticks still decide which cards are read.
+      const limitPicker = o.key === 'providers' && (w.type === 'quotas' || w.type === 'codexbar');
+      const limitsByCard = new Map();
+      const hiddenLimits = () => Object.fromEntries(Object.entries(w.options?.hiddenLimits || {})
+        .filter(([, names]) => Array.isArray(names))
+        .map(([id, names]) => [id, [...new Set(names.filter((s) => typeof s === 'string' && s))]])
+        .filter(([, names]) => names.length));
+      const toggleLimit = (id, name, checked) => {
+        const hidden = hiddenLimits();
+        const names = new Set(Array.isArray(hidden[id]) ? hidden[id] : []);
+        if (checked) names.delete(name); else names.add(name);
+        if (names.size) { set('hiddenLimits', { ...hidden, [id]: [...names] }); return; }
+        delete hidden[id];
+        if (Object.keys(hidden).length) { set('hiddenLimits', hidden); return; }
+        delete w.options.hiddenLimits;
+        if (onValChange) onValChange('hiddenLimits', undefined); else { changed(); renderCanvas(); }
+      };
+      let follow;
+      const limitRows = (id, title, parentTick) => {
+        const live = limitsByCard.get(id) || new Set();
+        const saved = hiddenLimits()[id];
+        const hidden = new Set(Array.isArray(saved) ? saved : []);
+        const group = h('div', { class: 'quota-limits', role: 'group', 'aria-label': title });
+        if (!live.size) group.append(h('span', { class: 'hint' }, t('s.quotas.awaitLimits')));
+        // Keep missing labels editable even when the last reading no longer contains them.
+        for (const name of new Set([...live, ...hidden])) {
+          const row = h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !hidden.has(name),
+            onchange: (e) => {
+              toggleLimit(id, name, e.target.checked);
+              if (live.has(name)) return;
+              // Restoring a missing label removes its row. Keep keyboard users in the same group.
+              if (e.target === document.activeElement) {
+                const next = row.nextElementSibling?.querySelector('input') || row.previousElementSibling?.querySelector('input');
+                const fallback = parentTick.disabled ? follow : parentTick;
+                (next || fallback).focus();
+              }
+              row.remove();
+            } }), name, live.has(name) ? null : h('span', { class: 'hint' }, t('s.quotas.missingLimit')));
+          group.append(row);
+        }
+        return group;
+      };
       const renderChoices = (choices) => {
         currentChoices = choices;
         const selected = cur();
-        optsBox.replaceChildren(...choices.map(([k, l]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k, checked: selected.includes(k), disabled: following(), onchange: (e) => {
-          const picked = new Set(cur());
-          if (e.target.checked) picked.add(k); else picked.delete(k);
-          const knownOrder = currentChoices.map((c) => c[0]).filter((x) => picked.has(x));
-          const preservedUnknown = [...picked].filter((x) => !knownOrder.includes(x));
-          const next = [...knownOrder, ...preservedUnknown];
-          if (!next.length) { e.target.checked = true; toast(t('s.js.keepOne'), true); return; }
-          const keepFocus = e.target === document.activeElement;
-          set(o.key, next);
-          if (!drives) return;
-          renderInspector();
-          if (keepFocus) {
-            const group = `[data-multi-option="${CSS.escape(o.key)}"]`;
-            $('inspector').querySelector(`${group} input[value="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+        optsBox.replaceChildren(...choices.flatMap(([k, l]) => {
+          const checked = isAccount(k) ? accountShown(k, selected) : selected.includes(k);
+          const tick = h('input', { type: 'checkbox', value: k, checked, disabled: following() });
+          tick.addEventListener('change', (e) => {
+            if (isAccount(k) && cur().includes(providerOf(k))) {
+              // the provider is ticked: this account is shown or hidden, the list itself stays
+              const hidden = new Set(hiddenNow());
+              if (e.target.checked) hidden.delete(k); else hidden.add(k);
+              if (hidden.size > MAX_HIDDEN_ACCOUNTS) { e.target.checked = true; return; }
+              setHidden([...hidden]);
+              if (limitPicker) redraw();
+              return;
+            }
+            const picked = new Set(cur());
+            if (e.target.checked) picked.add(k); else picked.delete(k);
+            const knownOrder = currentChoices.map((c) => c[0]).filter((x) => picked.has(x));
+            const preservedUnknown = [...picked].filter((x) => !knownOrder.includes(x));
+            const next = [...knownOrder, ...preservedUnknown];
+            if (!next.length) { e.target.checked = true; toast(t('s.js.keepOne'), true); return; }
+            const keepFocus = e.target === document.activeElement;
+            if (e.target.checked && isAccount(k) && hiddenNow().includes(k)) setHidden(hiddenNow().filter((x) => x !== k));
+            set(o.key, next);
+            if (!drives) {
+              // an account's box follows its provider's tick: draw the boxes again, hiddenAccounts as they are, and keep
+              // the focus on the box just used
+              // a box added only because its provider was ticked (an account set up in Settings that the agent doesn't
+              // list) goes with the provider; one the agent lists stays, so it can be picked alone as before
+              if (!isAccount(k) || limitPicker) redraw();
+              return;
+            }
+            renderInspector();
+            if (keepFocus) {
+              const group = `[data-multi-option="${CSS.escape(o.key)}"]`;
+              $('inspector').querySelector(`${group} input[value="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+            }
+          });
+          function redraw() {
+            const focused = tick === document.activeElement;
+            renderChoices(withSaved(currentChoices.filter(([c]) => !isAccount(c) || listed.has(c) || hiddenNow().includes(c)
+              || cur().includes(c) || cur().includes(providerOf(c)))));
+            if (focused) optsBox.querySelector(`input[value="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
           }
-        } }), l)));
+          const expanded = limitPicker && checked;
+          const label = h('label', { class: expanded ? 'check quota-parent' : 'check' }, tick, l);
+          return expanded ? [label, limitRows(k, l, tick)] : [label];
+        }));
+      };
+      // Accounts the agent may leave out of /api/quotas: one hidden in every widget is not read, so it isn't listed there,
+      // and its box must stay to show it again. The saved hidden ids, and the accounts and Codex homes set up in Settings
+      // for a ticked provider, always get a box.
+      const knownAccounts = () => {
+        if (o.key !== 'providers') return [];
+        const name = (id) => {
+          const at = id.indexOf('@');
+          const p = id.slice(0, at);
+          return `${baseChoices.find((c) => c[0] === p)?.[1] || p} · ${id.slice(at + 1)}`;
+        };
+        const label = (x) => typeof x?.label === 'string' ? x.label.trim() : '';
+        const ids = [
+          ...hiddenNow(),
+          ...(limitPicker ? Object.keys(hiddenLimits()).filter(isAccount) : []),
+          ...(Array.isArray(cfg.quotaAccounts) ? cfg.quotaAccounts : []).filter((a) => typeof a?.provider === 'string' && label(a)).map((a) => `${a.provider}@${label(a)}`),
+          ...(Array.isArray(cfg.codexBar?.extraCodexHomes) ? cfg.codexBar.extraCodexHomes : []).filter(label).map((x) => `codex@${label(x)}`),
+        ];
+        return ids.filter((id) => hiddenNow().includes(id) || cur().includes(providerOf(id))).map((id) => [id, name(id)]);
       };
       const withSaved = (list) => {
         const seen = new Set(list.map((c) => c[0]));
         const out = [...list];
+        for (const [id, l] of knownAccounts()) if (!seen.has(id)) { seen.add(id); out.push([id, l]); }
         for (const id of cur()) if (id && !seen.has(id)) { seen.add(id); out.push([id, id]); }
         return out;
       };
@@ -4135,6 +4326,10 @@ function optionField(w, o, onValChange, stack) {
           const seen = new Set(baseChoices.map((c) => c[0]));
           const merged = [...baseChoices];
           for (const p of (data?.providers || [])) {
+            if (p?.id) listed.add(p.id);
+            if (limitPicker && p?.id && Array.isArray(p.limits)) {
+              limitsByCard.set(p.id, new Set(p.limits.map((limit) => limit?.label).filter((s) => typeof s === 'string' && s)));
+            }
             if (p?.id && !seen.has(p.id)) {
               seen.add(p.id);
               merged.push([p.id, p.name || p.id]);
@@ -4146,7 +4341,7 @@ function optionField(w, o, onValChange, stack) {
       if (canFollow) {
         // ticked: the widget has no list and shows what AI quotas › Tracked AI services lists; unticked: its own list,
         // starting from the shared one, which the boxes below then edit
-        const follow = h('input', { type: 'checkbox', checked: following(), onchange: (e) => {
+        follow = h('input', { type: 'checkbox', checked: following(), onchange: (e) => {
           if (e.target.checked) {
             const { providers: _, ...rest } = w.options || {};
             w.options = rest;
@@ -4218,7 +4413,8 @@ function optionField(w, o, onValChange, stack) {
       // and none ticked shows them all.
       // A picked device that is not connected now stays in the list, ticked and marked unavailable, so saving does not
       // drop it and it can still be unticked. Before the agent answers (or when it cannot), the saved ids are listed.
-      const cur = () => { const x = optVal(w, o); return Array.isArray(x) ? [...new Set(x.filter((id) => typeof id === 'string' && id))] : []; };
+      // Applications (group "application"): the apps that play audio now, by name. A widget saved with one app as text keeps it.
+      const cur = () => { const x = optVal(w, o); return Array.isArray(x) ? [...new Set(x.filter((id) => typeof id === 'string' && id))] : typeof x === 'string' && x ? [x] : []; };
       const outputs = w.type === 'audio-outputs' && o.group === 'output';
       const list = h('div', { class: outputs ? 'output-devices' : 'opts' });
       const page = curPage();
@@ -4254,7 +4450,8 @@ function optionField(w, o, onValChange, stack) {
           if (!response.ok || mine !== seq) return;
           const data = await response.json();
           if (mine !== seq) return;
-          render((data.audio?.devices || []).filter((d) => d && typeof d.id === 'string' && (!o.group || d.direction === o.group)));
+          render(o.group === 'application' ? [...new Set((data.audio?.sessions || []).map((s) => s?.name).filter(Boolean))].map((name) => ({ id: name, name }))
+            : (data.audio?.devices || []).filter((d) => d && typeof d.id === 'string' && (!o.group || d.direction === o.group)));
         } catch (_) { }
       };
       render(null);
@@ -5797,6 +5994,23 @@ $('powerwallPassword').oninput = () => {
   changed();
 };
 $('powerwallPasswordRemove').onclick = () => { markRemoving(cfg.powerwall); cfg.powerwall.password = ''; $('powerwallPassword').value = ''; renderPowerwallPassword(); changed(); };
+// Basalt: the API key is write-only like the Ollama one ("apiKeySet" instead); "Remove" sends an empty one
+function renderBasaltKey() {
+  const saved = !!cfg.basalt.apiKeySet && cfg.basalt.apiKey !== '';
+  // an empty key from Apply JSON removes the saved one, as Remove does (Ollama does the same)
+  if (cfg.basalt.apiKeySet && cfg.basalt.apiKey === '') markRemoving(cfg.basalt);
+  $('basaltKey').value = typeof cfg.basalt.apiKey === 'string' ? cfg.basalt.apiKey : '';
+  $('basaltKey').placeholder = saved ? '••••••••' : '';
+  $('basaltKeyRemove').hidden = !saved;
+}
+$('basaltKey').oninput = () => {
+  if ($('basaltKey').value) cfg.basalt.apiKey = $('basaltKey').value;
+  // emptied again: the stored one stays, unless it was removed first, and then it stays removed
+  else if (cfg.basalt.apiKeySet && cfg.basalt.removing) cfg.basalt.apiKey = '';
+  else delete cfg.basalt.apiKey;
+  changed();
+};
+$('basaltKeyRemove').onclick = () => { markRemoving(cfg.basalt); cfg.basalt.apiKey = ''; $('basaltKey').value = ''; renderBasaltKey(); changed(); };
 // Z.ai: the API key is write-only like the Ollama one ("apiKeySet" instead); "Remove" sends an empty one
 function renderZaiKey() {
   const saved = !!cfg.zai.apiKeySet && cfg.zai.apiKey !== '';
@@ -5861,6 +6075,40 @@ $('kimiKey').oninput = () => {
   changed();
 };
 $('kimiKeyRemove').onclick = () => { markRemoving(cfg.kimi); cfg.kimi.apiKey = ''; $('kimiKey').value = ''; renderKimiKey(); changed(); };
+// StepFun: the API key is write-only like the other keys ("apiKeySet" instead); "Remove" sends an empty one
+function renderStepFunKey() {
+  cfg.stepfun ??= {};
+  const saved = !!cfg.stepfun.apiKeySet && cfg.stepfun.apiKey !== '';
+  if (cfg.stepfun.apiKeySet && cfg.stepfun.apiKey === '') markRemoving(cfg.stepfun);
+  $('stepfunKey').value = typeof cfg.stepfun.apiKey === 'string' ? cfg.stepfun.apiKey : '';
+  $('stepfunKey').placeholder = saved ? '••••••••' : '';
+  $('stepfunKeyRemove').hidden = !saved;
+}
+$('stepfunKey').oninput = () => {
+  if ($('stepfunKey').value) cfg.stepfun.apiKey = $('stepfunKey').value;
+  // emptied again: the stored one stays, unless it was removed first, and then it stays removed
+  else if (cfg.stepfun.apiKeySet && cfg.stepfun.removing) cfg.stepfun.apiKey = '';
+  else delete cfg.stepfun.apiKey;
+  changed();
+};
+$('stepfunKeyRemove').onclick = () => { markRemoving(cfg.stepfun); cfg.stepfun.apiKey = ''; $('stepfunKey').value = ''; renderStepFunKey(); changed(); };
+// NaN Builders: the API key is write-only like the other keys ("apiKeySet" instead); "Remove" sends an empty one
+function renderNanKey() {
+  cfg.nan ??= {};
+  const saved = !!cfg.nan.apiKeySet && cfg.nan.apiKey !== '';
+  if (cfg.nan.apiKeySet && cfg.nan.apiKey === '') markRemoving(cfg.nan);
+  $('nanKey').value = typeof cfg.nan.apiKey === 'string' ? cfg.nan.apiKey : '';
+  $('nanKey').placeholder = saved ? '••••••••' : '';
+  $('nanKeyRemove').hidden = !saved;
+}
+$('nanKey').oninput = () => {
+  if ($('nanKey').value) cfg.nan.apiKey = $('nanKey').value;
+  // emptied again: the stored one stays, unless it was removed first, and then it stays removed
+  else if (cfg.nan.apiKeySet && cfg.nan.removing) cfg.nan.apiKey = '';
+  else delete cfg.nan.apiKey;
+  changed();
+};
+$('nanKeyRemove').onclick = () => { markRemoving(cfg.nan); cfg.nan.apiKey = ''; $('nanKey').value = ''; renderNanKey(); changed(); };
 // a token with scopes outside the manifest: the agent lists them in /api/slack/scopes (local only) once it has asked Slack about the token
 async function renderSlackScopes() {
   if (document.hidden || !cfg?.slack) return;
@@ -6077,11 +6325,19 @@ setInterval(renderOctoPrintState, 3000);
 // fingerprint (nothing else is sent); the key goes on the next Test, to that certificate only; another certificate is
 // refused before the key is sent, and only a press on "Pin the new certificate" replaces the pin
 const TRUENAS_MAX = 4;
-// an Unraid server has its own words where the two differ (its key, its role, its API, its Strict mode)
+// an Unraid server has its own words where the two differ (its key, its role, its API, its Strict mode);
+// a Synology one ends the session at times, which the agent answers with a fresh login
 const truenasError = (kind, type) => {
   const k = ['dns', 'refused', 'timeout'].includes(kind) ? 'network' : kind;
   if (type === 'unraid' && ['network', 'auth', 'role', 'notUnraid', 'strict', 'config'].includes(k)) return t('w.truenas.unraid.err.' + k);
-  return t('w.truenas.err.' + (['network', 'notLocal', 'auth', 'expired', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config'].includes(k) ? k : 'other'));
+  // a version error on a Synology server is the agent and DSM disagreeing, not a TrueNAS
+  // version's: the generic words would point a DSM user at a version they have not got
+  if (type === 'synology' && k === 'version') return t('w.truenas.err.blockedSynVersion');
+  // DSM signs in with an account's password, not with an API key and its role
+  if (type === 'synology' && k === 'auth') return t('w.truenas.err.synAuth');
+  if (type === 'synology' && k === 'expired') return t('w.truenas.err.synExpired');
+  if (type === 'synology' && k === 'role') return t('w.truenas.err.synRole');
+  return t('w.truenas.err.' + (['network', 'notLocal', 'auth', 'expired', 'session', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config', 'blocked'].includes(k) ? k : 'other'));
 };
 const truenasTested = new WeakMap(); // server → when its test answered, so the live state does not overwrite the answer at once
 const truenasEdited = new WeakSet(); // servers edited since the settings were loaded: the live state is the saved server's, not theirs
@@ -6091,20 +6347,43 @@ function renderTrueNas() {
     let testRun = 0;
     const edited = () => { truenasEdited.add(p); testRun++; state.textContent = ''; repin.hidden = true; };
     const text = (key, label, flex, max) => h('input', { type: 'text', class: key === 'name' ? '' : 'technical-input', value: p[key] ?? '', placeholder: label, 'aria-label': label, maxlength: max, spellcheck: 'false', autocomplete: 'off', style: { flex, minWidth: '0' }, oninput: (e) => { p[key] = e.target.value; edited(); changed(); } });
-    const port = h('input', { type: 'number', min: 1, max: 65535, value: p.port ?? 443, placeholder: '443', 'aria-label': t('s.klipper.port'), title: t('s.klipper.port'), style: { flex: '0 0 84px', minWidth: '0' },
-      oninput: (e) => { p.port = Number(e.target.value) || 443; edited(); changed(); } });
+    // NAS type selector: TrueNAS, Unraid, Synology (declared before the port, which uses it)
+    const nasType = p.type || 'truenas';
+    // the port starts at the type's default and keeps the user's own one: an explicitly entered port
+    // (typed, or saved with the row) is never overwritten by a type change — only a port still at its
+    // automatic default (undefined here) follows the type
+    const defaultPort = nasType === 'synology' ? 5001 : 443;
+    const port = h('input', { type: 'number', min: 1, max: 65535, value: p.port ?? defaultPort, placeholder: String(defaultPort), 'aria-label': t('s.klipper.port'), title: t('s.klipper.port'), style: { flex: '0 0 84px', minWidth: '0' },
+      oninput: (e) => { p.port = Number(e.target.value) || defaultPort; edited(); changed(); } });
     // the saved key is never sent back: left out, the agent keeps it; "" (Remove the saved key) removes it
     const saved = !!p.apiKeySet && p.apiKey !== '';
     if (p.apiKeySet && p.apiKey === '') markRemoving(p);
+    // Synology signs in with the account's password, the other kinds with an API key: the field says so
+    const credential = nasType === 'synology' ? 's.truenas.password' : 's.truenas.key';
     const key = h('input', { type: 'password', autocomplete: 'new-password', spellcheck: 'false', maxlength: 256, value: typeof p.apiKey === 'string' ? p.apiKey : '',
-      placeholder: saved ? '••••••••' : t('s.truenas.key'), 'aria-label': t('s.truenas.key'), style: { flex: '1 1 140px', minWidth: '0' },
+      placeholder: saved ? '••••••••' : t(credential), 'aria-label': t(credential), style: { flex: '1 1 140px', minWidth: '0' },
       oninput: (e) => { if (e.target.value) p.apiKey = e.target.value; else if (p.apiKeySet && p.removing) p.apiKey = ''; else delete p.apiKey; edited(); changed(); } });
     const removeKey = saved ? h('button', { class: 'btn sm', onclick: () => { markRemoving(p); p.apiKey = ''; truenasEdited.add(p); renderTrueNas(); changed(); } }, t('s.klipper.removeKey')) : null;
     const unraid = p.type === 'unraid';
-    // the type picks the reader and the phone's drawing; an Unraid key needs no user
+    // the type picks the reader and the phone's drawing; an Unraid key needs no user.
+    // Synology's web interface listens on 5001 by default (TrueNAS/Unraid on 443); the port follows
+    // the type only while it still is the previous type's own default: one the user typed or that
+    // came with the saved row is theirs, whatever it is, and a change of type never overwrites it
     const type = h('select', { 'aria-label': t('s.truenas.type'), title: t('s.truenas.type'), style: { flex: '0 0 auto' },
-      onchange: (e) => { p.type = e.target.value; if (p.type === 'unraid') delete p.username; else p.username ??= ''; edited(); changed(); renderTrueNas(); } },
-      ...[['truenas', 'TrueNAS'], ['unraid', 'Unraid']].map(([v, l]) => h('option', { value: v, selected: (unraid ? 'unraid' : 'truenas') === v }, l)));
+      onchange: (e) => {
+        const newType = e.target.value;
+        // a port left at the previous type's default still follows; one already handed over by an
+        // earlier switch counts as the user's from then on only once it differs from a default
+        const previousDefault = (p.type || 'truenas') === 'synology' ? 5001 : 443;
+        if (p.port === undefined || p.port === previousDefault) p.port = newType === 'synology' ? 5001 : 443;
+        if (newType === 'unraid') delete p.username; else p.username ??= '';
+        // a credential is for the type it was saved with: a TrueNAS API key is not a Synology
+        // password, and neither is an Unraid key, so a change of type clears it and the saved one
+        // is not reused (the server's Stored() also matches on type, so it would not follow anyway)
+        if (newType !== (p.type || 'truenas')) { delete p.apiKey; delete p.apiKeySet; delete p.removing; }
+        p.type = newType; edited(); changed(); renderTrueNas();
+      } },
+      ...[['truenas', 'TrueNAS'], ['unraid', 'Unraid'], ['synology', 'Synology']].map(([v, l]) => h('option', { value: v, selected: nasType === v }, l)));
     const state = h('span', { class: 'hint truenas-state', role: 'status' });
     const repin = h('button', { class: 'btn sm', hidden: true }, t('s.bambu.repin'));
     const fp = h('code', { class: 'hint', style: { overflowWrap: 'anywhere' } }, p.fingerprint || t('s.bambu.noPin'));
@@ -6125,7 +6404,12 @@ function renderTrueNas() {
         // the row changed or was rebuilt while the test ran: its answer is not this server's, or has no row to show in
         if (run !== testRun || !row.isConnected) return;
         if (r.errorKind === 'unpinned' && r.fingerprint) { pin(r.fingerprint); text = t('s.truenas.pinRead'); }
-        else if (r.ok) text = t(unraid ? 's.truenas.testOkUnraid' : 's.truenas.testOk', { host: r.hostname || '?', version: r.version || '?' });
+        else if (r.ok) {
+          // DSM's version already says "DSM" (e.g. "DSM 7.2.1-69057 Update 5"): the
+          // translations' template must not say it a second time
+          const v = (r.version || '?').replace(/^DSM\s+/i, '');
+          text = t(nasType === 'synology' ? 's.truenas.testOkSynology' : unraid ? 's.truenas.testOkUnraid' : 's.truenas.testOk', { host: r.hostname || '?', version: v });
+        }
         else if (r.errorKind === 'pinChanged' && r.fingerprint) {
           text = t('s.truenas.pinChanged');
           repin.hidden = false;
@@ -6136,11 +6420,12 @@ function renderTrueNas() {
     };
     const row = h('div', { class: 'ha-row truenas-server' },
       h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, type, text('name', t('s.klipper.name'), '1 1 110px', 40), text('host', t('s.klipper.host'), '1 1 130px', 253), port,
-        unraid ? null : text('username', t('s.truenas.user'), '1 1 100px', 32), key,
+        unraid ? null : text('username', t('s.truenas.user'), '1 1 100px', nasType === 'synology' ? 64 : 32), key,
         h('button', { class: 'btn sm', title: t('s.ha.remove'), 'aria-label': t('s.ha.remove'), onclick: () => { rows.splice(i, 1); renderTrueNas(); changed(); } }, '✕')),
       h('div', { class: 'row', style: { gap: '8px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' } }, h('button', { class: 'btn sm', onclick: runTest }, t('s.test')), repin, removeKey, state),
       h('div', { style: { marginTop: '4px', fontSize: '12px' } }, h('span', { class: 'hint' }, t('s.bambu.pin') + ' '), fp),
-      unraid ? h('div', { class: 'hint', style: { marginTop: '4px', fontSize: '12px' } }, t('s.truenas.unraidHint')) : null);
+      unraid ? h('div', { class: 'hint', style: { marginTop: '4px', fontSize: '12px' } }, t('s.truenas.unraidHint'))
+        : nasType === 'synology' ? h('div', { class: 'hint', style: { marginTop: '4px', fontSize: '12px' } }, t('s.truenas.synologyHint')) : null);
     row.truenasServer = p;
     return row;
   }));
@@ -6149,7 +6434,7 @@ function renderTrueNas() {
 $('truenasAdd').onclick = () => {
   const rows = cfg.trueNas.servers ??= [];
   if (rows.length >= TRUENAS_MAX) return;
-  rows.push({ name: '', type: 'truenas', host: '', port: 443, username: '' });
+  rows.push({ name: '', type: 'truenas', host: '', username: '' }); // no port: it follows the type until typed
   renderTrueNas();
   $('truenasServers').querySelector('.truenas-server:last-child input')?.focus();
   changed();
@@ -6612,8 +6897,28 @@ function parseFeedsInput(text, defaultCategory = '') {
     }
     return null;
   };
-  const splitCsv = (line) => line.match(/(?:^|,)("(?:[^"]|"")*"|[^,]*)/g)
-    ?.map((s) => s.replace(/^,/, '').trim().replace(/^"|"$/g, '').replace(/""/g, '"').trim()) || line.split(',');
+  const splitCsv = (line) => {
+    const out = [];
+    let cur = '', q = false, atStart = true, opened = 0;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (q) {
+        if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else cur += c;
+      } else if (atStart && c === '"') {
+        q = true; cur = ''; atStart = false; opened = i + 1;
+      } else if (c === ',') {
+        out.push(cur.trim()); cur = ''; atStart = true;
+      } else {
+        if (c !== ' ' && c !== '\t') atStart = false;
+        cur += c;
+      }
+    }
+    // a quote that never closes is a typo, not one field to the end of the line
+    if (q) return [...out, ...line.slice(opened).split(',').map((s) => s.trim())];
+    out.push(cur.trim());
+    return out;
+  };
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   for (const line of lines) {
     let entry = null;
@@ -6840,6 +7145,147 @@ function renderClaudeHookTargets(targets) {
     // with WSL's default NAT networking the hooks cannot reach the agent on 127.0.0.1
     targets.some((x) => x.wsl) ? h('div', {}, t('s.claude.wslHookHint')) : '');
 }
+// DeepSeek Harness phone-bridge: the agent lists the computer's DSH profiles and installs or removes the bundle
+// through DSH's own CLI. Only the selected profile is touched; the profile list is read on page load and after an action.
+let dshPluginTargets = [];
+let dshPluginBusy = false;
+let dshPluginFailed = false;
+let dshPluginBundlePath = '';
+let dshPluginBundleReady = false;
+let settingsLoaded = false;
+let dshPluginLoadSeq = 0;
+let dshBusySince = 0;
+let dshBusyWasInstalled = false;
+let dshBusyTimer = null;
+const DSH_TARGET_KEY = 'pb-dsh-plugin-target';
+const dshMultiHome = () => new Set(dshPluginTargets.map((x) => x.home || '')).size > 1;
+const dshTargetKey = (x) => dshMultiHome() ? (x.home || '') + '|' + x.profile : x.profile;
+function dshBusyText() {
+  const secs = dshBusySince ? Math.max(0, Math.floor((Date.now() - dshBusySince) / 1000)) : 0;
+  return t(dshBusyWasInstalled ? 's.dsh.remove' : 's.dsh.install') + '…' + (secs ? ' · ' + secs + 's' : '');
+}
+function renderDshPlugin() {
+  const sel = $('dshPluginTarget'), btn = $('dshPluginBtn'), state = $('dshPluginState'), hint = $('dshPluginHint');
+  if (!sel || !btn) return;
+  if (!dshPluginTargets.length) {
+    sel.replaceChildren();
+    sel.disabled = true;
+    btn.hidden = true;
+    hint.hidden = true;
+    const manual = $('dshManualInstall');
+    if (manual) manual.hidden = true;
+    state.textContent = t(dshPluginFailed ? 's.dsh.failed' : 's.dsh.noProfile');
+    return;
+  }
+  let choice = sel.value || '';
+  try { choice = localStorage.getItem(DSH_TARGET_KEY) || choice; } catch (_) {}
+  if (!dshPluginTargets.some((x) => dshTargetKey(x) === choice)) choice = dshTargetKey(dshPluginTargets[0]);
+  sel.replaceChildren(...dshPluginTargets.map((x) => h('option', { value: dshTargetKey(x), selected: dshTargetKey(x) === choice, title: x.home || '' }, dshMultiHome() ? x.profile + ' · ' + (x.home || '') : x.profile)));
+  sel.value = choice;
+  sel.disabled = dshPluginBusy;
+  btn.hidden = false;
+  // Keep the button focusable/clickable while busy so it does not look like a dead disabled control. The click
+  // handler ignores a second press; the label, elapsed time and progress cursor say that work is in progress.
+  btn.disabled = false;
+  btn.setAttribute('aria-disabled', dshPluginBusy ? 'true' : 'false');
+  btn.style.cursor = dshPluginBusy ? 'progress' : '';
+  const target = dshPluginTargets.find((x) => dshTargetKey(x) === sel.value) || dshPluginTargets[0];
+  const manual = $('dshManualInstall');
+  if (manual) manual.hidden = !(target.profile.toLowerCase() === 'desktop' && dshPluginBundlePath && dshPluginBundleReady);
+  btn.textContent = dshPluginBusy
+    ? t(dshBusyWasInstalled ? 's.dsh.remove' : 's.dsh.install') + '…'
+    : t(target.installed ? 's.dsh.remove' : 's.dsh.install');
+  btn.dataset.installed = target.installed ? '1' : '';
+  state.textContent = dshPluginBusy
+    ? dshBusyText()
+    : dshPluginFailed
+      ? t('s.dsh.failed')
+      : t(target.installed ? 's.dsh.installed' : 's.dsh.notInstalled') + (target.version ? ' · ' + target.version : '');
+  hint.textContent = t(dshPluginBusy ? 's.dsh.waiting' : 's.dsh.restart');
+  hint.hidden = false;
+}
+async function loadDshPlugin(force) {
+  // A navigation load must not supersede the refresh the mutation handler is waiting for: if it did, that handler
+  // could finish and clear the busy guard while the replacement load was still in flight. Only the handler may force.
+  if (dshPluginBusy && !force) return;
+  const seq = ++dshPluginLoadSeq;
+  try {
+    const r = await fetch('/api/dsh/plugin', { cache: 'no-store' });
+    if (!r.ok) throw new Error(String(r.status));
+    const j = await r.json();
+    if (seq !== dshPluginLoadSeq) return;
+    dshPluginTargets = Array.isArray(j.targets) ? j.targets.filter((x) => x && typeof x.profile === 'string') : [];
+    dshPluginBundlePath = typeof j.bundlePath === 'string' ? j.bundlePath : '';
+    dshPluginBundleReady = j.bundleReady === true;
+    const bundlePath = $('dshPluginPath');
+    if (bundlePath) bundlePath.textContent = dshPluginBundlePath;
+    dshPluginFailed = false;
+  } catch (_) {
+    if (seq !== dshPluginLoadSeq) return;
+    dshPluginTargets = [];
+    dshPluginFailed = true;
+  }
+  renderDshPlugin();
+}
+$('dshPluginTarget').onchange = () => {
+  try { localStorage.setItem(DSH_TARGET_KEY, $('dshPluginTarget').value); } catch (_) {}
+  if (!dshPluginBusy) dshPluginFailed = false;
+  renderDshPlugin();
+};
+$('dshPluginCopy').onclick = async () => {
+  if (!dshPluginBundlePath) return;
+  const code = $('dshPluginPath');
+  let copied = false;
+  try { await navigator.clipboard.writeText(dshPluginBundlePath); copied = true; } catch (_) {}
+  if (!copied) {
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      copied = document.execCommand('copy');
+    } catch (_) {}
+  }
+  if (copied) {
+    const button = $('dshPluginCopy');
+    button.textContent = '✓';
+    setTimeout(() => { button.textContent = t('s.dsh.manualCopy'); }, 1200);
+    toast(t('s.wh.copied'), 'ok');
+  }
+};
+$('dshPluginBtn').onclick = async () => {
+  if (dshPluginBusy) return;
+  if (JSON.stringify(cfg) !== saved) { toast(t('s.js.saveFirst'), true); return; }
+  const target = dshPluginTargets.find((x) => dshTargetKey(x) === $('dshPluginTarget').value);
+  if (!target) return;
+  dshBusyWasInstalled = target.installed;
+  dshBusySince = Date.now();
+  dshPluginBusy = true;
+  dshPluginFailed = false;
+  renderDshPlugin();
+  if (dshBusyTimer) clearInterval(dshBusyTimer);
+  dshBusyTimer = setInterval(() => {
+    if (!dshPluginBusy) return;
+    const state = $('dshPluginState');
+    if (state) state.textContent = dshBusyText();
+  }, 1000);
+  let ok = false;
+  try {
+    const r = await fetch('/api/dsh/plugin?profile=' + encodeURIComponent(target.profile)
+      + (target.home ? '&home=' + encodeURIComponent(target.home) : ''), { method: target.installed ? 'DELETE' : 'POST' });
+    ok = r.ok;
+  } catch (_) { ok = false; }
+  if (dshBusyTimer) { clearInterval(dshBusyTimer); dshBusyTimer = null; }
+  try {
+    await loadDshPlugin(true);
+  } finally {
+    dshPluginBusy = false;
+    if (!ok) dshPluginFailed = true;
+    renderDshPlugin();
+  }
+  toast(t(ok ? (target.installed ? 's.plugins.rm.done' : 's.dsh.installed') : 's.dsh.failed'), !ok);
+};
 // Extra Claude Code accounts: blank rows are dropped by the agent when saving
 function renderClaudeDirs() {
   const dirs = cfg.claude.extraCredentialDirs ??= [];
@@ -6875,7 +7321,7 @@ $('codexHomeAdd').onclick = () => {
 };
 // Other accounts of the quota providers: each one gets a card of its own, next to the card of the provider's own
 // key. Blank rows are dropped by the agent when saving.
-const QUOTA_ACCOUNT_PROVIDERS = [['zai', 'Z.ai'], ['ollama', 'Ollama'], ['minimax', 'MiniMax'], ['opencodego', 'OpenCode Go'], ['kimi', 'Kimi for Coding'], ['cline', 'Cline'], ['commandcode', 'Command Code']];
+const QUOTA_ACCOUNT_PROVIDERS = [['zai', 'Z.ai'], ['ollama', 'Ollama'], ['minimax', 'MiniMax'], ['opencodego', 'OpenCode Go'], ['kimi', 'Kimi for Coding'], ['stepfun', 'StepFun'], ['nan', 'NaN Builders'], ['cline', 'Cline'], ['commandcode', 'Command Code']];
 const QUOTA_ACCOUNT_PATHS = new Set(['cline', 'commandcode']);
 function renderQuotaAccounts() {
   const accounts = cfg.quotaAccounts ??= [];
@@ -7293,8 +7739,10 @@ function chargeNeedsSetup() {
     const ha = cfg.homeAssistant || {};
     return !chargeHaAddress(ha.url) || !ha.token?.trim() || !c.entity?.trim().includes('.');
   }
-  return [c.onShortcut, c.offShortcut].some((id) => !id || !(cfg.shortcuts || []).some((s) => s.id === id && String(s.cmd || '').trim()));
+  return [c.onShortcut, c.offShortcut].some((id) => !id || !(cfg.shortcuts || []).some((s) => s.id === id && String(s.cmd || '').trim() && !actsOnComputer(s)));
 }
+/** A key that locks this computer, or switches its screens or sound, can't switch the phone's power (ChargeGuard.ActsOnComputer, #2289). */
+const actsOnComputer = (s) => [s.cmd, s.toggle ? s.offCmd : ''].some((c) => ['builtin:lock', 'builtin:monitor-off', 'builtin:screens', 'builtin:mute'].includes(String(c || '').trim().toLowerCase()));
 // .NET's Uri, which the agent switches with, takes an IPv6 zone id ([fe80::1%12]); the browser's URL parser throws on it
 function chargeHaAddress(u) { try { return ['http:', 'https:'].includes(new URL(String(u || '').trim().replace(/(\[[^\]%]*)%[^\]]*\]/, '$1]')).protocol); } catch (_) { return false; } }
 // the last /api/charge answer: an edit that changes what the card says is missing redraws its line at once
@@ -7312,7 +7760,8 @@ function renderCharge() {
   const sc = cfg.charge.method === 'shortcuts';
   $('chargeHa').hidden = sc; $('chargeOn').hidden = $('chargeOff').hidden = !sc;
   for (const [id, key] of [['chargeOnSel', 'onShortcut'], ['chargeOffSel', 'offShortcut']])
-    $(id).replaceChildren(h('option', { value: '' }, t('s.r.pickShortcut')), ...(cfg.shortcuts || []).map((s) => h('option', { value: s.id, selected: s.id === cfg.charge[key] }, plain(`${s.icon || ''} ${s.label}`) || s.id)));
+    $(id).replaceChildren(h('option', { value: '' }, t('s.r.pickShortcut')), ...(cfg.shortcuts || []).filter((s) => !actsOnComputer(s) || s.id === cfg.charge[key]) // a saved wrong one stays visible, with the warning below
+      .map((s) => h('option', { value: s.id, selected: s.id === cfg.charge[key] }, plain(`${s.icon || ''} ${s.label}`) || s.id)));
   renderChargeSetup();
 }
 // typed answers are offered only while the phone answers Claude Code's questions at all (the agent checks both too)
@@ -7712,7 +8161,7 @@ function paintDeckPicture(ki, s, url) {
 /** The emoji as the phone draws it: with icon style "tile", a single emoji we have a line icon for sits on a tile in the key's colour. */
 function keyGlyph(s) {
   const name = s.iconStyle === 'tile' ? EMOJI_ICON[String(s.icon == null ? '' : s.icon).replace(/\uFE0F/g, '').trim()] : undefined;
-  if (!name) return rich(s.icon || '•');
+  if (!name) return rich(s.icon || (s.folder ? '📁' : '•')); // the phone shows small icons of the keys in a folder with no icon
   const tile = document.createElement('span');
   tile.className = 'k-tilebg';
   tile.style.setProperty('--k', s.color || '#6b7280');
@@ -7836,7 +8285,7 @@ function renderEditor() {
       h('div', { class: 'row', style: { gap: '6px' } },
         h('button', { class: 'btn sm', onclick: () => moveKey(-1), disabled: selKey === 0 }, t('s.js.earlier')),
         h('button', { class: 'btn sm', onclick: () => moveKey(1), disabled: selKey === cfg.shortcuts.length - 1 }, t('s.js.later')),
-        h('button', { class: 'btn sm', onclick: testKey }, icon('play', 'm'), t('s.test')),
+        h('button', { class: 'btn sm', onclick: testKey, disabled: !!s.folder }, icon('play', 'm'), t('s.test')),
         h('button', { class: 'btn sm danger', onclick: delKey }, t('s.r.del')))),
     h('div', { class: 'grid2' },
       h('div', {},
@@ -7944,15 +8393,28 @@ function customIconField(s) {
 }
 
 // What a key does: run a program, press keys, type text or run a macro; plus the on / off (toggle) options.
-const KINDS = () => ({ run: t('s.k.runProgram'), keys: t('s.k.pressKeys'), text: t('s.k.typeText'), macro: t('s.k.runMacro'), cycle: t('s.k.cycle') });
-const kindOf = (s) => (s.cmd === 'builtin:keys' ? 'keys' : s.cmd === 'builtin:text' ? 'text' : s.cmd === 'builtin:macro' ? 'macro' : s.cmd === 'builtin:cycle' ? 'cycle' : 'run');
+const KINDS = () => ({ run: t('s.k.runProgram'), keys: t('s.k.pressKeys'), text: t('s.k.typeText'), macro: t('s.k.runMacro'), cycle: t('s.k.cycle'), folder: t('s.k.folder') });
+const kindOf = (s) => (s.folder ? 'folder' : s.cmd === 'builtin:keys' ? 'keys' : s.cmd === 'builtin:text' ? 'text' : s.cmd === 'builtin:macro' ? 'macro' : s.cmd === 'builtin:cycle' ? 'cycle' : 'run');
 // what a key keeps when it becomes another kind, picked in the editor or typed as its command
 function clearForKind(s, k) {
   if (k !== 'macro') delete s.steps;
   if (k !== 'cycle') delete s.cycle; else s.cycle ??= [];
   if (k !== 'run') delete s.value; // only a key that starts a program or opens an address takes a value
-  if (k === 'cycle') s.toggle = false;
+  if (k === 'cycle' || k === 'folder') s.toggle = false;
   s.args = null; s.cwd = null;
+  if (k !== 'folder') { delete s.folder; delete s.folderKeepOpen; return; }
+  if (s.folder) return;
+  s.folder = [];
+  s.longPress = null;
+  delete s.stateKey; delete s.offCmd; delete s.offArgs;
+  if (s.icon === '⭐') s.icon = ''; // a new key's icon: without one the phone shows the keys inside
+  // a folder runs nothing, so no other key can hold it, cycle through it or run it when held
+  forgetKey(s.id);
+  for (const o of cfg.shortcuts) if (s.id && o.longPress === s.id) o.longPress = null;
+}
+/** Takes a key out of the lists of the keys that cycle through it or hold it as a folder. */
+function forgetKey(id) {
+  for (const o of cfg.shortcuts) for (const list of ['cycle', 'folder']) if (Array.isArray(o[list])) o[list] = o[list].filter((x) => x !== id);
 }
 function actionFields(s, upd, text, cmdIn, preset) {
   const kind = kindOf(s);
@@ -7960,10 +8422,12 @@ function actionFields(s, upd, text, cmdIn, preset) {
   const fields = [h('div', { class: 'field' }, h('label', {}, t('s.k.whatItDoes')),
     h('select', { onchange: (e) => {
       const k = e.target.value;
-      s.cmd = k === 'run' ? '' : 'builtin:' + k;
+      s.cmd = k === 'run' || k === 'folder' ? '' : 'builtin:' + k;
       clearForKind(s, k);
-      changed(); renderEditor();
-    } }, ...Object.entries(KINDS()).map(([k, l]) => h('option', { value: k, selected: k === kind }, l))))];
+      changed(); renderEditor(); renderDeckKeysOnly();
+      // a key opens a folder or a sub page, not both: with a page chosen below, a folder is not offered
+    } }, ...Object.entries(KINDS()).map(([k, l]) => h('option', { value: k, selected: k === kind, disabled: k === 'folder' && !!s.subPage }, l))))];
+  if (kind === 'folder') return [...fields, ...folderFields(s)];
   if (kind === 'run') {
     fields.push(
       h('div', { class: 'field' }, h('label', {}, t('s.k.command')), cmdIn, preset,
@@ -7977,7 +8441,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
       h('span', { class: 'hint' }, t('s.k.textHint')), h('span', { class: 'hint' }, t('s.k.clipboardWarn'))));
   } else if (kind === 'cycle') {
     // each tap runs the next key of the list; the key on the phone shows the one that ran last
-    const choices = cfg.shortcuts.filter((o) => o !== s && o.id);
+    const choices = cfg.shortcuts.filter((o) => o !== s && o.id && !o.folder);
     const rows = (s.cycle ??= []).map((id, i) => h('div', { class: 'row', style: { alignItems: 'center', gap: '8px', marginBottom: '6px' } },
       h('span', { class: 'hint' }, (i + 1) + '.'),
       h('select', { onchange: (e) => { s.cycle[i] = e.target.value; changed(); } },
@@ -8056,13 +8520,33 @@ function actionFields(s, upd, text, cmdIn, preset) {
     return fields;
   }
   // holding the key on the phone runs another key (a key that was never saved has no id to point at yet)
-  const others = cfg.shortcuts.filter((o) => o !== s && o.id);
+  const others = cfg.shortcuts.filter((o) => o !== s && o.id && !o.folder);
   fields.push(h('div', { class: 'field' }, h('label', {}, t('s.k.longPress')),
     h('select', { onchange: (e) => { s.longPress = e.target.value || null; changed(); } },
       h('option', { value: '' }, t('s.k.longPressNone')),
       ...others.map((o) => h('option', { value: o.id, selected: o.id === s.longPress }, o.label || o.id))),
     h('span', { class: 'hint' }, t('s.k.longPressHint'))));
   return fields;
+}
+
+// A folder: the keys it opens on the phone, in the order they were ticked (a key that was never saved has no id to list yet).
+function folderFields(s) {
+  const choices = cfg.shortcuts.filter((o) => o !== s && o.id && !o.folder);
+  const boxes = choices.map((o) => h('input', { type: 'checkbox', checked: s.folder.includes(o.id), onchange: (e) => {
+    s.folder = s.folder.filter((id) => id !== o.id);
+    if (e.target.checked) s.folder.push(o.id);
+    limit();
+    changed();
+  } }));
+  const limit = () => { for (const b of boxes) b.disabled = !b.checked && s.folder.length >= 60; }; // Shortcut.MaxFolder
+  limit();
+  return [
+    h('div', { class: 'field', id: 'keyFolder' }, h('label', {}, t('s.k.folderKeys')),
+      choices.length ? h('div', { class: 'opts' }, ...choices.map((o, i) => h('label', { class: 'check' }, boxes[i], rich(`${o.icon || ''} ${o.label || o.id}`.trim())))) : h('span', { class: 'hint' }, t('s.k.folderNone')),
+      h('span', { class: 'hint' }, t('s.k.folderHint')), h('span', { class: 'hint' }, t('s.k.folderMacro'))),
+    h('label', { class: 'check', style: { marginTop: '4px' } },
+      h('input', { type: 'checkbox', checked: !!s.folderKeepOpen, onchange: (e) => { s.folderKeepOpen = e.target.checked; changed(); } }),
+      t('s.k.folderKeepOpen'))];
 }
 
 // A number sent with a run (phonebox.run(id, value) on a Custom HTML page, or POST /api/run/<id>?value=): off unless
@@ -8104,8 +8588,8 @@ function delKey() {
   const s = cfg.shortcuts[selKey];
   if (!confirm(`Delete "${s.label}"?`)) return;
   cfg.shortcuts.splice(selKey, 1);
-  // a key that cycles through the deleted one no longer lists it (the select would otherwise show another key for it)
-  for (const o of cfg.shortcuts) if (Array.isArray(o.cycle)) o.cycle = o.cycle.filter((id) => id !== s.id);
+  // a key that cycles through the deleted one no longer lists it (the select would otherwise show another key for it), nor does a folder
+  forgetKey(s.id);
   selKey = Math.max(0, selKey - 1);
   renderDeck(); changed();
 }
@@ -8161,6 +8645,24 @@ function renderControlSettings() {
     const b=e.currentTarget;b.disabled=true;try{await fn();}catch(error){toast(error.message,true);}finally{b.disabled=false;}
   }},text);
   root.replaceChildren(h('h3',{},'Control Deck'),h('p',{class:'hint'},t('s.cd.lead')));
+  // The outputs the audio widgets list. One that is hidden but not connected now stays here, to be shown again.
+  const outputList=h('div',{class:'opts',id:'cdOutputs'}), outputNote=h('p',{class:'hint',role:'status',hidden:true},t('s.cd.outputsFailed'));
+  const hiddenOutputs=()=>[...new Set((Array.isArray(c.hiddenOutputs)?c.hiddenOutputs:[]).filter(id=>typeof id==='string' && id))];
+  const showOutputs=(outputs)=>{
+    const hidden=hiddenOutputs(), live=new Set((outputs || []).map(d=>d.id));
+    const row=(id,...label)=>h('label',{class:'check'},h('input',{type:'checkbox',checked:!hidden.includes(id),onchange:e=>{
+      c.hiddenOutputs=hiddenOutputs().filter(x=>x!==id); if(!e.target.checked)c.hiddenOutputs.push(id); changed();
+    }}),' ',...label);
+    outputList.replaceChildren(...(outputs || []).map(d=>row(d.id,d.name || d.id)),
+      ...hidden.filter(id=>!live.has(id)).map(id=>row(id,id,...(outputs?[' ',h('span',{class:'hint'},t('s.js.unavailable'))]:[]))));
+  };
+  const readDeck=()=>fetch('/api/controls/state').then(r=>r.ok?r.json():null).catch(()=>null)
+    .then(d=>d?.audio?.available ? (d.audio.devices || []).filter(x=>x.direction==='output') : null);
+  const loadOutputs=async()=>{const outputs=await readDeck();outputNote.hidden=!!outputs;if(outputs)showOutputs(outputs);return outputs;};
+  showOutputs(null);
+  root.append(h('div',{class:'field'},h('label',{},t('s.cd.outputs')),h('p',{class:'hint'},t('s.cd.outputsHint')),
+    outputList,outputNote,h('button',{type:'button',class:'btn sm',onclick:loadOutputs},t('s.js.refresh'))));
+  const outputsRead=loadOutputs();
   // Listen to PC audio: which output is captured. A saved output that is not connected stays listed and selected.
   const listenTo=h('select',{'aria-label':t('s.cd.listenDevice'),onchange:e=>{c.listenDevice=e.target.value;changed();}});
   // outputs is null while the computer's outputs are not known (loading, a failed read, audio unavailable)
@@ -8173,8 +8675,7 @@ function renderControlSettings() {
   // only Windows can pick; the section is rebuilt when the computer's system is known
   const listenField=h('div',{class:'field',hidden:osName!=='windows'},h('label',{},t('s.cd.listenDevice')),listenTo);
   listenFill(null);
-  if(osName==='windows')fetch('/api/controls/state').then(r=>r.ok?r.json():null)
-    .then(d=>d?.audio?.available && listenFill(d.audio.devices.filter(x=>x.direction==='output'))).catch(()=>{});
+  if(osName==='windows')outputsRead.then(outputs=>outputs && listenFill(outputs));
   // Linux has its own listening switch (linuxListening): an old Windows-era "allowListening: true" is not taken as consent
   const listen = osName === 'linux'
     ? [field(t('s.cd.audio'),c,'linuxListening','checkbox'),h('p',{class:'hint'},t('s.cd.linuxListeningHint'))]
@@ -8817,10 +9318,13 @@ function bindForm() {
   renderGitea();
   renderOllamaKey();
   renderPowerwallPassword();
+  renderBasaltKey();
   renderZaiKey();
   renderMinimaxKey();
   renderOpenCodeGoKey();
   renderKimiKey();
+  renderStepFunKey();
+  renderNanKey();
   renderSlackScopes();
   renderClaudeDirs();
   renderQuotaAccounts();
@@ -9036,7 +9540,12 @@ async function loadInfo() {
     $('windowsBatteries').hidden = osName !== 'windows';
     $('linuxBatteries').hidden = osName !== 'linux';
     $('computerTimeCard').hidden = osName !== 'windows'; // recording is Windows only for now
-    $('followComputerLockOption').style.display = osName === 'macos' ? '' : 'none';
+    $('followComputerLockOption').style.display = osName === 'macos' || osName === 'linux' ? '' : 'none';
+    if (osName === 'linux') {
+      const lbl = $('followComputerLockLabel');
+      lbl.dataset.i18n = 's.kiosk.followLockLinux';
+      lbl.textContent = t('s.kiosk.followLockLinux');
+    }
     $('followWindowsLockOption').style.display = osName === 'windows' ? '' : 'none';
     $('bridgeCard').style.display = osName === 'macos' ? '' : 'none';
     $('calAddMac').style.display = $('calMacHint').style.display = osName === 'macos' ? '' : 'none';
@@ -9139,7 +9648,7 @@ function fillDefaults() {
   // the corrections of the interface text (Translations): there, even empty, so the last one taken back is no change
   if (!cfg.translations || typeof cfg.translations !== 'object' || Array.isArray(cfg.translations)) cfg.translations = {};
   cfg.batteries ??= { corsair: false };
-  cfg.pages = fitPages(cfg.pages); cfg.shortcuts ??= []; cfg.rules ??= []; cfg.display ??= {}; cfg.display.wallpaper ??= { dim: 45, blur: 0 }; cfg.night = { enabled: true, start: '00:30', end: '07:30', brightness: 0.02, torch: 'off', torchMin: 5, ...cfg.night }; cfg.weather ??= {}; cfg.weather.unit ??= 'celsius'; cfg.weather.model ??= ''; cfg.photos ??= { source: 'folder', folder: '', subfolders: true, immichUrl: '', immichKey: '', immichAlbum: '', immichAlbumName: '' }; cfg.lan ??= { enabled: false, port: 8766 }; cfg.updates ??= { auto: true, repo: 'ersinkoc/phonebox' }; cfg.claude ??= { phoneApprovals: true, timeoutSec: 90, onlyWhenAway: false, shareSessionTitles: false, shareConversation: false, replyOnStop: false, watchWsl: false }; cfg.claude.extraCredentialDirs ??= []; cfg.opencode ??= { phoneApprovals: false, timeoutSec: 90, onlyWhenAway: false, alwaysCountdownSec: 10, watchWsl: false, shareSessionTitles: false, sessions: false };
+  cfg.pages = fitPages(cfg.pages); cfg.shortcuts ??= []; cfg.rules ??= []; cfg.display ??= {}; cfg.display.wallpaper ??= { dim: 45, blur: 0 }; cfg.night = { enabled: true, start: '00:30', end: '07:30', brightness: 0.02, torch: 'off', torchMin: 5, ...cfg.night }; cfg.weather ??= {}; cfg.weather.unit ??= 'celsius'; cfg.weather.model ??= ''; cfg.photos ??= { source: 'folder', folder: '', subfolders: true, immichUrl: '', immichKey: '', immichAlbum: '', immichAlbumName: '' }; cfg.lan ??= { enabled: false, port: 8766 }; cfg.updates ??= { auto: true, repo: 'ersinkoc/phonebox' }; cfg.claude ??= { phoneApprovals: true, timeoutSec: 90, onlyWhenAway: false, shareSessionTitles: false, shareConversation: false, replyOnStop: false, watchWsl: false }; cfg.claude.extraCredentialDirs ??= []; cfg.opencode ??= { phoneApprovals: false, timeoutSec: 90, onlyWhenAway: false, alwaysCountdownSec: 10, watchWsl: false, shareSessionTitles: false, sessions: false, chat: false };
   cfg.copilot = (cfg.copilot && typeof cfg.copilot === 'object' && !Array.isArray(cfg.copilot)) ? cfg.copilot : {};
   if (typeof cfg.copilot.sessions !== 'boolean') cfg.copilot.sessions = false;
   if (typeof cfg.copilot.watchWsl !== 'boolean') cfg.copilot.watchWsl = false;
@@ -9147,7 +9656,9 @@ function fillDefaults() {
   cfg.codexBar ??= { providers: DEFAULT_PROVIDERS, rotate: true, pageSize: 2, rotateInterval: 8 }; cfg.codexBar.extraCodexHomes ??= [];
   for (const [k, v] of Object.entries({ language: 'auto', hour12: false, idleReturnSec: 90, switchCountdownSec: 3, touchGraceSec: 20, minDwellSec: 15, holdMaxMin: 30, keepAwake: true, openOnConnect: true,
     finishVibrationPattern: 'default', finishVibrationStrength: 'default',
-    showSeconds: true, newYearShow: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
+    showSeconds: true, computerTimeZone: false, newYearShow: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, notifySpeak: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
+  cfg.display.vibratePageWrap = cfg.display.vibratePageWrap !== false; // on unless a real false
+  cfg.display.notifySpeak = cfg.display.notifySpeak === true; // as minimizeButton below
   cfg.display.minimizeButton = cfg.display.minimizeButton === true; // the agent reads only a real true, so the box must not show a stored "true" text as on
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   cfg.steam ??= { enabled: false };
@@ -9155,6 +9666,7 @@ function fillDefaults() {
   cfg.trello ??= { enabled: false };
   cfg.gitea ??= { enabled: false };
   cfg.ollama ??= {};
+  cfg.basalt ??= { url: '', refreshSeconds: 30 };
   cfg.zai ??= {};
   cfg.minimax ??= {};
   cfg.opencodeGo ??= {};
@@ -9399,6 +9911,7 @@ async function load({ keepView = false, submitted, submittedRows = null } = {}) 
   }
   changed(); loadInfo(); loadPhones(); refreshSoundRevs(); pollCharge(true); // the settings menu names Android's charge limit from any section
   // the Appearance and Control Deck cards are drawn by their editors, so the index is rebuilt once they exist
+  settingsLoaded = true;
   buildIndex({ keepView }); route({ keepView });
 }
 
@@ -9415,8 +9928,10 @@ function save() {
     saving = null;
     btn.classList.remove('busy'); btn.removeAttribute('aria-busy');
     syncCustomFontWeightControls();
+    syncOutputPictureControls();
   });
   syncCustomFontWeightControls();
+  syncOutputPictureControls();
   return saving;
 }
 async function doSave() {
@@ -11105,8 +11620,18 @@ function cardTitle(card) { return (card.querySelector('h3')?.textContent || '').
 const STATUS_VALUES = ['weather.city'];
 // a switch that is on while its card still misses what it needs: On would say it works
 function needsSetup(card) { return card?.dataset.status === 'charge.enabled' && chargeNeedsSetup(); }
+// whether the switch bound to `path` is shown in its card: no block between them is hidden
+// (a path with no switch counts)
+function shownInCard(card, path) {
+  const input = card.querySelector(`[data-bind="${CSS.escape(path)}"]`);
+  for (let el = input?.parentElement; el && el !== card; el = el.parentElement) if (el.hidden) return false;
+  return true;
+}
 function statusText(card) {
-  const paths = (card?.dataset.status || '').split(',').map((p) => p.trim()).filter(Boolean);
+  // A switch that this system does not show does not count: the device batteries card keeps the Windows readers and the
+  // Linux one in two blocks, loadInfo hides the other system's block, and its saved values stay as they are.
+  const all = (card?.dataset.status || '').split(',').map((p) => p.trim()).filter(Boolean);
+  const paths = all.filter((p) => shownInCard(card, p));
   if (!paths.length || !cfg) return '';
   if (needsSetup(card)) return t('s.idx.setup');
   // Off would say nothing looks after the battery
@@ -11115,7 +11640,10 @@ function statusText(card) {
   // A card can stand for more than one setting: the device batteries card has a switch per vendor. It is on when any
   // of them is on, and off when they are all off.
   const booleans = values.filter((v) => typeof v === 'boolean');
-  if (booleans.length) return t(booleans.some((v) => v) ? 's.idx.on' : 's.idx.off');
+  // A switch with no saved value shows unchecked: in a card of several switches it counts as off, so a card whose shown
+  // switches were all left out (only the other system's were saved) says Off rather than nothing.
+  if (booleans.length || (all.length > 1 && values.every((v) => v == null)))
+    return t(booleans.some((v) => v) ? 's.idx.on' : 's.idx.off');
   const path = paths[0];
   const value = values[0];
   if (!STATUS_VALUES.includes(path)) return '';
@@ -11335,6 +11863,7 @@ function route({ keepView = false } = {}) {
     window.scrollTo(0, Math.max(0, top - $('hdr').getBoundingClientRect().bottom));
   }
   if (askedGuide && !$('setupGuide').hidden) $('setupGuide').scrollIntoView({ block: 'nearest' });
+  if (settingsLoaded && id === 'general' && r.slug === 'deepseek-harness') void loadDshPlugin();
 }
 window.addEventListener('hashchange', () => route());
 // the sticky header's height is measured, not assumed: the index starts under it and ends at the window's bottom edge

@@ -44,7 +44,7 @@ public sealed record GhSnapshot(string? User, int Notifications, IReadOnlyList<G
     public GhCounters? Counters { get; init; }
 }
 
-/// <summary>Collects a pull request and notification summary through the GitHub CLI (gh) every 3 minutes.</summary>
+/// <summary>Collects a pull request and notification summary through the GitHub CLI (gh) every 3 minutes, while something shows or watches it.</summary>
 public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? config = null) : BackgroundService
 {
     private const string Query = """
@@ -73,6 +73,8 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
     private volatile IReadOnlyList<string> _teams = [];
     private string? _lastViewerLogin;
     private bool _teamsKnown;
+    internal TimeSpan StartDelay { get; init; } = TimeSpan.FromSeconds(3);
+    internal TimeSpan DemandCheck { get; init; } = TimeSpan.FromSeconds(3);
     /// <summary>Injectable gh runner for tests; defaults to the real gh process.</summary>
     internal Func<string[], CancellationToken, Task<string>>? GhRunner { get; set; }
 
@@ -80,13 +82,27 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
     public GhSnapshot? Snapshot()
     {
         var s = _snap;
-        if (s == null) return null;
+        if (s == null || !Wanted) return null;
         if (s.NotificationItems.Count > 0 && !NotesWanted)
             s = s with { NotificationItems = [] };
         if (s.Counters != null && !CountersWanted)
             s = s with { Counters = null };
         return s;
     }
+
+    /// <summary>Whether a summary is kept, shown or not (for the tests).</summary>
+    internal bool HoldsSummary => _snap is not null;
+
+    /// <summary>Whether anything uses the summary: GitHub is asked only then (PRIVACY.md).</summary>
+    internal bool Wanted => config is null || WantedBy(config.Get());
+
+    /// <summary>
+    /// A GitHub widget, a Pet that reacts to CI (its default) or a Custom HTML widget (which may read it) on an enabled
+    /// page, or an enabled rule on a review request or a failed CI run.
+    /// </summary>
+    internal static bool WantedBy(AgentConfig c) =>
+        c.Widgets(enabledPagesOnly: true).Any(w => w.Type is "github" or "html" || w.Type == "pet" && w.Bool("reactCi") != false)
+        || c.Rules.Any(r => r.Enabled && (r.Uses("review-requested") || r.Uses("ci-failed")));
 
     /// <summary>Whether a GitHub widget on an enabled page lists the unread notifications (its "notifications" option).</summary>
     internal bool NotesWanted => NotesWantedBy(config?.Get());
@@ -105,9 +121,15 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        await Task.Delay(3000, ct);
+        await Task.Delay(StartDelay, ct);
         while (!ct.IsCancellationRequested)
         {
+            if (!Wanted)
+            {
+                _snap = null;
+                await Task.Delay(DemandCheck, ct); // a widget or a rule added later is filled within seconds
+                continue;
+            }
             try { _snap = await Fetch(NotesWanted, CountersWanted, ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex)
@@ -115,7 +137,9 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                 log.LogDebug("github: {Msg}", ex.Message);
                 _snap = (_snap ?? new GhSnapshot(null, 0, [], [], null, null)) with { Error = ex.Message };
             }
-            await Wake.Delay(TimeSpan.FromMinutes(3), ct);
+            // the next reading in 3 minutes, or at once after a refresh; when nothing wants it any more, it is forgotten above
+            var (wake, next) = (Wake.Pending, Environment.TickCount64 + (long)TimeSpan.FromMinutes(3).TotalMilliseconds);
+            while (Wanted && !wake.IsCompleted && Environment.TickCount64 < next) await Wake.Delay(DemandCheck, ct, wake);
         }
     }
 

@@ -476,6 +476,138 @@ public sealed class QuotaAccountTests : IDisposable
     }
 
     [Fact]
+    public async Task AStepFunAccountIsAskedWithItsOwnKeyAndGetsACardOfItsOwn()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => Json("""{"plan":{"name":"Token Plan"},"quota":{"credit_buckets":[{"type":"subscription","total":"1000","remaining":"750","used_percent":25}]}}""");
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Provider = "stepfun", Label = "work", ApiKey = WorkKey }], Now, default);
+
+        var card = Assert.Single(agent.Snapshot(Now), p => p.Id == "stepfun@work");
+        Assert.Equal("StepFun · work", card.Name);
+        Assert.Single(card.Limits);
+        Assert.Equal([WorkKey], http.Tokens);
+        Assert.Contains("api.stepfun.com", Assert.Single(http.Urls));
+    }
+
+    [Fact]
+    public async Task ARefusedStepFunAccountKeyStaysRefusedAfterItIsClearedAndRestored()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        var id = "acct-work";
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = WorkKey }], Now, default);
+        Assert.Single(http.Urls);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = null }], Now + 1, default);
+        Assert.Single(http.Urls);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = WorkKey }], Now + 60_000, default);
+
+        Assert.Single(http.Urls);
+        var card = Assert.Single(agent.Snapshot(Now + 60_000), p => p.Id == "stepfun@work");
+        Assert.Contains("did not accept", card.Error!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AReplacementStepFunAccountKeyIsTriedAtOnce()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        var id = "acct-work";
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = WorkKey }], Now, default);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = PersonalKey }], Now + 1, default);
+
+        Assert.Equal([WorkKey, PersonalKey], http.Tokens);
+    }
+
+    [Fact]
+    public async Task ANanAccountIsAskedWithItsOwnKeyAndGetsACardOfItsOwn()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => Json("""{"credits":{"allowance":14000,"used":24.3,"remaining":13975.7,"period_end":"2026-12-16T10:00:00Z"}}""");
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Provider = "nan", Label = "work", ApiKey = WorkKey }], Now, default);
+
+        var card = Assert.Single(agent.Snapshot(Now), p => p.Id == "nan@work");
+        Assert.Equal("NaN Builders · work", card.Name);
+        Assert.Single(card.Limits);
+        Assert.Equal([WorkKey], http.Tokens);
+        Assert.Contains("api.nan.builders", Assert.Single(http.Urls));
+    }
+
+    [Fact]
+    public async Task ARefusedNanAccountKeyStaysRefusedAfterItIsClearedAndRestored()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        var id = "acct-work";
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "nan", Label = "work", ApiKey = WorkKey }], Now, default);
+        Assert.Single(http.Urls);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "nan", Label = "work", ApiKey = null }], Now + 1, default);
+        Assert.Single(http.Urls);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "nan", Label = "work", ApiKey = WorkKey }], Now + 60_000, default);
+
+        Assert.Single(http.Urls);
+        var card = Assert.Single(agent.Snapshot(Now + 60_000), p => p.Id == "nan@work");
+        Assert.Contains("did not accept", card.Error!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AReplacementNanAccountKeyIsTriedAtOnce()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        var id = "acct-work";
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "nan", Label = "work", ApiKey = WorkKey }], Now, default);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "nan", Label = "work", ApiKey = PersonalKey }], Now + 1, default);
+
+        Assert.Equal([WorkKey, PersonalKey], http.Tokens);
+    }
+
+    [Fact]
+    public async Task OnlyTheSelectedNanAccountIsAsked()
+    {
+        var path = Path.Combine(_root, "nan-scope.json");
+        await File.WriteAllTextAsync(path, """
+            {"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"quotas","enabled":true,"options":{"providers":["nan@work"]}}]}],
+             "quotaAccounts":[{"provider":"nan","label":"work","apiKey":"fixture-work-key"},{"provider":"nan","label":"personal","apiKey":"fixture-personal-key"}]}
+            """);
+        var store = new ConfigStore(path);
+        var http = new Script();
+        http.Reply = _ => Json("""{"credits":{"allowance":14000,"used":24.3,"remaining":13975.7,"period_end":"2026-12-16T10:00:00Z"}}""");
+        var agent = new QuotaMonitor(store, new ListLog()) { HttpHandler = http };
+
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+
+        Assert.Equal([WorkKey], http.Tokens);
+        Assert.Single(agent.Snapshot(Now), p => p.Id == "nan@work");
+        Assert.DoesNotContain(agent.Snapshot(Now), p => p.Id == "nan@personal");
+    }
+
+    [Fact]
+    public async Task OnlyTheSelectedStepFunAccountIsAsked()
+    {
+        var path = Path.Combine(_root, "stepfun-scope.json");
+        await File.WriteAllTextAsync(path, """
+            {"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"quotas","enabled":true,"options":{"providers":["stepfun@work"]}}]}],
+             "quotaAccounts":[{"provider":"stepfun","label":"work","apiKey":"fixture-work-key"},{"provider":"stepfun","label":"personal","apiKey":"fixture-personal-key"}]}
+            """);
+        var store = new ConfigStore(path);
+        var http = new Script();
+        http.Reply = _ => Json("""{"plan":{"name":"Token Plan"},"quota":{"credit_buckets":[{"type":"subscription","total":"1000","remaining":"750","used_percent":25}]}}""");
+        var agent = new QuotaMonitor(store, new ListLog()) { HttpHandler = http };
+
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+
+        Assert.Equal([WorkKey], http.Tokens);
+        Assert.Single(agent.Snapshot(Now), p => p.Id == "stepfun@work");
+        Assert.DoesNotContain(agent.Snapshot(Now), p => p.Id == "stepfun@personal");
+    }
+
+    [Fact]
     public async Task AClineAccountReadsTheSignInAtItsOwnFolder()
     {
         var dir = Directory.CreateDirectory(Path.Combine(_root, "cline-work", "settings")).FullName;
@@ -623,6 +755,37 @@ public sealed class QuotaAccountTests : IDisposable
     }
 
     [Fact]
+    public async Task AClineAccountMovedToAnotherFolderWhileItsBalanceIsAskedDoesNotAskTheOldPlan()
+    {
+        var folder = Path.Combine(_root, "cline-moved");
+        var settings = Directory.CreateDirectory(Path.Combine(folder, "settings")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(settings, "providers.json"), ClineSignIn);
+        var replacement = Path.Combine(_root, "cline-replacement");
+        var path = Path.Combine(_root, "cline-moved.json");
+        const string page = """{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"quotas","enabled":true,"options":{"providers":["cline"]}}]}""";
+        await File.WriteAllTextAsync(path, $$$"""{"pages":[{{{page}}}],"quotaAccounts":[{"provider":"cline","label":"work","id":"acct-work","path":{{{JsonSerializer.Serialize(folder)}}}}]}""");
+        var store = new ConfigStore(path);
+        var account = Assert.Single(store.GetLive().Config.QuotaAccounts);
+        Assert.Equal(folder, account.Path);
+        var http = new Script();
+        var agent = new QuotaMonitor(store, new ListLog()) { HttpHandler = http };
+        http.Reply = r =>
+        {
+            if (!r.RequestUri!.AbsolutePath.EndsWith("/balance")) return new HttpResponseMessage(HttpStatusCode.NotFound);
+            // the same row now points at another folder: the old reader must not use its token for the plan lookup
+            File.WriteAllText(path, $$$"""{"pages":[{{{page}}}],"quotaAccounts":[{"provider":"cline","label":"work","id":"acct-work","path":{{{JsonSerializer.Serialize(replacement)}}}}]}""");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+            return Json("""{"success":true,"data":{"balance":12400000,"userId":"usr-01TEST"}}""");
+        };
+
+        await agent.ExtraAccountsTickAsync([account], Now, default);
+
+        Assert.DoesNotContain(agent.Snapshot(Now), p => p.Id == "cline@work");
+        var url = Assert.Single(http.Urls);
+        Assert.EndsWith("/users/usr-01TEST/balance", url, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AClineAccountRemovedWhileItsBalanceIsAskedDoesNotAskThePlan()
     {
         var folder = Path.Combine(_root, "cline-removed");
@@ -648,5 +811,97 @@ public sealed class QuotaAccountTests : IDisposable
 
         var url = Assert.Single(http.Urls);
         Assert.EndsWith("/users/usr-01TEST/balance", url, StringComparison.Ordinal);
+    }
+
+    // ---------------------------------------------------------------- hiddenAccounts (#2141): an account no widget shows is not read
+
+    private static string HiddenConfig(string widgets) =>
+        $$$"""{"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{{{widgets}}}]}],"quotaAccounts":[{"provider":"zai","label":"work","id":"acct-work","apiKey":"{{{WorkKey}}}"},{"provider":"zai","label":"personal","id":"acct-personal","apiKey":"{{{PersonalKey}}}"}]}""";
+
+    private const string HidesWork = """{"id":"a","type":"quotas","enabled":true,"options":{"providers":["zai"],"hiddenAccounts":["zai@work"]}}""";
+
+    private (QuotaMonitor Agent, Script Http, ConfigStore Store, string Path) HiddenAgent(string widgets)
+    {
+        var path = Path.Combine(_root, $"hidden-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, HiddenConfig(widgets));
+        var store = new ConfigStore(path);
+        var http = new Script { Reply = _ => Json(Body) };
+        return (new QuotaMonitor(store, new ListLog()) { HttpHandler = http }, http, store, path);
+    }
+
+    private static void Rewrite(string path, string widgets, int minutes)
+    {
+        File.WriteAllText(path, HiddenConfig(widgets));
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(minutes));
+    }
+
+    [Theory] // 0.12.0 read every account of a shown provider, so a rule could watch one that no widget picks
+    [InlineData("""{"id":"r","enabled":true,"when":"quota-above","match":"zai@work"}""", """["zai@personal"]""", true)]
+    [InlineData("""{"id":"r","enabled":true,"when":"any","conditions":[{"when":"idle"},{"when":"quota-error"}]}""", """["zai@personal"]""", true)]
+    [InlineData("""{"id":"r","enabled":false,"when":"quota-above","match":"zai@work"}""", """["zai@personal"]""", false)] // off
+    [InlineData("""{"id":"r","enabled":true,"when":"idle"}""", """["zai@personal"]""", false)]                                  // another rule
+    [InlineData("""{"id":"r","enabled":true,"when":"quota-above","match":"zai@work"}""", """["claude"]""", false)]               // the provider isn't shown
+    [InlineData("""{"id":"r","enabled":true,"when":"quota-above","match":"zai@work"}""", """["zai"],"hiddenAccounts":["zai@work"]""", false)] // hidden
+    public async Task AQuotaRuleKeepsAnAccountNoWidgetPicksRead(string rule, string providers, bool read)
+    {
+        var path = Path.Combine(_root, $"rule-{Guid.NewGuid():N}.json");
+        await File.WriteAllTextAsync(path, HiddenConfig($$$"""{"id":"a","type":"quotas","enabled":true,"options":{"providers":{{{providers}}}}}""")[..^1] + $$""","rules":[{{rule}}]}""");
+        var store = new ConfigStore(path);
+        Assert.Single(store.Get().Rules);
+        var http = new Script { Reply = _ => Json(Body) };
+        var agent = new QuotaMonitor(store, new ListLog()) { HttpHandler = http };
+
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+
+        Assert.Equal(read, http.Tokens.Contains(WorkKey));
+        Assert.Equal(read, agent.Snapshot(Now).Any(p => p.Id == "zai@work"));
+    }
+
+    [Fact]
+    public async Task AnAccountHiddenInEveryWidgetIsNotRead()
+    {
+        // the provider stays shown (its own card and the other account), so a provider-level check would still read it
+        var (agent, http, store, _) = HiddenAgent(HidesWork);
+
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+
+        Assert.Equal([PersonalKey], http.Tokens);
+        Assert.DoesNotContain(agent.Snapshot(Now), p => p.Id == "zai@work");
+        Assert.Contains(agent.Snapshot(Now), p => p.Id == "zai@personal");
+    }
+
+    [Theory]
+    [InlineData("""{"id":"b","type":"quotas","enabled":true,"options":{"providers":["zai"]}}""")]          // another widget shows the provider
+    [InlineData("""{"id":"b","type":"codexbar","enabled":true,"options":{"providers":["zai@work"]}}""")]   // or names the account
+    [InlineData("""{"id":"b","type":"quotaring","enabled":true,"options":{"provider":"zai@work"}}""")]     // or a ring is set to it
+    public async Task AnAccountHiddenInOneWidgetIsReadWhileAnotherShowsIt(string other)
+    {
+        var (agent, http, store, _) = HiddenAgent(HidesWork + "," + other);
+
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+
+        Assert.Equal([WorkKey, PersonalKey], http.Tokens);
+        Assert.Contains(agent.Snapshot(Now), p => p.Id == "zai@work");
+    }
+
+    [Fact]
+    public async Task AHiddenAccountKeepsItsReaderAndItsRetryWindow()
+    {
+        var (agent, http, store, path) = HiddenAgent("""{"id":"a","type":"quotas","enabled":true,"options":{"providers":["zai"]}}""");
+        http.Reply = r => r.Headers.Authorization?.Parameter == WorkKey ? new HttpResponseMessage(HttpStatusCode.Unauthorized) : Json(Body);
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+        Assert.Equal([WorkKey, PersonalKey], http.Tokens);
+
+        // hidden for a while: nothing is asked for it, and its reader is kept
+        Rewrite(path, HidesWork, 1);
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now + 30_000, default);
+        Assert.Equal([WorkKey, PersonalKey], http.Tokens.Take(2));
+        Assert.DoesNotContain(WorkKey, http.Tokens.Skip(2));
+
+        // shown again within the refused key's back-off: the same reader, so the key is not sent again at once
+        Rewrite(path, """{"id":"a","type":"quotas","enabled":true,"options":{"providers":["zai"]}}""", 2);
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now + 60_000, default);
+        Assert.Single(http.Tokens, WorkKey);
+        Assert.NotNull(Assert.Single(agent.Snapshot(Now + 60_000), p => p.Id == "zai@work").Error);
     }
 }

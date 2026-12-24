@@ -14,6 +14,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="widgets/numpad/widget.css">
 <link rel="stylesheet" href="controls.css">
 <link rel="stylesheet" href="appearance.css">
 <link rel="stylesheet" href="theme-instrument.css">
@@ -94,6 +95,7 @@
 <div id="navChip"><button id="ncGo"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg><b id="ncText"></b><small id="ncWhy"></small></button><button id="ncX" data-i18n-aria="panel.dismiss" aria-label="Dismiss"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
 
 <div class="toast" id="toast"></div>
+<div id="configCacheWarning" hidden role="status" data-i18n="panel.configCacheFailed">Could not cache settings. Offline layout may be outdated.</div>
 <div id="offline"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 16.5a5 5 0 0 1 7 0M2 8.82a15 15 0 0 1 4.17-2.65M10.66 5c4.01-.36 8.14.9 11.34 3.76M16.85 11.25a10 10 0 0 1 2.22 1.68M5 13a10 10 0 0 1 5.24-2.76M12 20h.01M2 2l20 20"/></svg><span data-i18n="panel.pcNotConnected">PC not connected</span></div>
 <div id="wake" hidden><button type="button" data-i18n="panel.wake">Wake the PC</button><span class="note" role="status"></span></div>
 <div id="night"><div id="nClock">--:--</div><div id="nDate"></div><div id="nWx" hidden></div><button type="button" id="nAodExit" hidden data-i18n="panel.aodExit">Exit AOD</button>
@@ -247,7 +249,7 @@
     const sources = [...document.querySelectorAll('script[defer][src]')].filter(el => !executed.has(el));
     const modules = new Map();
     async function read(name) {
-      if (!/^(widgets\/)?[\w.-]+\.js$/.test(name)) throw new Error('Bad panel asset');
+      if (!/^(widgets\/([\w-]+\/)?)?[\w.-]+\.js$/.test(name)) throw new Error('Bad panel asset');
       const r = await fetch(new URL(name, location.href), { keepalive: true, redirect: 'error' });
       if (!r.ok) throw new Error(name + ' ' + r.status);
       return r.text();
@@ -335,6 +337,9 @@
 <script defer src="locale-zz-tap-sound.js"></script>
 <script defer src="locale-zz-minimize.js"></script>
 <script defer src="locale-zz-version.js"></script>
+<script defer src="locale-zz-vibrate-wrap.js"></script>
+<script defer src="locale-zz-notify-speak.js"></script>
+<script defer src="locale-zz-hidden-outputs.js"></script>
 <script defer src="locale-zz-network-scale.js"></script>
 <script defer src="locale-zz-quota-remaining.js"></script>
 <script defer src="locale-zz-metric-details.js"></script>
@@ -377,6 +382,7 @@
 <script defer src="locale-zz-ghstars.js"></script>
 <script defer src="locale-zz-hermes.js"></script>
 <script defer src="locale-zz-kiro.js"></script>
+<script defer src="locale-zz-dsh.js"></script>
 <script defer src="locale-zz-spectrum-source.js"></script>
 <script defer src="locale-zz-clipboard.js"></script>
 <script defer src="locale-zz-appupdate.js"></script>
@@ -387,6 +393,7 @@
 <script defer src="locale-zz-weather.js"></script>
 <script defer src="locale-zz-audio-devices.js"></script>
 <script defer src="locale-zz-app-output.js"></script>
+<script defer src="locale-zz-mixer-apps.js"></script>
 <script defer src="locale-zz-skip-buttons.js"></script>
 <script defer src="locale-zz-local-file-art.js"></script>
 <script defer src="locale-zz-discord-bar.js"></script>
@@ -418,8 +425,11 @@
 <script defer src="locale-zz-opencodego.js"></script>
 <script defer src="locale-zz-copilot.js"></script>
 <script defer src="locale-zz-kimi.js"></script>
+<script defer src="locale-zz-stepfun.js"></script>
+<script defer src="locale-zz-nan.js"></script>
 <script defer src="locale-zz-safe-graphics.js"></script>
 <script defer src="locale-zz-subpage.js"></script>
+<script defer src="locale-zz-shortcut-folder.js"></script>
 <script defer src="locale-zz-quota-list.js"></script>
 <script defer src="locale-zz-icon-style.js"></script>
 <script defer src="locale-zz-widget-list.js"></script>
@@ -433,10 +443,12 @@
 <script defer src="locale-zz-page-animations.js"></script>
 <script defer src="locale-zz-page-swipe.js"></script>
 <script defer src="locale-zz-card-edit.js"></script>
+<script defer src="locale-zz-clock-zone.js"></script>
 <script defer src="locale-zz-dev-servers.js"></script>
 <script defer src="locale-zz-games.js"></script>
 <script defer src="locale-zz-output-icons.js"></script>
 <script defer src="locale-zz-quota-accounts.js"></script>
+<script defer src="locale-zz-quota-limits.js"></script>
 <script defer src="locale-zz-more-accounts.js"></script>
 <script defer src="locale-zz-logitech.js"></script>
 <script defer src="locale-zz-claude-remote.js"></script>
@@ -463,6 +475,7 @@
 <script defer src="locale-zz-extra-folder-quota.js"></script>
 <script defer src="locale-zz-photobg-fit.js"></script>
 <script defer src="locale-zz-antigravity-approvals.js"></script>
+<script defer src="locale-zz-linux-lock.js"></script>
 <script defer src="i18n.js"></script>
 <script>
 // Load the per-language packs the boot did not need and merge them into i18n's exposed dictionaries, so a

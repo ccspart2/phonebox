@@ -293,8 +293,8 @@ W.lyrics = {
       return (!songAlbum || !album || songAlbum === album) && (!songDur || !dur || Math.abs(songDur - dur) < 3000);
     };
     const songKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist].join('\n') : ''); // the song itself: a length or album that arrives late is not a new song
-    // a player that reports no timeline (no length) gives no position to follow
-    const hasPosition = () => Number(media?.durMs) > 0;
+    // a player that reports no timeline (no length) gives no position to follow, unless the agent says that it is right all the same
+    const hasPosition = () => Number(media?.durMs) > 0 || media?.posKnown === true;
     const say = (text) => { note.textContent = text; note.hidden = !text; };
     const asPage = (texts) => texts.map((l) => h('div', 'ly-line' + (l.trim() ? '' : ' gap'), l.trim() || ' '));
     // no words to show (nothing playing, no lyrics found, instrumental, lookup off): settled answers only, so a song that is

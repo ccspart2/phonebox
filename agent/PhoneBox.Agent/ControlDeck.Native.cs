@@ -230,13 +230,17 @@ internal sealed partial class WindowsDeckNative(MediaMonitor? mediaMonitor = nul
             var position = (long)(timeline.Position - timeline.StartTime).TotalMilliseconds;
             if (info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
                 position += (long)Math.Max(0, (DateTimeOffset.UtcNow - timeline.LastUpdatedTime).TotalMilliseconds);
+            var track = StreamTimelines.Shared.Read(session.SourceAppUserModelId, properties.Title, properties.Artist,
+                Math.Clamp(position, 0, duration), duration, info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);
+            // a player whose timeline spans the whole session gives no length, so there is nothing to draw a seek bar on
+            var spansSession = duration > 0 && track.DurMs == 0;
             var name = session.SourceAppUserModelId;
             if (name.Contains("Spotify", StringComparison.OrdinalIgnoreCase)) name = "Spotify";
             else if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = Path.GetFileNameWithoutExtension(name);
             result.Add((new(session.SourceAppUserModelId, name, properties.Title,
                 info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
-                Math.Clamp(position, 0, duration), duration,
-                info.Controls.IsPlaybackPositionEnabled, info.Controls.IsShuffleEnabled, info.Controls.IsRepeatEnabled,
+                track.PosMs, track.DurMs,
+                info.Controls.IsPlaybackPositionEnabled && !spansSession, info.Controls.IsShuffleEnabled, info.Controls.IsRepeatEnabled,
                 info.IsShuffleActive ?? false, info.AutoRepeatMode?.ToString() ?? "None"),
                 ReferenceEquals(session, currentSession)));
         }
@@ -251,13 +255,16 @@ internal sealed partial class WindowsDeckNative(MediaMonitor? mediaMonitor = nul
         ct.ThrowIfCancellationRequested();
         var wasPlaying = action == "playpause"
             && s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+        // read once: the check and the seek must count from the same start of the track
+        var trackStart = action == "seek" ? StreamTimelines.Shared.StartOf(id) : 0;
         var ok = action switch
         {
             "playpause" => await s.TryTogglePlayPauseAsync(), "next" => await s.TrySkipNextAsync(),
             "prev" => await s.TrySkipPreviousAsync(), "pause" => await s.TryPauseAsync(),
             "seek" when s.GetPlaybackInfo().Controls.IsPlaybackPositionEnabled && value >= 0
-                && value <= (s.GetTimelineProperties().EndTime - s.GetTimelineProperties().StartTime).TotalMilliseconds =>
-                    await s.TryChangePlaybackPositionAsync(s.GetTimelineProperties().StartTime.Ticks + TimeSpan.FromMilliseconds(value).Ticks),
+                && value + trackStart <= (s.GetTimelineProperties().EndTime - s.GetTimelineProperties().StartTime).TotalMilliseconds =>
+                    await s.TryChangePlaybackPositionAsync(s.GetTimelineProperties().StartTime.Ticks
+                        + TimeSpan.FromMilliseconds(value + trackStart).Ticks),
             "shuffle" when s.GetPlaybackInfo().Controls.IsShuffleEnabled => await s.TryChangeShuffleActiveAsync(value != 0),
             "repeat" when s.GetPlaybackInfo().Controls.IsRepeatEnabled && value is >= 0 and <= 2 =>
                 await s.TryChangeAutoRepeatModeAsync((MediaPlaybackAutoRepeatMode)value),

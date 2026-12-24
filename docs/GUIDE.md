@@ -66,7 +66,11 @@ settings screen. OBS needs obs-websocket and widget control permission. Applicat
 SoundVolumeView executable on Windows and `pactl` on Linux; virtual-mixer controls use the installed Voicemeeter Remote DLL. MIDI requires an
 output port. Missing integrations display their setup state. See the [setup and platform guide](CONTROL-DECK.md).
 
+To show only some apps in **Application mixer**, tick them under **Applications to show** in the widget's settings; none ticked shows them all. An app is listed while it plays sound, and a ticked app that is not playing now stays ticked.
+
 In **Application mixer**, turn on **Let the phone choose each app's output**, then tap an app's current output to choose another. The row follows the outputs the app is actually using.
+
+To leave outputs out of the audio widgets' lists, untick them in **Settings › General › Control Deck** under **Audio outputs shown in PhoneBox** on the computer, then save. An output that is not connected now stays listed there, so it can be shown again. Nothing changes on the computer itself: a volume widget that follows the default output keeps working when that output is hidden, a widget the output was picked on still shows it, an app playing on it keeps its name in the **Application mixer**, and emergency mute still mutes every output.
 
 ## Pages & templates
 
@@ -111,6 +115,13 @@ forecast). It uses the night brightness and the burn-in drift, ignores the night
 tap shows **Exit AOD** for a few seconds instead of bringing the page back, so a hand on the desk can't turn it off.
 Timers, permission prompts and notifications with `wake` still light the screen, and AOD comes back after them. It is
 kept on the phone and survives a reload of the panel.
+
+**The computer's time.** The Clock, Analog clock, Clock in words and Time widgets and the night screen show the phone's
+time. When the phone's clock is more than five seconds off, for example on an old phone without a network, they show the
+computer's instead, once the phone has connected. When the hour is wrong because the phone doesn't know the current time
+zone rules, turn on **Settings › Display › Use the computer's time zone for the clocks**; the night hours follow it too.
+So do calendars, due dates, reset and finish times and the ages of messages. What starts again every day (the checklist,
+the counter, water) and the phone's own alarm go by the phone's clock.
 
 **Night screen text.** Settings › Night mode › **Night screen text** sets the colour of the night screen and AOD:
 **Warm and dim** (the default, for a bedroom), **White** or the theme's **Accent colour**, for a desk clock that must
@@ -210,7 +221,7 @@ part needs: [DISCORD.md](DISCORD.md).
 
 **News feeds** displays headlines from your RSS and Atom feeds. Configure feeds in **Settings › General › News feeds** individually or use **Import feeds (OPML / bulk)** to load feeds from an OPML export file (from Feedly, Inoreader, NetNewsWire, etc.) or paste text lines in `Category | Name | URL` (or `Name | URL`) format. Feeds can be organized into categories, and individual News feeds widgets can filter headlines by category using the **Only this category** option, or by feed name using **Only this feed**. With **Open articles on the PC** enabled, tapping a headline opens it in your computer's default browser.
 
-**Trackpad** turns a tile into a laptop-style touchpad for the computer with precision acceleration, tap to click, two fingers to right-click, hold to drag, and two-finger scrolling or an optional edge scrollbar. For safety, mouse control is turned off by default: check **Allow controlling the mouse from the phone** in the widget's settings on an enabled page. Supported on Windows (native input), Linux (with `xdotool` under X11; Wayland sessions block synthetic mouse input) and macOS (Quartz events; the agent needs the Accessibility permission, the same one that sends keys).
+**Trackpad** turns a tile into a laptop-style touchpad for the computer with precision acceleration, tap to click, two fingers to right-click, hold to drag, and two-finger scrolling or an optional edge scrollbar. For safety, mouse control is turned off by default: check **Allow controlling the mouse from the phone** in the widget's settings on an enabled page. Supported on Windows (native input), Linux (`xdotool` under X11; on Wayland, `ydotool` 1.x with its `ydotoold` service running, see [SETUP.md](SETUP.md)) and macOS (Quartz events; the agent needs the Accessibility permission, the same one that sends keys).
 
 On a Mac the Trackpad also has the trackpad's **multi-finger gestures**, and each Mac decides what they do from its own
 **System Settings › Trackpad › More Gestures**, so a gesture that is off there does nothing here: swipe **up** with three
@@ -223,12 +234,28 @@ agent sends the Dock the same notification its own gesture sends (an undocumente
 is pressed only if that call cannot be found on the Mac, and if a later macOS keeps it but the Dock stops reacting, those two
 do nothing. These gestures need the phone app from the same release, and the Mac's Accessibility permission for PhoneBoxAgent
 (moving between desktops and pages press keys). Some phones act on three fingers themselves, Samsung's screenshot swipe
-(**Settings › Advanced features › Motions and gestures › Palm swipe to capture** and its three-finger variant) among them:
-turn that off if a three-finger swipe down takes a screenshot instead of reaching the Mac.
+(**Settings › Advanced features › Motions and gestures › Palm swipe to capture** and its three-finger variant) and OnePlus's
+three-finger screenshot and split-screen swipes among them: turn those off if a three-finger swipe takes a screenshot or
+splits the screen instead of reaching the computer.
+
+On Linux the agent plays the same gestures on a virtual touchpad, so the desktop does what its own touchpad gestures do:
+a gesture the desktop has nothing bound to does nothing here either. On Hyprland, for example, `gesture = 3, horizontal,
+workspace` in its config makes a three-finger swipe sideways change workspaces from the phone too. It works where the
+desktop takes its touchpad gestures from libinput (tested on Hyprland). It needs write access to `/dev/uinput`, the same
+access `ydotool` needs (see [SETUP.md](SETUP.md)); without it the gestures are ignored and the agent's log says so once.
+
+With that access, two-finger scrolling goes through the same virtual touchpad: two fingers go down when yours land, move
+as yours do and lift just after you stop. Apps then get touchpad scrolling, not wheel steps: smooth scrolling, their own
+coasting after a flick (the phone leaves that to them, so the widget's **Inertial scrolling** does not apply) and a browser's sideways swipe back and forward (tested in Zen on
+Hyprland). The direction is then set on the computer: its touchpad **natural scrolling** setting counts (on Hyprland,
+`input:touchpad:natural_scroll`), and the widget's **Natural scrolling** does not, so the two never turn it twice.
+**Scroll speed** still applies. The edge scrollbar keeps sending wheel steps and follows the widget's setting, and without
+`/dev/uinput` access, or with an older phone app, two-finger scrolling sends wheel steps as before.
 
 The pad answers each touch with its own vibration: a tick for a click, two for a right click, a firmer one when a drag
-starts and a longer one when a gesture fires (only for a Mac: another computer ignores gestures, so the phone does not
-vibrate for them). **Tick while scrolling**, off by default, adds a light tick for each notch of a scroll. In the widget's
+starts and a longer one when a gesture fires (only where the agent says gestures work: a Mac, or Linux with access to
+`/dev/uinput` as above; elsewhere the computer ignores them, so the phone does not vibrate for them. The vibration says
+the gesture was sent, not that the computer has something bound to it). **Tick while scrolling**, off by default, adds a light tick for each notch of a scroll. In the widget's
 settings, **Haptic feedback** sets how strong they are (no vibration, light, normal or strong). The vibrations follow the
 display's vibration switch and night mode like the panel's other ones.
 
@@ -422,9 +449,13 @@ never written to the log or sent to the phone.
 
 **Kimi for Coding quotas** are off by default. Paste the API key of your Kimi for Coding plan in **Kimi for Coding API key** below **Settings > General > AI quotas & CodexBar**, or set the `KIMI_CODE_API_KEY` environment variable (on Windows, `setx KIMI_CODE_API_KEY "<key>"` is enough: the agent also reads the variable saved for your user, without a restart, unless the agent itself started with `KIMI_CODE_API_KEY` set; then restart it after changing or removing the key). Then tick **Kimi for Coding** in that list (or pick it in a widget): a saved key alone does not show the card. The key is write-only: the page never shows it again, and **Remove the saved key** clears it. PhoneBox asks `api.kimi.com/coding/v1/usages` every 3 minutes, only while an enabled page shows Kimi quotas. The card shows the 5-hour, weekly and monthly windows already used, with the reset time. The key is never written to the log or sent to the phone.
 
+**StepFun quotas** are off by default. Paste the API key of your StepFun Step Plan in **StepFun API key** below **Settings > General > AI quotas & CodexBar**, or set the `STEP_API_KEY` environment variable (on Windows, `setx STEP_API_KEY "<key>"` is enough: the agent also reads the variable saved for your user, without a restart, unless the agent itself started with `STEP_API_KEY` set; then restart it after changing or removing the key). Then tick **StepFun** in that list (or pick it in a widget): a saved key alone does not show the card. The key is write-only: the page never shows it again, and **Remove the saved key** clears it. PhoneBox asks `api.stepfun.com/step_plan/v1/usage` every 3 minutes, only while an enabled page shows StepFun quotas. The card shows the plan name and the share of each credit bucket already used. A single usable bucket shows the credits left only when it also supplies a valid remaining count; with several buckets no single credit count is shown. For a single bucket, the "until ..." date uses that bucket's expiry when present and falls back to the plan subscription expiry only when the bucket has none. With several buckets, the plan subscription expiry is used. Neither date is a reset time. The key is never written to the log or sent to the phone.
+
+**NaN Builders quotas** are off by default. Paste the API key of your NaN Builders plan in **NaN Builders API key** below **Settings > General > AI quotas & CodexBar**, or set the `NAN_API_KEY` environment variable (on Windows, `setx NAN_API_KEY "<key>"` is enough: the agent also reads the variable saved for your user, without a restart, unless the agent itself started with `NAN_API_KEY` set; then restart it after changing or removing the key). Then tick **NaN Builders** in that list (or pick it in a widget): a saved key alone does not show the card. The key is write-only: the page never shows it again, and **Remove the saved key** clears it. PhoneBox asks `api.nan.builders/v1/usage` every 3 minutes, only while an enabled page shows NaN Builders quotas. The card shows the share of the plan credits already used, the credits left and when the period ends. The key is never written to the log or sent to the phone.
+
 **Other accounts** keep more than one account of a provider. Add them in **Settings › General › AI quotas & CodexBar ›
 Other accounts**: pick the provider, name the account (the card reads "Z.ai · work") and either paste that account's
-API key (Z.ai, Ollama Cloud, the MiniMax Token Plan, OpenCode Go, Kimi for Coding) or type the folder or file
+API key (Z.ai, Ollama Cloud, the MiniMax Token Plan, OpenCode Go, Kimi for Coding, StepFun, NaN Builders) or type the folder or file
 of its sign-in (Cline: its CLI data folder holding settings/providers.json, or its providers.json; Command Code: its
 app-state.json, or the folder that holds it). A key is write-only like the provider's own key: the page never shows it
 again; leaving the field untouched keeps the saved key, and clearing it removes the key. Every account gets a card of
@@ -435,6 +466,18 @@ so, and nothing is asked for it. A path must be a full one (`C:\Users\you\.cline
 relative path would depend on the folder the agent was started in, so such an account also gets a card that says so,
 is not read, and stays in the list to be fixed. Like the provider's own key, an account is read only while an enabled
 page shows that provider's quotas. Renaming an account keeps its key; removing the account removes it.
+
+In **AI quotas** and **CodexBar**, untick limits under a provider or account to hide them on that widget. New limits appear automatically. Hiding all limits keeps the card. Untick the provider or account to hide the card itself.
+
+To keep single accounts out of one widget, give that widget its own list (untick **Follow my AI providers**) and untick
+the accounts under the provider: with the provider ticked, its accounts show as ticked and unticking one hides just that
+card, while the provider's own card stays. The widget saves them as `hiddenAccounts` (`provider@label` ids, at most 32).
+Unticking the provider hides it with all its accounts, as before. A card hidden in one widget is still read while another
+widget shows it, and not once no widget does. An extra Codex home that no widget mentions is still read, for the quota
+rules; hidden this way, it is not. An extra Claude Code folder is the exception, read whatever the widgets show, and its own **No quota card** box stops that. A hidden account keeps its box in the
+widget's list, so it can be ticked again. Widgets that follow the shared list show every account of the providers
+ticked under **Tracked AI services**. An app version that doesn't know `hiddenAccounts` shows a hidden card only while
+the agent still reads it, that is while another widget shows it.
 
 **Command Code quotas** are off by default: tick **Command Code** in **Settings › General › AI quotas & CodexBar** (or pick
 it in a widget). PhoneBox reads the account summary the Command Code app keeps on this computer
@@ -515,6 +558,11 @@ calls `fn` with each update (and `phonebox.data` holds the latest), `phonebox.go
 `phonebox.run('shortcut-id')` runs a shortcut, `phonebox.run('shortcut-id', 37)` sends it a number, for a key
 that takes one ([Numbers for a shortcut](#numbers-for-a-shortcut)), and in a Smart Stack `phonebox.attention(true)`
 asks the stack to show the card and `phonebox.attention(false)` lets it go (see **Smart Stack** above).
+Push callbacks still receive the whole current map, even when only one key changes. Inside the callback, compare
+the `item.at` timestamp for the key you display before redrawing it; handle deletion too. If your producer can
+send multiple values in the same millisecond, compare the value as well (timestamps can match). The panel sends a
+single changed item to the frame instead of cloning the whole store on each single-key update.
+
 With **Receive the audio spectrum** on (off by default), `phonebox.on('spectrum', fn)` gets an array of 48 band
 levels (0–100, the same numbers **Spectrum bars** draws) at about 15 frames a second while the widget is on an enabled
 page and on screen (Windows, and Linux with **Show sound levels on Linux** on), and pauses while it is hidden, on
@@ -734,7 +782,9 @@ leaves LRCLIB alone for a while (1 minute, doubling up to 30, or as long as LRCL
 reached at all, 15 seconds, doubling up to 5 minutes).
 
 Songs without timed lyrics show their plain lyrics, unless you turn that off. A player that reports no position (no
-timeline in Now playing) gets the words as a page, with a note that the lines can't follow the song. *Timing offset*
+timeline in Now playing) gets the words as a page, with a note that the lines can't follow the song. Apple Music in Chrome on
+Windows reports the length of the whole listening session instead of the song's: PhoneBox notices that after about half a minute, shows
+no progress bar for it, and lets the lines follow from the next song on. *Timing offset*
 moves the lines earlier (positive) or later when a song's timing is off.
 *Timing offset per player* does the same for one player only, one `Name=ms` per line, where the name is the one **Now playing** shows for that player (for example `Spotify=-200` or `Apple Music=1000`): a song from that player uses its own value instead of the general offset, so a player that needs a lead does not shift the others. Names are not case sensitive; a player with no line, or a line without a number, uses the general offset. Values are held to ±5000 ms, like the general offset.
 
@@ -828,6 +878,14 @@ section.
   show a sub page as an ordinary page.
   In the **Pages** list, sub pages sit together under **Sub pages**, each with the key that opens it or a warning when none
   does. Click the heading to fold or unfold them; with more than three they start folded.
+  A key can also be a **folder** of other keys: pick *Open a folder of keys* under *What it does* and tick the keys, in the
+  order they should appear. A tap opens them in a window over the page, on that phone only; a tap on one runs it and closes
+  the window (tick *Keep the folder open after a tap* for keys you use several times in a row, like volume). Tapping
+  outside, Back and Escape close it without running anything, and so do a page change and standby. The keys work as they do
+  outside: on / off state, picture and long press. With its icon left empty, the folder shows small icons of the first four keys.
+  A key opens a folder or a sub page, not both, and a folder can't hold another folder. Holding a folder does nothing: to
+  run several keys at once, make a macro key with `shortcut:<id>` steps. In `config.json` the key has
+  `"folder": ["terminal", "browser"]` and, to keep it open, `"folderKeepOpen": true`.
 - **Webhooks**: the webhook key, copy-paste examples, test buttons and the values pushed so far.
 - **General**: weather location search, the weather temperature unit (°C or °F), **Hardware temperature unit** (CPU, GPU and phone battery temperatures follow weather by default, or choose °C or °F separately) and the forecast model; calendars (ICS links from Google, Outlook or iCloud; on macOS also *Add a calendar of this Mac*, which reads the Calendar app's calendars, including ones without an ICS link such as a work Exchange calendar, after macOS asks once for access), Home Assistant, OBS, [MQTT](MQTT.md), [Bambu Lab printers](BAMBU.md), [Klipper printers](KLIPPER.md), [OctoPrint printers](OCTOPRINT.md), [NAS servers](TRUENAS.md), [Website status](WEBSITES.md), [Jellyfin](JELLYFIN.md), [Trello](TRELLO.md), [Mail](MAIL.md) and [Gitea](GITEA.md)
   connections; night mode, with an optional flashlight icon on the night screen (the phone's flash, or a white screen when
@@ -836,12 +894,16 @@ section.
   vibration, including the **Completion vibration pattern** and **Completion vibration strength** in Display.
   Android phones can play the selected pattern at their normal strength, with adjustable strength on compatible models.
   Display also controls the message when a session finishes and how long it stays (3 to 30 seconds, or until tapped), volume-key paging and brightness that follows the room (light sensor); [OLED burn-in protection](#appearance); [page switching](#rules) (home page, countdown, back home after);
-  kiosk options (screen pinning, the panel as the phone's home screen so it starts after a reboot, keep the phone
+  kiosk options (screen pinning, the panel as the phone's home screen so it starts after a reboot, open an app's call screen
+  when it rings over the panel (internet calls such as Telegram or WhatsApp; needs Notification access on the phone), keep the phone
   awake on the charger (or let it sleep when the computer is gone: [power standby](#power-standby)), open the
   panel when the phone is plugged in, which you can turn off for a phone you also
-  use for app testing; no root needed); on macOS, optionally follow the computer lock (sleep the phone on lock,
+  use for app testing; no root needed); on macOS and Linux, optionally follow the computer lock (sleep the phone on lock,
   wake it and open PhoneBox on unlock, with an ADB connection; phones secured by a PIN or password must be unlocked
-  manually). Lock sync needs the agent to run in the macOS GUI session; on Windows, optionally follow the computer's
+  manually). On macOS lock sync needs the agent to run in the GUI session; on Linux it reads `org.freedesktop.login1`
+  (`LockedHint`) and, where the compositor reports it (such as Hyprland `hyprctl monitors -j` or Sway
+  `swaymsg -t get_outputs`), monitor power-off (DPMS), acting only on the chosen USB phone (nothing when unplugged); on
+  Windows, optionally follow the computer's
   [lock, sleep and resume](#follow-the-computers-lock-sleep-and-resume-windows); [battery care](#rules);
   [AI agent permission prompts](#ai-agent-permission-prompts);
   phones (several at once, each with its own pages and home page); Wi-Fi & Tailscale; updates.
@@ -958,9 +1020,15 @@ returns. A phone paired over Wi-Fi only (no USB) can stay dark until you touch i
 
 In the phone app, open **Wi-Fi** from the page overview and enable **Let the display sleep when the Wi-Fi agent
 stops answering**. This option starts off. The app uses the agent's **Standby grace** and releases its own screen hold
-after the agent stays unreachable. Android's display timeout then turns off the screen. Turn off Android's developer
-option **Stay awake** while charging if it keeps the screen lit. An opted-in, paired dashboard can also enter standby
-when opened while the computer is already off. Before the agent supplies settings, it uses the default 30-second
+after the agent stays unreachable. When **Power standby** is off and the running panel remembers a USB answer from
+the selected computer, direct Wi-Fi standby keeps the app's screen hold until a Wi-Fi answer enables silence
+monitoring. It releases the hold only after
+the agent then stays unreachable for the silence threshold plus the grace. With **Sleep when the agent stops
+answering**, standby can release the hold even without a Wi-Fi answer. Android's display timeout then turns off the
+screen when the hold is released. Turn off Android's developer
+option **Stay awake** while charging if it keeps the screen lit. An opted-in, paired dashboard with no remembered
+route can also enter standby when opened while the computer is already off, even if it was previously connected over
+USB. Before the agent supplies settings, it uses the default 30-second
 grace. If an agent restart lasts longer than the silence threshold plus the grace (about 42 seconds by default),
 the display may stay dark until you touch it.
 
@@ -1457,6 +1525,19 @@ Pi, after installing. The card waits for Claude's answer time as it is now, but 
 extension was installed: to wait longer, save the new time, press *Remove hook* and then *Install hook*, and restart
 the agent or run `/reload` again.
 
+**DeepSeek Harness (DSH)** has no hook file to install: a DSH plugin posts each `PermissionRequest` directly to the
+agent over loopback. Open **Settings › General › DeepSeek Harness** (under **AI agents**), switch on **Ask on the
+phone**, choose the DSH profile and press **Install plugin**; restart DeepSeek Harness afterwards. The button writes
+PhoneBox's bundled `dsh-plugin` to PhoneBox's data folder and lets DSH's CLI add it to the chosen profile's dependency
+and bundle lists. The phone
+shows the same Allow / Deny card, labelled `DSH`, with the tool and the reason DSH gives for asking — no command, file
+or project, because DSH's approval seam carries neither the tool arguments nor the session's workspace. Allow and Deny
+travel back to DSH's approval seam; no phone, no answer within the card's time, or PhoneBox
+not running leaves DSH's own approval answerers in place, so an unreachable phone never grants permission. DSH has no
+"always allow" outcome, so the phone's card offers Allow / Deny only, and it names no command: DSH's approval request
+carries none, so an Allow on the phone approves without showing what will run. Only tool calls that the DSH plugin
+chooses to forward reach the phone, and the approval bridge reads no DSH files. DSH sessions are listed by their own switch below, read from DSH's session logs and off by default.
+
 Cursor has no permission-prompt hook; its `beforeShellExecution` and `beforeMCPExecution` hooks run before **every**
 shell command and MCP tool call of the agent, also the ones Cursor would run by itself. So Cursor prompts are off until
 you turn on **Ask on the phone for Cursor** and press *Install hook* next to Cursor in **Settings › General › AI coding
@@ -1659,6 +1740,30 @@ a notification arrives** (off by default) decides. A rule that sends a notificat
 same as `true`. The option covers every notification the panel shows, Slack's included. The night screen stays silent
 either way, a panel that is paused or hidden doesn't chime, and notifications that arrive together chime once.
 The tone is the one chosen next to that option.
+
+A notification can also be **spoken**, once **Settings › General › Display › Let notifications speak** is on. It is off
+by default: anyone with the webhook key can send a notification, and the phone's text-to-speech may use an online voice.
+While it is off, `speak` and `audio` do nothing and the notification only shows.
+
+`"speak": true` reads its text with the phone's own text-to-speech (the Android app; the voice and its speed are the
+ones in the phone's settings), a string reads that text instead of the one shown, and `lang` picks the language
+(`en-US`; the phone's own without it). To use a voice made on the computer, save it as `<id>.mp3`, `.ogg` or `.wav` (up
+to 8 MB; the id is 32 hex characters, a UUID without its dashes) in the `voice/out` folder next to `agent.log` (Windows:
+`%LOCALAPPDATA%\PhoneBox\voice\out`, Linux: `~/.local/share/PhoneBox/voice/out`, macOS:
+`~/Library/Application Support/PhoneBox/voice/out`), and send that id as `audio`. With `speak` in the same notification,
+the phone's voice takes over when the clip can't be played. PhoneBox makes no clips and deletes none: whatever writes
+them cleans them up.
+
+A clip plays at the volume of the finish sound, **Sound volume** in the same settings; the phone's own voice follows the
+phone's volume alone. A new voice replaces the one playing, and `"stopSpeaking": true` stops it (sent alone, it shows
+nothing). Like the chime, a voice stays silent on the night screen and on a paused or hidden panel, and also while a
+microphone of the panel is open or a Home Assistant answer is being read.
+
+```sh
+curl -X POST http://127.0.0.1:8765/api/notify -H "Content-Type: application/json" \
+     -d '{"title":"Build","text":"Passed in 3m 12s","speak":"The build passed","lang":"en-US"}'
+```
+
 `GET /api/push` lists the values and `DELETE /api/push/<key>` removes one; values survive restarts. The messages of an MQTT
 topic can fill a key as well: see [MQTT.md](MQTT.md#subscriptions).
 
@@ -1817,8 +1922,10 @@ while it is switched on; the level comes with no charging state. The widget name
 
 **Device batteries on Linux.** UPower continues to work without USB access. To also query 2.4 GHz receivers,
 turn on **Settings › General › Device batteries › Read battery levels from Linux USB receivers**. This is
-off by default. Wake the mouse and keyboard. If a receiver stops answering, PhoneBox waits one minute before
-trying again, increasing to five minutes. A successful reply resets the delay.
+off by default. Wake the mouse and keyboard. If a receiver stops answering, or holds up a request for longer
+than an answer takes, PhoneBox waits one minute before trying again, increasing to five minutes. A successful
+reply resets the delay. Turning the switch off removes the receivers from the widget on its next refresh;
+turned on again, they come back with a new reading, not the one from before.
 
 | Device tested on Fedora 45 | USB ID | USB revision (bcdDevice) | Information |
 | --- | --- | --- | --- |

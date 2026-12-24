@@ -954,9 +954,23 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
 
     private ScreenSynchronizer? _screenSync;
     private ScreenSynchronizer ScreenSync => LazyInitializer.EnsureInitialized(ref _screenSync,
-        () => new ScreenSynchronizer(MacSessionLock.IsLocked, ApplyScreenAsync));
+        () => new ScreenSynchronizer(ComputerLocked, ApplyScreenAsync));
+    /// <summary>Whether this computer is locked, null when that can't be read (tests answer it themselves).</summary>
+    internal Func<CancellationToken, bool?> ComputerLocked { get; init; } = OperatingSystem.IsLinux() ? LinuxSessionLock.IsLocked : _ => MacSessionLock.IsLocked();
 
-    public Task<bool> SyncSessionAsync(CancellationToken ct, bool force = false) => ScreenSync.ReconcileAsync(_devices, ct, force);
+    public Task<bool> SyncSessionAsync(CancellationToken ct, bool force = false) =>
+        ScreenSync.ReconcileAsync(OperatingSystem.IsLinux() ? ChosenUsbPhones() : _devices, ct, force);
+
+    /// <summary>
+    /// A phone that connects while the computer lock is followed: true when the lock decided about its screen. On Linux a
+    /// lock that can't be read (no systemd, no known compositor) decides nothing, and the phone opens as without the option.
+    /// </summary>
+    private async Task<bool> FollowedOnConnectAsync(string device, CancellationToken ct)
+    {
+        if (!cfg.Get().Display.FollowComputerLock) return false;
+        if (OperatingSystem.IsMacOS()) { await SyncSessionAsync(ct, force: true); return true; }
+        return OperatingSystem.IsLinux() && ChosenUsbPhones().Contains(device) && await SyncSessionAsync(ct, force: true);
+    }
     public Task ResetSessionAsync(CancellationToken ct) => ScreenSync.ResetAsync(ct);
 
     /// <summary>
@@ -1038,10 +1052,9 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
 
         try
         {
-            if (cfg.Get().Display.FollowComputerLock &&
-                OperatingSystem.IsMacOS())
+            if (await FollowedOnConnectAsync(device, ct))
             {
-                await SyncSessionAsync(ct, force: true);
+                // the phone's screen follows the computer's lock
             }
             else if (await HoldWhileLockedAsync(device, ct))
             {
@@ -1414,9 +1427,9 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
                 continue;
             }
             // A newly plugged-in phone must not light up while the computer is locked.
-            if (cfg.Get().Display.FollowComputerLock && OperatingSystem.IsMacOS())
+            if (await FollowedOnConnectAsync(d, ct))
             {
-                await SyncSessionAsync(ct, force: true);
+                // the phone's screen follows the computer's lock
             }
             else if (await HoldWhileLockedAsync(d, ct))
             {

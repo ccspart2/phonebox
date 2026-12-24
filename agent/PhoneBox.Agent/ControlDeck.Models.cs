@@ -9,6 +9,9 @@ public sealed class ControlDeckConfig
     public string ListenDevice { get; set; } = "";
     public bool AllowPower { get; set; }
     public bool AllowOnlineRadioLogos { get; set; }
+    /// <summary>Outputs the audio widgets leave out of their lists, by device id. Inputs are unaffected.</summary>
+    [System.Text.Json.Serialization.JsonConverter(typeof(LenientStringListJsonConverter))]
+    public List<string> HiddenOutputs { get; set; } = [];
     /// <summary>
     /// Linux level meters (parec), off by default: reading what an output or application plays makes KDE Plasma's tray
     /// say the agent is using the microphone, so the user turns them on knowingly. Off, nothing starts parec. Windows
@@ -62,10 +65,14 @@ public sealed class DeckProfile
 public sealed record DeckLevel(string Kind, string Id, int Volume, bool Muted);
 public sealed record DeckItem(string Id, string Name, string Kind, string? State = null, bool Available = true, string? Rev = null);
 /// <summary>An audio device. HasVolume is false for a device whose volume the computer cannot set: a monitor's
-/// speakers, or a device with only a mute (CanControl stays true for that one, so its mute works).</summary>
+/// speakers, or a device with only a mute (CanControl stays true for that one, so its mute works). Hidden is an output the
+/// user left out of the widgets' lists (<see cref="ControlDeckConfig.HiddenOutputs"/>): it is still sent, as the default
+/// output's volume and the name of an application's output come from it.</summary>
 public sealed record DeckDevice(string Id, string Name, string Direction, bool Default, int Volume, bool Muted,
     double Peak, int Channels, bool CanControl = true, IReadOnlyList<int>? ChannelVolumes = null,
-    bool HasVolume = true);
+    bool HasVolume = true,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool Hidden = false);
 public sealed record DeckSession(string Id, string Name, int Pid, string DeviceId, int Volume, bool Muted, double Peak,
     string? ProcessName = null, bool Active = true,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

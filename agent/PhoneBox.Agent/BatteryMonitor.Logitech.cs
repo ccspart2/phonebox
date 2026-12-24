@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Win32.SafeHandles;
 
 namespace PhoneBox.Agent;
@@ -380,7 +381,7 @@ public sealed partial class BatteryMonitor
                 cache.Kind = kind;
             }
         }
-        return new DeviceBattery(name ?? "Logitech wireless device", level.Value, kind ?? KindOf(name ?? ""), charging);
+        return new DeviceBattery(name ?? LogitechUnnamed, level.Value, kind ?? KindOf(name ?? ""), charging);
     }
 
     /// <summary>
@@ -410,6 +411,39 @@ public sealed partial class BatteryMonitor
     /// over USB, and a setting that is off asks for none.
     /// </summary>
     internal static bool LogitechStopped(Func<bool>? stillEnabled) => stillEnabled?.Invoke() == false;
+
+    /// <summary>What a device is called until it has answered its name.</summary>
+    internal const string LogitechUnnamed = "Logitech wireless device";
+
+    [GeneratedRegex(@"\s\(\d+\)$")]
+    private static partial Regex LogitechTwinName();
+
+    /// <summary>How long the last reading of a Logitech device stays on the widget after the device stops answering.</summary>
+    internal const long LogitechKeepMs = 10 * 60_000;
+
+    /// <summary>
+    /// A keyboard or mouse that is asleep or busy does not answer one scan, but its battery does not change in a few
+    /// minutes: the last reading stays until <see cref="LogitechKeepMs"/> has passed, so that the widget does not lose
+    /// the device on every missed answer. Readings are kept by name, and two devices of one model are told apart by
+    /// a "(2)" suffix that follows the scan order, not the device: those readings are not kept, so that a twin never
+    /// shows a reading that belongs to the other. Nor is one that has not said its name yet: it would stay next to itself
+    /// once it does. shortcut: the second of two identical devices is not kept while silent; upgrade by keying readings
+    /// on receiver path and index.
+    /// </summary>
+    /// <returns>The kept readings of the devices that did not answer this scan (<paramref name="fresh"/>).</returns>
+    internal static List<DeviceBattery> LogitechKeepRecent(IReadOnlyList<DeviceBattery> fresh,
+        Dictionary<string, (DeviceBattery Reading, long At)> seen, long now)
+    {
+        foreach (var device in fresh)
+            if (device.Name != LogitechUnnamed && !LogitechTwinName().IsMatch(device.Name)) seen[device.Name] = (device, now);
+        foreach (var name in seen.Where(s => now - s.Value.At > LogitechKeepMs).Select(s => s.Key).ToList()) seen.Remove(name);
+        var answered = fresh.Select(d => d.Name).ToHashSet();
+        return seen.Values.Select(s => s.Reading).Where(d => !answered.Contains(d.Name)).ToList();
+    }
+
+    /// <summary>Adds the kept readings last, and only for a device no source has now: one that Bluetooth reports is newer.</summary>
+    internal static List<DeviceBattery> AddKept(List<DeviceBattery> current, IEnumerable<DeviceBattery> kept) =>
+        [.. current, .. kept.Where(k => !current.Any(d => string.Equals(d.Name, k.Name, StringComparison.OrdinalIgnoreCase)))];
 
     /// <summary>What a ping of a device index came to: an answer, silence, or the scan budget cutting the wait short.</summary>
     internal enum LogitechPingOutcome { Answer, Silent, Cut }

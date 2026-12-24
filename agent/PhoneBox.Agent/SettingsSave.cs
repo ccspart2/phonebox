@@ -88,7 +88,7 @@ internal static class SettingsSave
     /// one the lookup was asked for, so its profile URL is the same here.</param>
     /// <param name="beforeWrite">Runs between the read and the write; tests change the settings there.</param>
     internal static (string? Error, long Version, AgentConfig? Proposed) Commit(ConfigStore cfg, string rawBody,
-        long? expected, string? steamId = null, Action? beforeWrite = null)
+        long? expected, string? steamId = null, Action? beforeWrite = null, bool settingsPage = false)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -99,7 +99,7 @@ internal static class SettingsSave
             var prepared = Prepare(rawBody, current, steamId);
             if (prepared.Error is { } error) return (error, 0, null);
             beforeWrite?.Invoke();
-            var err = cfg.Save(prepared.Body, expected ?? liveVersion, out var savedVersion);
+            var err = cfg.Save(prepared.Body, expected ?? liveVersion, out var savedVersion, replaceUnreadable: settingsPage);
             if (err == ConfigStore.Conflict && expected is null && attempt < Attempts) continue;
             return (err, savedVersion, prepared.Proposed);
         }

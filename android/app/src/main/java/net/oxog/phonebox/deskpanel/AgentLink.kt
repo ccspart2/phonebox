@@ -555,7 +555,9 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
         synchronized(httpTrackpadLock) {
             if (inFlight) {
                 val last = pendingEvents.peekLast()?.takeIf { it.computer == computer }
-                if (last != null && last.type == type && (type == "move" || type == "scroll")) {
+                // a fingerscroll of zero is two fingers landing (it stops the computer's coasting): kept apart, in order
+                val landing = type == "fingerscroll" && (dx == 0f && dy == 0f || last != null && last.dx == 0f && last.dy == 0f)
+                if (last != null && last.type == type && !landing && (type == "move" || type == "scroll" || type == "fingerscroll")) {
                     last.dx += dx
                     last.dy += dy
                     last.delta += delta

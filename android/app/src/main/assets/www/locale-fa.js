@@ -2,6 +2,12 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "fa": {
     "strings": {
+      "s.approvals.dshHint": "DSH فایل هوک ندارد: افزونه phone-bridge را در DSH نصب کنید و این را روشن کنید. تأیید خود رایانه و گوشی هم‌زمان پرسیده می‌شوند و اولین پاسخ برنده است؛ بدون گوشی یا بدون پاسخ، DSH در پنجره تأیید خودش می‌پرسد. درخواست DSH هیچ فرمان یا فایلی ندارد، بنابراین گوشی فقط ابزار و دلیل DSH را نشان می‌دهد: اجازه دادن در آن‌جا بدون دیدن اینکه چه اجرا می‌شود تأیید می‌کند.",
+      "s.approvals.dshTimeout": "ثانیه برای پاسخ پیش از آنکه تأیید خود DSH کار را بگیرد (رایانه و گوشی هم‌زمان پرسیده می‌شوند؛ اولین پاسخ برنده است)",
+      "s.approvals.dshTimeoutHint": "افزونه محدودیت خودش را دارد (timeoutMs، پیش‌فرض ۸۰ ثانیه): مقدار بزرگ‌تر در اینجا گوشی را بیشتر قادر به پاسخ نگه نمی‌دارد.",
+      "s.approvals.dshSessions": "نمایش نشست‌های DSH در ویجت نشست‌های هوش مصنوعی",
+      "s.approvals.dshTitles": "نمایش عنوان نشست‌های DSH روی گوشی (DSH آن‌ها را از نخستین درخواست شما می‌سازد)",
+      "s.approvals.dshHome": "پوشه خانگی DSH (خالی = DSH_HOME، وگرنه ~/.dsh)",
       "s.zcode.sessions": "نمایش نشست‌های zcode",
       "s.zcode.shareSessionTitles": "نمایش عنوان نشست‌های zcode روی گوشی (zcode برای هر نشست عنوان می‌نویسد)",
       "s.minimaxCode.sessions": "نمایش نشست‌های MiniMax Code",
@@ -685,6 +691,8 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.opencode.hint": "درخواست‌های مجوز و پرسش‌های ایجنت OpenCode هنگام اجرای سرویس پس‌زمینه‌اش به گوشی می‌رسند. تا زمانی که اینجا روشن نکنید خاموش است. «همیشه اجازه بده» الگوی درخواستی را برای پروژه ذخیره می‌کند، بنابراین فقط پس از یک شمارش معکوس کوتاه فعال می‌شود.",
       "s.opencode.askOnPhone": "پرسش روی گوشی",
       "s.opencode.sessions": "نمایش نشست‌های OpenCode",
+      "s.opencode.shareConversation": "نمایش گفتگوی OpenCode روی گوشی (به‌طور پیش‌فرض خاموش؛ درخواست‌های شما و پاسخ‌های دستیار، فقط به گوشی شما فرستاده می‌شوند)",
+      "s.opencode.chat": "به گوشی اجازه دهید یک درخواست به یک نشست OpenCode بفرستد (به‌طور پیش‌فرض خاموش؛ درخواست در یک بدنه JSON می‌رود، حدود ۱۶ کیلوبایت)",
       "s.opencode.countdown": "ثانیه پیش از امکان زدن «همیشه اجازه بده» (0 = فوری)",
       "s.opencode.watchWsl": "زیرنظر گرفتن OpenCode در WSL هم (توزیع‌های متوقف برای این کار روشن نمی‌شوند)",
       "s.approvals.cursor": "Cursor",
@@ -1128,6 +1136,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.adv.log": "گزارش رویداد (Log)",
       "s.kiosk.pin": "سنجاق کردن پنل: دکمه‌های خانه و برنامه‌های اخیر رویش می‌مانند (اندروید یک بار می‌پرسد؛ برای خروج، برگشت و نمای کلی را هم‌زمان نگه دارید)",
       "s.kiosk.homeScreen": "استفاده از پنل به‌عنوان صفحه خانه گوشی: پس از راه‌اندازی مجدد شروع می‌شود و دکمه خانه به آن برمی‌گردد (برای بازگشت لانچر خاموشش کنید)",
+      "s.kiosk.callScreen": "باز کردن صفحه تماس وقتی برنامه‌ای در گوشی زنگ می‌زند: تماس اینترنتی (Telegram، WhatsApp و دیگر برنامه‌های تماس) به‌جای ماندن به‌صورت اعلان، روی پنل باز می‌شود (نیاز به دسترسی اعلان در گوشی دارد)",
       "s.kiosk.keepAwake": "بیدار نگه داشتن گوشی: خاموش کردن محافظ صفحه اندروید (هنگام شارژ شروع می‌شود) و روشن نگه داشتن صفحه هنگام اتصال به برق (تنظیم از طریق USB)",
       "s.kiosk.openOnConnect": "باز کردن PhoneBox هنگام اتصال گوشی: هر زمان با USB متصل شد گوشی را بیدار کرده و پنل را جلو بیاور (برای گوشی آزمایشی برنامه‌ها خاموشش کنید تا خودتان باز کنید)",
       "s.kiosk.followLock": "پیروی از قفل رایانه: هنگام قفل شدن macOS صفحه گوشی خاموش و با باز شدنش بیدار و PhoneBox باز شود (نیازمند ADB؛ قفل PIN یا گذرواژه دستی باز می‌شود)",
@@ -2141,6 +2150,17 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "No rate data": "داده نرخی نیست"
     },
     "panel": {
+      "Nothing to send.": "چیزی برای فرستادن نیست.",
+      "That message is too long (about 16 KB at most).": "آن پیام بیش از حد طولانی است (حداکثر حدود ۱۶ کیلوبایت).",
+      "That session id is not valid.": "شناسه آن نشست معتبر نیست.",
+      "That OpenCode session is no longer listed.": "آن نشست OpenCode دیگر در فهرست نیست.",
+      "That OpenCode session was not found.": "آن نشست OpenCode یافت نشد.",
+      "OpenCode answered with an error.": "OpenCode با خطا پاسخ داد.",
+      "The prompt could not be sent.": "درخواست فرستاده نشد.",
+      "Message…": "پیام…",
+      "Send": "بفرست",
+      "Done": "انجام شد",
+      "Chat failed": "چت شکست خورد",
       "Equalizer": "اکولایزر",
       "Equalizer on": "اکولایزر روشن",
       "{name} Hz": "{name} هرتز",

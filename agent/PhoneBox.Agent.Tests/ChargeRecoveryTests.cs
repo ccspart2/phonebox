@@ -242,6 +242,13 @@ public sealed class ChargeRecoveryFixture : IAsyncDisposable
         if (error is not null) throw new Exception(error);
     }
 
+    /// <param name="shortcuts">The keys, as JSON.</param>
+    public void ConfigureShortcuts(string shortcuts, string on, string off)
+    {
+        var error = _store.Save("{\"shortcuts\":" + shortcuts + ",\"charge\":" + JsonSerializer.Serialize(new { enabled = true, method = "shortcuts", onShortcut = on, offShortcut = off }) + "}");
+        if (error is not null) throw new Exception(error);
+    }
+
     public Task Check() => ((Task)typeof(ChargeGuard).GetMethod("Check", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(Guard, null)!)
         .WaitAsync(TimeSpan.FromSeconds(8));
 

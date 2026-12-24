@@ -1,4 +1,4 @@
-import { $, LOCALE, PREVIEW, cfg, h, ringSvg, safeFetch, sizeCanvas, store } from '../main.js';
+import { $, API, LOCALE, PANEL_HEADERS, PREVIEW, cfg, h, ringSvg, safeFetch, sizeCanvas, store } from '../main.js';
 
 // ---------------------------------------------------------------- more widgets: helpers
 /** The widget's "Hide when ..." option (autoHide) (off by default): a widget with nothing to show hides itself, the way the Discord
@@ -14,6 +14,43 @@ export function emptyHider({ o, box, reflow }) {
     box.hidden = on;
     // later: the first call can come while the widget is being created, before the page knows it is there
     queueMicrotask(reflow);
+  };
+}
+
+const PICTURE_RETRY_MS = 60_000;
+// over USB the app gives the agent 4 s less than this, which must still be more than the agent gives the server (8 s)
+export const PICTURE_TIMEOUT_MS = 15_000;
+/** Pictures the agent serves, the last `max` kept as object URLs. Returns a function: call it with the picture's key and its
+ *  path under the API. Its answer has `url` once loaded, `ready` (a promise of the URL, or of null) and `failedAt`; a
+ *  failed picture is asked for again after a minute. */
+export function agentPictures(max) {
+  const pictures = new Map();
+  return (key, path) => {
+    const kept = pictures.get(key);
+    if (kept && !(kept.failedAt && Date.now() - kept.failedAt > PICTURE_RETRY_MS)) {
+      pictures.delete(key); // the last one used goes to the end, the first one is dropped when there are too many
+      pictures.set(key, kept);
+      return kept;
+    }
+    const entry = { url: null, failedAt: 0, ready: null };
+    // fetch, not <img src>: only the panel's own requests carry its header, so a Custom HTML widget can't read the pictures
+    const ctl = new AbortController();
+    const picture = fetch(API + path, { cache: 'no-store', signal: ctl.signal, headers: { ...PANEL_HEADERS, 'X-PhoneBox-Timeout': String(PICTURE_TIMEOUT_MS) } })
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); });
+    // as in api(): the deadline rejects by itself, since aborting doesn't always settle a body that stalled half-way
+    let late;
+    const deadline = new Promise((_, fail) => { late = setTimeout(() => { ctl.abort(); fail(new Error('timeout')); }, PICTURE_TIMEOUT_MS); });
+    entry.ready = Promise.race([picture, deadline])
+      .then((blob) => { entry.url = URL.createObjectURL(blob); return entry.url; })
+      .catch(() => { entry.failedAt = Date.now(); return null; })
+      .finally(() => clearTimeout(late));
+    pictures.set(key, entry);
+    if (pictures.size > max) {
+      const [oldest, dropped] = pictures.entries().next().value;
+      pictures.delete(oldest);
+      dropped.ready.then((url) => { if (url) URL.revokeObjectURL(url); });
+    }
+    return entry;
   };
 }
 
@@ -134,7 +171,9 @@ export function sparkLine(canvas, data, col) {
   g.strokeStyle = col; g.lineWidth = 1.5 * dpr; g.lineJoin = 'round'; g.stroke();
 }
 
-export const fmtNum = (v) => (v == null ? '—' : v >= 1000 ? v.toLocaleString(LOCALE, { maximumFractionDigits: 0 }) : v >= 10 ? v.toFixed(2) : v.toPrecision(4));
+// below 0.000001 toPrecision switches to an exponent ("3.944e-7"): those numbers keep their four digits, written out
+const fourDigits = (v) => { const s = v.toPrecision(4), e = s.split('e-')[1]; return e ? v.toFixed(Math.min(100, 3 + Number(e))) : s; };
+export const fmtNum = (v) => (v == null ? '—' : v >= 1000 ? v.toLocaleString(LOCALE, { maximumFractionDigits: 0 }) : v >= 10 ? v.toFixed(2) : fourDigits(v));
 export const pctSpan = (p) => { const e = h('span', 'chg ' + (p >= 0 ? 'up' : 'down'), `${p >= 0 ? '▲' : '▼'} ${Math.abs(p).toFixed(2)}%`); return e; };
 export const lines = (v, d) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split('\n') : d).map((x) => String(x).trim()).filter(Boolean);
 

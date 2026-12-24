@@ -2,6 +2,12 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "id": {
     "strings": {
+      "s.approvals.dshHint": "DSH tidak punya berkas hook: pasang plugin phone-bridge di DSH dan aktifkan ini. Persetujuan komputer sendiri dan ponsel ditanyakan bersamaan, dan jawaban pertama yang menang; tanpa ponsel, atau tanpa jawaban, DSH bertanya di jendela persetujuannya sendiri. Permintaan DSH tidak membawa perintah atau berkas, jadi ponsel hanya menampilkan alat dan alasan dari DSH: Izinkan di sana menyetujui tanpa menunjukkan apa yang akan dijalankan.",
+      "s.approvals.dshTimeout": "Detik untuk menjawab sebelum persetujuan DSH sendiri mengambil alih (komputer dan ponsel ditanyakan bersamaan; jawaban pertama yang menang)",
+      "s.approvals.dshTimeoutHint": "Plugin punya batasnya sendiri (timeoutMs, 80 detik secara bawaan): nilai lebih besar di sini tidak membuat ponsel bisa menjawab lebih lama.",
+      "s.approvals.dshSessions": "Tampilkan sesi DSH di widget sesi AI",
+      "s.approvals.dshTitles": "Tampilkan judul sesi DSH di ponsel (DSH membuatnya dari permintaan pertama Anda)",
+      "s.approvals.dshHome": "Folder utama DSH (kosong = DSH_HOME, jika tidak ~/.dsh)",
       "s.ap.widgetSettingsTab": "Pengaturan",
       "s.ap.widgetAppearanceTab": "Tampilan",
       "s.ap.useGlobalFill": "Gunakan isian widget global",
@@ -690,6 +696,8 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.opencode.hint": "OpenCode peringatan izin dan pertanyaan agen mencapai telepon saat layanan latar belakangnya berjalan. Mati sampai Anda menyalakan di sini. Memungkinkan selalu menyimpan pola yang diminta untuk proyek, sehingga hanya mengarah setelah hitung mundur singkat.",
       "s.opencode.askOnPhone": "Tanya di telepon",
       "s.opencode.sessions": "Tampilkan sesi OpenCode",
+      "s.opencode.shareConversation": "Tampilkan percakapan OpenCode di telepon (nonaktif secara bawaan; prompt Anda dan balasan asisten, dikirim hanya ke telepon Anda)",
+      "s.opencode.chat": "Izinkan telepon mengirim prompt ke sesi OpenCode (nonaktif secara bawaan; prompt berjalan dalam badan JSON, sekitar 16 KB)",
       "s.opencode.countdown": "Detik sebelum Allow always dapat ditekan (0 = sekali)",
       "s.opencode.watchWsl": "Juga lihat OpenCode di WSL (distro yang berhenti tidak pernah dimulai untuk ini)",
       "s.approvals.cursor": "Cursor",
@@ -1135,6 +1143,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.adv.log": "Log",
       "s.kiosk.pin": "Pin panel: Home dan Recent tetap di panel (Android bertanya sekali; tahan Back dan Overview bersama untuk unpin)",
       "s.kiosk.homeScreen": "Gunakan panel sebagai layar utama telepon: ia dimulai setelah restart dan Home kembali ke layar utama (matikan untuk mendapatkan peluncuran Anda kembali)",
+      "s.kiosk.callScreen": "Buka layar panggilan saat aplikasi di ponsel berdering: panggilan internet (Telegram, WhatsApp, dan aplikasi panggilan lain) terbuka di atas panel alih-alih tetap menjadi notifikasi (memerlukan akses notifikasi di ponsel)",
       "s.kiosk.keepAwake": "Jaga telepon tetap hidup: matikan screen saver Android (diawali pada pengisi daya) dan jaga layar menyala saat tersambung (set di atas USB )",
       "s.kiosk.openOnConnect": "Buka PhoneBox ketika ponsel tersambung: bangunkan ponsel dan bawa panel ke depan setiap kali ia terhubung melalui USB (matikan untuk membukanya sendiri, untuk ponsel yang juga Anda gunakan untuk pengujian aplikasi)",
       "s.kiosk.followLock": "Ikuti kunci komputer: matikan layar ponsel ketika macOS mengunci; bangun dan buka PhoneBox saat macOS membuka (ADB diperlukan; buka telepon yang dilindungi oleh PIN atau sandi secara manual)",
@@ -2039,6 +2048,17 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "Hide when there are no recent pings (the widgets next to it take its place)": "Sembunyikan saat tidak ada pemberitahuan terbaru (widget di sebelahnya mengambil tempatnya)"
     },
     "panel": {
+      "Nothing to send.": "Tidak ada yang dikirim.",
+      "That message is too long (about 16 KB at most).": "Pesan itu terlalu panjang (paling sekitar 16 KB).",
+      "That session id is not valid.": "Id sesi itu tidak valid.",
+      "That OpenCode session is no longer listed.": "Sesi OpenCode itu tidak lagi terdaftar.",
+      "That OpenCode session was not found.": "Sesi OpenCode itu tidak ditemukan.",
+      "OpenCode answered with an error.": "OpenCode menjawab dengan sebuah kesalahan.",
+      "The prompt could not be sent.": "Prompt tidak dapat dikirim.",
+      "Message…": "Pesan…",
+      "Send": "Kirim",
+      "Done": "Selesai",
+      "Chat failed": "Chat gagal",
       "Equalizer": "Ekualiser",
       "Equalizer on": "Ekualiser aktif",
       "{name} Hz": "{name} Hz",

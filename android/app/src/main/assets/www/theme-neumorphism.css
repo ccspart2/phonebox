@@ -124,6 +124,7 @@ html[data-theme="neumorphism"] .fill::after {
 html[data-theme="neumorphism"] .bar.scrubbing .fill::after { transform: scale(1.3); box-shadow: var(--neu-raised-sm); }
 /* its own rule: Chromium < 86 drops a whole rule with a selector it cannot parse, and :focus-visible is one */
 html[data-theme="neumorphism"] .bar:focus-visible .fill::after { transform: scale(1.3); box-shadow: var(--neu-raised-sm); }
+html[data-theme="neumorphism"] .bar.pb-focus-visible .fill::after { transform: scale(1.3); box-shadow: var(--neu-raised-sm); }
 
 html[data-theme="neumorphism"] .track {
   height: 8px;

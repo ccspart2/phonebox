@@ -12,8 +12,10 @@ import { batteryReminder } from './battery-reminder.js';
 import { newYearFireworks } from './fireworks.js';
 import { showFinishCard, closeTopFinishCard } from './finish-card.js';
 import { watchOtherPcs } from './other-pcs.js';
+import { notifyVoice, stopNotifyVoice } from './notify-voice.js';
 import { cached } from './widgets/helpers.js';
 import './widgets/basic.js';
+import { closeFolder, folderGlyph, isFolder, openFolder } from './folder.js';
 import './widgets/energy.js';
 import './widgets/schedule.js';
 import './widgets/stack.js';
@@ -24,7 +26,7 @@ import './widgets/web.js';
 import './widgets/photos.js';
 import './widgets/controls.js';
 import './widgets/console.js';
-import './widgets/numpad.js';
+import './widgets/numpad/widget.js';
 import './widgets/dictate.js';
 import './widgets/camera.js';
 import './widgets/spectrum.js';
@@ -51,6 +53,7 @@ import './widgets/phoneapps.js';
 import './widgets/phone-queue.js';
 import './widgets/ha-voice.js';
 import './widgets/plugin.js';
+import './widgets/basalt.js';
 
 // PhoneBox desk panel. Pages are grids of widgets, designed in the agent's settings page.
 // A phone is 12 × 6. A tablet keeps the 12 columns and adds rows, so the page holds more widgets.
@@ -97,9 +100,9 @@ export const ROWS = 6;
 export const $ = (id) => document.getElementById(id);
 // The native bridge (window.Android) is in every frame, sandboxed widgets included, so each call carries a key that only
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
-const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setOrientation',
+const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setCallScreen', 'setOrientation',
   'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'setBluetoothMic', 'trackpad', 'trackpadDrop', 'screenVideo', 'screenVideoPlace', 'screenVideoStop', 'clipboardText', 'setClipboardText', 'postClipboard', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneMediaPlayers', 'phoneMediaPlayerIcon', 'selectPhoneMediaPlayer', 'openPhoneMediaPlayer', 'setPhoneMediaPlayerOrder', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
-  'phoneApps', 'appInfo', 'appBadges', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery', 'canMinimize', 'minimizePanel', 'watchOtherPcs'];
+  'phoneApps', 'appInfo', 'appBadges', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'postOpencodeChat', 'cancelOpencodeChat', 'speakHaVoice', 'speakNotification', 'stopHaVoice', 'systemTheme', 'pluginRecovery', 'canMinimize', 'minimizePanel', 'watchOtherPcs'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
 // Live preview inside the agent's layout editor: the layout comes from the editor (unsaved), not from the agent.
@@ -124,7 +127,7 @@ export const FALLBACK_PAGES = [{
 export const DEFAULT_CFG = {
   weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
   night: { enabled: true, start: '00:30', end: '07:30', brightness: 0.02 },
-  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
+  display: { showSeconds: true, computerTimeZone: false, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, notifySpeak: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
   opencode: { alwaysCountdownSec: 10 },
   workBuddy: { alwaysCountdownSec: 10 },
   pages: FALLBACK_PAGES,
@@ -143,9 +146,19 @@ function readGraphics() {
 function applyGraphics(g) { if (g) document.documentElement.classList.toggle('safe-gfx', g.safe === true); }
 if (!PREVIEW) applyGraphics(readGraphics());
 
+let configCacheFailed = false;
 export const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
+  set(k, v) {
+    let ok = false;
+    try { localStorage.setItem(k, JSON.stringify(v)); ok = true; } catch (_) {}
+    if (k === 'cfg') {
+      configCacheFailed = !ok;
+      const warning = $('configCacheWarning');
+      if (warning) warning.hidden = ok;
+    }
+    return ok;
+  },
 };
 
 export let cfg = PREVIEW ? { ...DEFAULT_CFG, pages: [] } : { ...DEFAULT_CFG, ...store.get('cfg', {}) };
@@ -179,6 +192,37 @@ let stateTsAt = 0;                // when (on this phone's clock) the state carr
 /** The computer's clock now, from the newest state's ts and the time since it arrived: an age taken against it does
  * not depend on the phone's clock being set right. Falls back to the phone's clock before the first state. */
 export const agentClock = () => (stateTs && stateTsAt ? stateTs + (Date.now() - stateTsAt) : Date.now());
+// How far the computer's clock is from the phone's, kept steady: a state that arrives late looks like a slow clock, so
+// the largest difference is the right one, and a new one counts only when a second state agrees with it.
+let clockSkew = 0, clockSkewSeen = null;
+let clockZone = null;              // the computer's UTC offset in minutes, and the next change of it: { min, next: { at, min } }
+function learnClock(s) {
+  const now = Date.now(), seen = s.ts - now;
+  if (Number.isFinite(seen)) {
+    if (Math.abs(seen - clockSkew) <= 2000) clockSkew = Math.max(clockSkew, seen);
+    else if (clockSkewSeen !== null && Math.abs(seen - clockSkewSeen) <= 2000) clockSkew = Math.max(seen, clockSkewSeen);
+    clockSkewSeen = seen;
+  }
+  clockZone = Number.isFinite(s.utcOffset) ? { min: s.utcOffset, next: s.utcOffsetNext || null } : null;
+}
+/** The current moment by the computer's clock when the phone's is more than a few seconds off, else by the phone's. */
+export const clockNow = () => Date.now() + (Math.abs(clockSkew) > 5000 ? clockSkew : 0);
+/**
+ * A moment as the time of day to show: a Date for reading with the local getters (getHours, toLocaleDateString …) only.
+ * With "Use the computer's time zone" on it reads as the computer's wall clock, so its getTime() is not the real moment;
+ * two of them can still be compared with each other.
+ */
+export function wallTime(ms) {
+  const d = new Date(ms);
+  if (!clockZone || cfg.display?.computerTimeZone !== true) return d;
+  const { min, next } = clockZone, offset = next && ms >= next.at ? next.min : min;
+  if (offset === -d.getTimezoneOffset()) return d;
+  const w = new Date(ms + offset * 60_000);
+  return new Date(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate(), w.getUTCHours(), w.getUTCMinutes(), w.getUTCSeconds(), w.getUTCMilliseconds());
+}
+export const wallNow = () => wallTime(clockNow());
+/** Minutes the times shown differ from the phone's: a widget that draws only on a change has it in its key. */
+export const wallShift = () => Math.round((wallNow() - clockNow()) / 60_000);
 const evSeen = new Set();         // event seqs already handled in this agent run (the stream and a poll can repeat one)
 const evMark = (s) => { evSeen.add(s); if (evSeen.size > 400) evSeen.delete(evSeen.values().next().value); };
 let evQueue = [];                 // live events held while a replay is armed — the backlog must apply before them
@@ -280,9 +324,9 @@ const CHIME_RESUME_LEAD = 0.4;
 /**
  * Plays a sound made with Web Audio on the panel's one AudioContext. Silent on the night screen, like buzz().
  * schedule(ctx, lead) schedules the sound to start lead seconds after the context's clock and returns how long it
- * lasts, in seconds.
+ * lasts, in seconds. onDropped() is called when the output did not wake in time and the sound was left out.
  */
-export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false } = {}) => {
+export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false, onDropped } = {}) => {
   try {
     if (nightOn) return;
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -324,9 +368,10 @@ export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false } = {}) 
       if (!nightOn && performance.now() - asked < 3000) { play(CHIME_RESUME_LEAD); return; }
       // dropped: let the output sleep again, as it would have after the sound
       sleepAfter(1);
+      onDropped?.();
     };
     const r = ctx.resume();
-    if (r && r.then) r.then(resumed, () => {}); else resumed();
+    if (r && r.then) r.then(resumed, () => onDropped?.()); else resumed();
   } catch (_) {}
 };
 /**
@@ -366,8 +411,15 @@ function tapClick() {
   }, { awakeSec: TAP_AWAKE_SEC, onlyIfAwake: true });
 }
 
+/** The panel's one AudioContext, made on first use; null without Web Audio. */
+export const soundContext = () => {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!chimeCtx && Ctx) chimeCtx = new Ctx();
+  return chimeCtx;
+};
 const customSounds = new Map();
-const playBuffer = (buf, volume) => {
+/** Plays a decoded clip. onSource gets its source node right before it starts, to stop it later; false keeps it from starting. */
+export const playBuffer = (buf, volume, onSource, onDropped) => {
   playSound((ctx, lead) => {
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
@@ -375,9 +427,10 @@ const playBuffer = (buf, volume) => {
     gain.gain.value = Math.min(100, Math.max(10, +volume || 60)) / 100;
     src.connect(gain);
     gain.connect(ctx.destination);
+    if (onSource && onSource(src) === false) return 0;
     src.start(ctx.currentTime + lead);
     return buf.duration || 0;
-  });
+  }, { onDropped });
 };
 /** Plays the user's uploaded clip for a sound ('finish', 'approval', 'notify') when present, falling back to its built-in tone (#1339). */
 export const playConfiguredSound = (sound, volume, canPlay) => {
@@ -387,10 +440,8 @@ export const playConfiguredSound = (sound, volume, canPlay) => {
   if (!rev) { chime(volume, soundTone(sound)); return; }
   const cached = customSounds.get(sound);
   if (cached && cached.rev === rev && cached.buffer) { playBuffer(cached.buffer, volume); return; }
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  if (!chimeCtx) chimeCtx = new Ctx();
-  const ctx = chimeCtx;
+  const ctx = soundContext();
+  if (!ctx) return;
   if (!cached || cached.rev !== rev) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 2500);
@@ -467,6 +518,7 @@ const ICONS = {
   'alarm-clock': 'M4 13a8 8 0 1 0 16 0a8 8 0 1 0 -16 0|M12 9v4l2 2|M5 3 2 6|m22 6-3-3|M6.38 18.7 4 21|M17.64 18.67 20 21',
   'app-window': 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2z|M10 4v4|M2 8h20|M6 4v4',
   'arrow-left-right': 'M8 3 4 7l4 4|M4 7h16|m16 21 4-4-4-4|M20 17H4',
+  'arrow-down': 'M12 5v14|m19 12-7 7-7-7',
   'arrow-up': 'm5 12 7-7 7 7|M12 19V5',
   'asterisk': 'M12 6v12|M17.196 9 6.804 15|m6.804 9 10.392 6',
   'battery': 'M4 7h12a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z|M22 11L22 13',
@@ -500,6 +552,7 @@ const ICONS = {
   'coffee': 'M10 2v2|M14 2v2|M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1|M6 2v2',
   'coins': 'M2 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0|M18.09 10.37A6 6 0 1 1 10.34 18|M7 6h1v4|m16.71 13.88.7.71-2.82 2.82',
   'container': 'M22 7.7c0-.6-.4-1.2-.8-1.5l-6.3-3.9a1.72 1.72 0 0 0-1.7 0l-10.3 6c-.5.2-.9.8-.9 1.4v6.6c0 .5.4 1.2.8 1.5l6.3 3.9a1.72 1.72 0 0 0 1.7 0l10.3-6c.5-.3.9-1 .9-1.5Z|M10 21.9V14L2.1 9.1|m10 14 11.9-6.9|M14 19.8v-8.1|M18 17.5V9.4',
+  'cpu': 'M12 20v2|M12 2v2|M17 20v2|M17 2v2|M2 12h2|M2 17h2|M2 7h2|M20 12h2|M20 17h2|M20 7h2|M7 20v2|M7 2v2|M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z|M9 8h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z',
   'door-open': 'M13 4h3a2 2 0 0 1 2 2v14|M2 20h3|M13 20h9|M10 12v.01|M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z',
   'droplet': 'M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z',
   'egg-fried': 'M8 12.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0|M3 8c0-3.5 2.5-6 6.5-6 5 0 4.83 3 7.5 5s5 2 5 6c0 4.5-2.5 6.5-7 6.5-2.5 0-2.5 2.5-6 2.5s-7-2-7-5.5c0-3 1.5-3 1.5-5C3.5 10 3 9 3 8Z',
@@ -528,10 +581,12 @@ const ICONS = {
   'mail': 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2z|m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7',
   'mailbox': 'M22 17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9.5C2 7 4 5 6.5 5H18c2.2 0 4 1.8 4 4v8Z|M15 9L18 9L18 11|M6.5 5C9 5 11 7 11 9.5V17a2 2 0 0 1-2 2|M6 10L7 10',
   'message-square': 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+  'memory-stick': 'M6 19v-3|M10 19v-3|M14 19v-3|M18 19v-3|M8 11V9|M16 11V9|M12 11V9|M2 15h20|M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z',
   'minus': 'M5 12h14',
   'moon': 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z',
   'mouse': 'M12 2h0a7 7 0 0 1 7 7v6a7 7 0 0 1 -7 7h-0a7 7 0 0 1 -7 -7v-6a7 7 0 0 1 7 -7z|M12 6v4',
   'music': 'M9 18V5l12-2v13|M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0|M15 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+  'network': 'M17 16h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z|M3 16h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z|M10 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z|M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3|M12 12V8',
   'newspaper': 'M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2|M18 14h-8|M15 18h-5|M10 6h8v4h-8V6Z',
   'notebook-pen': 'M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4|M2 6h4|M2 10h4|M2 14h4|M2 18h4|M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z',
   'package': 'M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z|M12 22V12|m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7|m7.5 4.27 9 5.15',
@@ -665,7 +720,7 @@ export function clockPeriod(date) {
   }
 }
 /** A session tool's name as the Sessions widget and the finished card show it. */
-export const toolTitle = (tool) => tool === 'copilot' ? 'GitHub Copilot' : tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : tool === 'zcode' ? 'zcode' : tool === 'minimax-code' ? 'MiniMax Code' : tool === 'commandcode' ? 'Command Code' : tool === 'hermes' ? 'Hermes' : tool === 'cline' ? 'Cline' : tool === 'kiro' ? 'Kiro' : 'Codex';
+export const toolTitle = (tool) => tool === 'copilot' ? 'GitHub Copilot' : tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : tool === 'zcode' ? 'zcode' : tool === 'minimax-code' ? 'MiniMax Code' : tool === 'commandcode' ? 'Command Code' : tool === 'hermes' ? 'Hermes' : tool === 'cline' ? 'Cline' : tool === 'kiro' ? 'Kiro' : tool === 'dsh' ? 'DeepSeek Harness' : 'Codex';
 export const fmtClock = (H, M, period = H < 12 ? 'AM' : 'PM') => (hour12() ? `${H % 12 || 12}:${pad(M)} ${period}` : `${pad(H)}:${pad(M)}`);
 const fmtNightClock = (d) => fmtClock(d.getHours(), d.getMinutes(), clockPeriod(d));
 // the night clock is sized by the screen's height, and also by its width for the characters it shows (style.css), so a
@@ -702,7 +757,8 @@ export function shortDur(ms) {
   const hr = Math.floor(m / 60);
   return hr < 24 ? tpv('{h}h {m}m', { h: hr, m: m % 60 }) : tpv('{d}d', { d: Math.floor(hr / 24) });
 }
-export const ago = (ts) => { const d = Date.now() - ts; return d < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(d) }); };
+/** How long ago the computer says something was; a moment noted on the phone itself is measured against Date.now(). */
+export const ago = (ts, now = clockNow()) => { const d = now - ts; return d < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(d) }); };
 export const r1 = (v) => (v == null ? '—' : (Math.round(v * 10) / 10).toString());
 // Swap is sent to 0.01 GB so a small one is not "No swap": below 1 GB it keeps those hundredths, or 8 MiB of 32 MiB would
 // read "0 / 0 GB".
@@ -825,7 +881,7 @@ function finishToastSeconds() {
 // an enlarged camera (the computer's desktop, its keyboard maybe in use) keeps the banner under it, as before
 const finishCard = () => cfg.display?.finishStyle === 'card' && !document.querySelector('.cam-big');
 function sessionCard(s, kind, state, detail, say, seconds = 2.6) {
-  const now = new Date();
+  const now = wallNow();
   showFinishCard({
     kind,
     pic: icon({ ok: 'check', wait: 'warn', err: 'err' }[kind]),
@@ -1274,8 +1330,28 @@ export function phoneBattery() {
 }
 
 export function quotaProviders() { return D.quotas?.providers || []; }
-// An extra account's card is `claude@<label>`: a widget set to `claude` shows every Claude account, or it names one.
-export const quotaWanted = (want, id) => want.includes(id) || want.includes(String(id).split('@')[0]);
+// An extra account's card is `claude@<label>`: a widget set to `claude` shows every Claude account, or it names one, and
+// `hidden` (see hiddenAccountsFor) keeps single accounts out. Without it this is the match the panel always made.
+export const quotaWanted = (want, id, hidden = []) =>
+  !hidden.includes(id) && (want.includes(id) || want.includes(String(id).split('@')[0]));
+/** The most accounts one widget can hide (#2141). */
+export const MAX_HIDDEN_ACCOUNTS = 32;
+/**
+ * The cards a widget with its own Providers list keeps out (#2141): its `hiddenAccounts`. Only `provider@label` ids count,
+ * so the main account is never hidden this way (unticking the provider does that). Trimmed, each once, the first 32. A
+ * widget that follows the shared list has nothing to hide from, and anything that is not a list hides nothing. The agent
+ * reads the option the same way (HiddenAccounts in Config.cs), and an app that doesn't know it just shows the card.
+ */
+export function hiddenAccountsFor(o = {}) {
+  if (!Array.isArray(o.providers) || !Array.isArray(o.hiddenAccounts)) return [];
+  const ids = o.hiddenAccounts
+    .filter((x) => typeof x === 'string')
+    // ASCII white space only, as Config.cs HiddenAccounts and settings.html trim: String.trim and .NET's Trim disagree on
+    // U+FEFF and U+0085, and a hand-edited id must hide the same card in the panel as in the agent
+    .map((x) => x.replace(/^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g, ''))
+    .filter((x) => { const at = x.indexOf('@'); return at > 0 && at < x.length - 1; });
+  return [...new Set(ids)].slice(0, MAX_HIDDEN_ACCOUNTS);
+}
 // The default shared list. Ollama stays out of it: it is off until ticked (the agent's default list leaves it out too).
 export const ALL_PROVIDERS = ['claude', 'codex', 'antigravity', 'grok', 'vibe'];
 /**
@@ -1320,9 +1396,10 @@ export function renderStatus(el, o = {}) {
   const kids = [h('span', 'dot ' + (online ? 'on' : online === false ? 'off' : '')), h('span', null, name)];
   const bat = phoneBattery();
   if (bat) kids.push(h('span', 'sep', '·'), h('span', null, bat));
+  const wanted = providersFor(o), hidden = hiddenAccountsFor(o);
   for (const p of quotaProviders()) {
     const l = p.limits?.[0];
-    if (!l || !quotaWanted(providersFor(o), p.id)) continue;
+    if (!l || !quotaWanted(wanted, p.id, hidden)) continue;
     const s = h('span', 'qm', h('span', 'sep', '·'), p.name + ' ', h('b', null, Math.round(l.percent) + '%'));
     if (l.percent >= 95) s.style.color = '#f87171'; else if (l.percent >= 80) s.style.color = '#fbbf24';
     kids.push(s);
@@ -1367,6 +1444,7 @@ export function renderStatus(el, o = {}) {
   if (hadFocus) el.querySelector('[data-app-update]')?.focus();
   // Too long for the widget: drop the quota summaries, the most dispensable part.
   while (el.scrollWidth > el.clientWidth + 1 && el.querySelector('.qm')) [...el.querySelectorAll('.qm')].pop().remove();
+  el.pbStatusFit?.(el); // a widget that shortens it further for its card (the side-by-side clock, #2276)
 }
 
 // ---------------------------------------------------------------- shortcuts
@@ -1386,6 +1464,7 @@ export async function runShortcut(btn, id, hold = false) {
  *  rounded tile in the key's colour (drawn here, so every platform shows the same); anything else (text, an emoji with no
  *  line icon, several emoji) stays as `rich` draws it. */
 export function keyGlyph(s) {
+  if (isFolder(s) && !s.icon) return folderGlyph(s);
   const name = s.iconStyle === 'tile' ? emojiIcon(s.icon) : undefined;
   if (!name) return s.icon ? rich(s.icon) : '•';
   const tile = h('span', 'k-tilebg', icon(name));
@@ -1399,8 +1478,9 @@ const ICON_SIZES = new Set(['m', 'l', 'max']); // the agent only sends these; an
 const ICON_SIZE_CLASSES = [...ICON_SIZES].map((z) => 'k-isz-' + z);
 
 /** A shortcut key. The Big button's options: with `cover`, a picture the user uploaded becomes the key's background
- *  instead of the centred icon; without `label`, the key shows no name (screen readers still get it). */
-export function keyButton(s, { cover = false, label = true } = {}) {
+ *  instead of the centred icon; without `label`, the key shows no name (screen readers still get it). `mark`: the key that
+ *  shows how the run went instead of this one (a folder closes on a tap, so its own key does). */
+export function keyButton(s, { cover = false, label = true, mark = null } = {}) {
   const glyph = keyGlyph(s);
   const icon = h('span', 'k-icon', glyph);
   const b = h('button', 'key' + (isTile(glyph) ? ' k-tile' : '') + (s.toggle ? ' toggle' : '') + (s.cycle ? ' cycle' : '') + (label ? '' : ' k-nolabel'), icon, h('span', 'k-label', s.label));
@@ -1413,11 +1493,14 @@ export function keyButton(s, { cover = false, label = true } = {}) {
   b.dataset.id = s.id;
   b._cover = cover;
   // a key with a sub page: a tap runs it and opens the page, a long press only opens the page
-  const run = () => runShortcut(b, s.id);
+  const run = () => runShortcut(mark || b, s.id);
   const open = () => openSubPage(s.subPage);
   const tap = s.subPage && !s.subPageHold ? () => { run(); open(); } : run;
-  if (s.subPage) holdToRun(b, tap, () => { haptic(); open(); });
-  else if (s.hold) holdToRun(b, tap, () => runShortcut(b, s.id, true));
+  if (isFolder(s)) { // a tap opens it, and holding it does nothing
+    b.setAttribute('aria-haspopup', 'dialog');
+    holdToRun(b, () => { haptic(); openFolder(s, b); }, () => {});
+  } else if (s.subPage) holdToRun(b, tap, () => { haptic(); open(); });
+  else if (s.hold) holdToRun(b, tap, () => runShortcut(mark || b, s.id, true));
   else b.addEventListener('click', tap);
   // Only an upload fills the key: a program's own icon is 32 px on Windows, 64 px on macOS, and on Linux whatever logo
   // the icon theme has, none of them a picture the user chose for the button. The agent says which is which, since the
@@ -1465,13 +1548,14 @@ export function setKeyFace(b, s, cover = false) {
   if (s.iconRev != null) applyShortcutIcon(b, icon, s.id, s.iconRev, cover && s.iconUpload === true, s.iconUpload === true);
 }
 
+// The WebView keeps decoded pictures by URL (#1346). The revision changes when settings replace or remove the picture.
+export const shortcutIconUrl = (id, rev) => `${API}/shortcuts/icon?id=${encodeURIComponent(id)}&v=${encodeURIComponent(String(rev))}`;
+
 /** `rev`: the agent's iconRev, which changes when the picture does. `cover`: ask for the upload only and fill the key
  *  with it. `upload`: the picture the agent serves is an upload, so the key's icon size applies to it (k-icon-up); a
  *  program's own icon is not resized. */
 function applyShortcutIcon(b, icon, id, rev, cover, upload) {
-  // The WebView keeps decoded pictures by URL (#1346). The revision changes when settings replace or remove the picture.
-  const url = `${API}/shortcuts/icon?id=${encodeURIComponent(id)}&v=${encodeURIComponent(String(rev))}`;
-  loadPanelPicture(b, url, (img, asCover) => {
+  loadPanelPicture(b, shortcutIconUrl(id, rev), (img, asCover) => {
     b.classList.remove('k-tile'); // a picture is not drawn on a tile: the key keeps its own colour (it stays if the picture fails)
     if (asCover) {
       img.className = 'k-bg';
@@ -2200,6 +2284,8 @@ export const Q_STYLE = {
   minimax: { color: '#f472b6', light: '#831843', logo: '◆' },
   opencodego: { color: '#5eead4', light: '#115e59', logo: '◈' },
   kimi: { color: '#f0abfc', light: '#86198f', logo: '◐' },
+  stepfun: { color: '#60a5fa', light: '#1e40af', logo: '跃' },
+  nan: { color: '#f97316', light: '#9a3412', logo: 'N' },
   cline: { color: '#7dd3fc', light: '#075985', logo: '⬡' },
   vibe: { color: '#9b59b6', light: '#6c3483', logo: '◇' },
   kiro: { color: '#a78bfa', light: '#5b21b6', logo: 'ᗣ' },
@@ -2208,20 +2294,20 @@ export const Q_STYLE = {
 
 export function fmtReset(ts, dateOnly = false) {
   if (!ts) return '';
-  const d = new Date(ts);
+  const d = wallTime(ts);
   const label = dateOnly
-    ? d.toLocaleDateString(LOCALE, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    ? new Date(ts).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric', timeZone: 'UTC' })
     : fmtHM(d);
-  const day = dateOnly || d.toDateString() === new Date().toDateString()
+  const day = dateOnly || d.toDateString() === wallNow().toDateString()
     ? label : d.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' ' + label;
-  return `${day} · ${t('time.inDur', { dur: fmtDur(ts - Date.now()) })}`;
+  return `${day} · ${t('time.inDur', { dur: fmtDur(ts - clockNow()) })}`;
 }
 
 /** Compares the share of the quota used with the share of the window elapsed. */
 export function paceInfo(l) {
   if (!l.resetsAt || !l.windowSec) return null;
   const win = l.windowSec * 1000;
-  const left = l.resetsAt - Date.now();
+  const left = l.resetsAt - clockNow();
   const elapsed = Math.min(1, Math.max(0, 1 - left / win));
   if (l.percent >= 100) return { elapsed, cls: 'over', text: t('pace.limitReached') };
   if (elapsed < 0.04 || l.percent < 1) return { elapsed, cls: 'calm', text: t('pace.plentyLeft') };
@@ -2566,6 +2652,7 @@ export const levelOf = (v) => v.level || (typeof v.value === 'string' ? (/^(ok|p
 // ---------------------------------------------------------------- notifications (POST /api/notify)
 let notifyChimeAt = -Infinity; // performance.now() of the last chime: the wall clock can step back
 export function handleNotify(d) {
+  if (d.stopSpeaking === true && !d.title && !d.text) { stopNotifyVoice(); return; } // nothing to show, and no chime
   const level = d.level === 'error' ? 'err' : d.level === 'ok' || d.level === 'success' ? 'ok' : d.level === 'warn' ? 'warn' : '';
   // before the night screen wakes: chime() keeps quiet at night. The notification's own sound wins over the option.
   // Not while the panel is paused or hidden, and one chime for notifications that come together (a backlog handled
@@ -2577,6 +2664,7 @@ export function handleNotify(d) {
     const sentAt = notifyChimeAt;
     playConfiguredSound('notify', cfg.display?.finishSoundVolume ?? 70, () => !idle() && notifyChimeAt === sentAt);
   }
+  notifyVoice(d); // before the night screen wakes, like the chime
   if (d.wake && nightOn) { wakeUntil = Date.now() + 30_000; setNight(false); }
   undim();
   // the computer's summary of notifications held back by its burst limit, in this phone's language
@@ -2587,7 +2675,7 @@ export function handleNotify(d) {
   toast(d.text || '', level, d.title || '', d.seconds || 5, null, notePic(picture, 'n-pic toast-pic'));
   if (d.vibrate !== false) buzz(level === 'err' ? '0,90,90,90,90,160' : '0,70,110,70');
   const isComputer = d.source === 'computer';
-  const note = { title: d.title || '', text: d.text || '', level: d.level || 'info', at: Date.now() };
+  const note = { title: d.title || '', text: d.text || '', level: d.level || 'info', at: clockNow() };
   if (isComputer) { note.transient = true; if (notePic(picture)) note.icon = picture; }
   D.notes.unshift(note);
   // up to 30 saved notes and, apart from them, up to 30 of the computer's session-only ones
@@ -3097,11 +3185,13 @@ export function handleEvent(e) {
     else requestPage(e.data);
   }
   else if (e.kind === 'back' && e.data) requestBack(e.data.rule);
-  else if (e.kind === 'refresh') { loadConfig(); loadQuotas(); loadLlamaSwap(); loadWork(); loadPush(); loadWeather(true); loadCalendar(); }
+  // basalt alone is gated here: every ask keeps the agent polling the engine, and llama-swap's monitor
+  // polls on its own schedule either way
+  else if (e.kind === 'refresh') { loadConfig(); loadQuotas(); loadLlamaSwap(); if (anyNeeds('basalt')) loadBasalt(); loadWork(); loadPush(); loadWeather(true); loadCalendar(); }
   else if (e.kind === 'reload') location.reload();
 }
 
-export const WIDGET_ICONS = { equalizer: '🎚️', phoneapps: '📱', camera: '📹', dictate: '🎙️', spectrum: '📶', 'app-console': '🎛️', numpad: '🔢', discord: '💬', 'discord-bar': '🔊', 'discord-chat': '🗨️', 'discord-pings': '📣', steam: '👥', 'steam-activity': '🔔', slack: '💼', bambu: '🖨️', klipper: '🖨️', octoprint: '🖨️', truenas: '🗄️', websites: '🌐', trello: '🗂️', mail: '✉️', jellyfin: '🎬', rules: '⚡', chargecare: '🔋', nextup: '⏭️', moon: '🌙', wordclock: '🔤', clock: '🕒', weather: '⛅', forecast: '🌦️', media: '🎵', 'audio-devices': '🎧', clipboard: '📋', 'computer-time': '⌛', lyrics: '🎤', stat: '📈', gauge: '⏲️', chart: '📊', meters: '💾', gpu: '🎮', games: '🕹️', quotas: '✳️', sessions: '🤖', 'llama-swap': '🦙', 'hermes-office': '☿',
+export const WIDGET_ICONS = { equalizer: '🎚️', phoneapps: '📱', camera: '📹', dictate: '🎙️', spectrum: '📶', 'app-console': '🎛️', discord: '💬', 'discord-bar': '🔊', 'discord-chat': '🗨️', 'discord-pings': '📣', steam: '👥', 'steam-activity': '🔔', slack: '💼', bambu: '🖨️', klipper: '🖨️', octoprint: '🖨️', truenas: '🗄️', websites: '🌐', trello: '🗂️', mail: '✉️', jellyfin: '🎬', rules: '⚡', chargecare: '🔋', nextup: '⏭️', moon: '🌙', wordclock: '🔤', clock: '🕒', weather: '⛅', forecast: '🌦️', media: '🎵', 'audio-devices': '🎧', clipboard: '📋', 'computer-time': '⌛', lyrics: '🎤', stat: '📈', gauge: '⏲️', chart: '📊', meters: '💾', gpu: '🎮', games: '🕹️', quotas: '✳️', sessions: '🤖', 'llama-swap': '🦙', 'hermes-office': '☿',
   github: '🐙', gitea: '🍵', 'github-stars': '⭐', processes: '⚙️', shortcuts: '🎛️', button: '🔘', worldclock: '🌍', calendar: '📅', pomodoro: '🍅', focushistory: '📈', countdown: '⏳', note: '📝', command: '💻', 'ha-voice': '🎙️',
   push: '📡', mqtt: '🛰️', inbox: '📬', label: '🔤', analog: '🕰️', progress: '📆', stopwatch: '⏱️', timer: '⏲️', alarm: '⏰', counter: '🔢', pet: '💧', breathe: '🫁', quote: '💬',
   checklist: '✅', battery: '🔋', topprocs: '🔥', quotaring: '🎯', volume: '🔊', sun: '🌅', air: '🍃', 'prayer-times': '🕌', hackernews: '📰', hadash: '🏡', feeds: '🗞️', photos: '🖼️', exchange: '💱', crypto: '🪙', image: '🖼️', pcswitch: '🖥️', pagebuttons: '🧭', 'plex-queue': '🎛️', 'phone-queue': '🎛️', 'plex-playlists': '🎶', 'spotify-library': '🎶' };
@@ -4181,7 +4271,7 @@ function renderNav(req = null, why = '') {
 /** Overview: pause the agent's rules for an hour, or resume them. */
 export async function toggleRulesPause() {
   haptic();
-  const paused = rulesPaused && rulesPaused > Date.now();
+  const paused = rulesPaused && rulesPaused > clockNow();
   try {
     const r = await api(`/rules/pause?minutes=${paused ? 0 : 60}`, 'POST', 4000);
     rulesPaused = r.pausedUntil || null;
@@ -4193,10 +4283,10 @@ export async function toggleRulesPause() {
 export function renderRulesBtn() {
   const b = $('ovRules');
   if (!b) return;
-  const paused = rulesPaused && rulesPaused > Date.now();
+  const paused = rulesPaused && rulesPaused > clockNow();
   b.hidden = PREVIEW || !online;
   b.classList.toggle('on', !!paused);
-  b.replaceChildren(icon(paused ? 'play' : 'pause', 'm'), paused ? t('panel.rulesPausedUntil', { time: fmtHM(new Date(rulesPaused)) }) : t('panel.pauseRules1h'));
+  b.replaceChildren(icon(paused ? 'play' : 'pause', 'm'), paused ? t('panel.rulesPausedUntil', { time: fmtHM(wallTime(rulesPaused)) }) : t('panel.pauseRules1h'));
 }
 
 export let titleTimer = 0;
@@ -4215,6 +4305,14 @@ export function flashTitle() {
   showPageName(curPage);
 }
 
+// Discord More is a body-level modal, so its bar's inactive page may no longer get updates.
+function closeDiscordMore() {
+  const menu = document.querySelector('dialog.dcb-menu[open]');
+  if (!menu) return false;
+  menu.close();
+  return true;
+}
+
 export function onScroll() {
   ringSettle();
   const p = subOpen >= 0 ? subOpen : Math.min(mainCount - 1, pageAt(Math.round(pager.scrollLeft / pageWidth())));
@@ -4222,6 +4320,7 @@ export function onScroll() {
   const prev = curPage;
   // Pages stay mounted beside one another. Close fullscreen and release its video only when another page lands.
   if (prev >= 0) leaveFullscreenPage(pager.children[prev], pager.children[p]);
+  closeDiscordMore();
   curPage = p;
   // a smooth goPage() over several pages passes the ones between: they are still its move, until it lands or runs out
   const going = !!goingTo && Date.now() < goingTo.until;
@@ -4235,6 +4334,7 @@ export function onScroll() {
   setActive();
   syncArtTint(); // a page may have its own album art tint
   if (sheet) closeSheet();
+  closeFolder();
   if (pageOf('procs')) loadProcs();
   watchMedia(true);
 }
@@ -4292,7 +4392,7 @@ export function openOverview() {
     const map = h('div', 'ov-map', p.widgets.flatMap((w) => {
       const at = landscapePlace(w) && placeWidget(w, g.cols, g.rows);
       if (!at) return [];
-      const b = h('span', null, emo(WIDGET_ICONS[w.type] || '◻'));
+      const b = h('span', null, emo((W[w.type] && W[w.type].icon) || WIDGET_ICONS[w.type] || '◻'));
       b.style.gridArea = `${at.y + 1} / ${at.x + 1} / span ${at.h} / span ${at.w}`;
       return [b];
     }));
@@ -4766,7 +4866,8 @@ let wrapping = false;
  */
 function wrapTo(i, dir) {
   if (wrapping) return;
-  haptic();
+  // Settings › Display › Vibrate on page wrap (#2246): off drops only the vibration; the Tap sound still plays as for any tap
+  if (cfg.display?.vibratePageWrap === false) tapClick(); else haptic();
   if (scrollBehavior() === 'auto' || typeof pager.animate !== 'function') { goPage(i, true); return; }
   wrapping = true;
   const at = (s) => `translateX(${s * 8}%)`;
@@ -4937,6 +5038,7 @@ document.addEventListener('wheel', (e) => {
 }, { passive: true });
 window.onAndroidBack = () => {
   if (!$('approval').hidden) return; // answer it (or let it time out); Back must not dismiss a permission prompt
+  if (closeDiscordMore()) return;
   if (closeTopFinishCard()) return; // the finished card first, unless the night screen or the note editor is over it
   if (cardEditActive()) { exitCardEdit(); return; }
   if (aodOn && nightOn) { aodKey(true); return; }
@@ -5075,7 +5177,7 @@ export function setNight(on) {
   refreshBatteryReminder?.();
   if (!on) setTorch(false); // the flashlight belongs to the night screen and never outlasts it
   applyBrightness(true);
-  if (on) invalidateMediaFlight();
+  if (on) { invalidateMediaFlight(); stopNotifyVoice(); closeFolder(); }
   else watchMedia(true);
   watchOtherPcs(); // the other computers are not asked while the night screen is up
 }
@@ -5221,10 +5323,10 @@ function renderTorch() {
 }
 $('nTorch')?.addEventListener('click', () => setTorch(true));
 $('torch')?.addEventListener('click', () => setTorch(false));
-document.addEventListener('visibilitychange', () => { if (document.hidden) setTorch(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { setTorch(false); closeFolder(); } }); // standby, or another app
 let unreachableSince = 0;
 
-function reconcileUnreachableNight(now = new Date()) {
+function reconcileUnreachableNight(now = wallNow()) {
   const enabled = !PREVIEW && cfg.display?.nightWhenUnreachable === true;
   if (!enabled) unreachableSince = 0;
   else if (online === false && unreachableSince === 0) unreachableSince = Date.now();
@@ -5242,7 +5344,7 @@ function reconcileUnreachableNight(now = new Date()) {
  * screen must already be on if the schedule says so (nightOn is null at start, and new settings may move the night).
  * Only ever turns night on; tick() keeps the state up to date as before, so the day is unchanged.
  */
-function nightBeforeBuild() { if ((aodOn || isNight(new Date())) && Date.now() > wakeUntil) setNight(true); }
+function nightBeforeBuild() { if ((aodOn || isNight(wallNow())) && Date.now() > wakeUntil) setNight(true); }
 
 // ---------------------------------------------------------------- phone sensors
 // Room light (lux) and proximity come from the Android shell. Brightness can follow the room, the night screen can
@@ -5403,11 +5505,11 @@ const fireworks = newYearFireworks({ store, canShow: () => !PREVIEW && cfg.displ
 
 export function tick() {
   if (lastHour12 !== null && hour12() !== lastHour12) { buildLayout(); renderRulesBtn(); }
-  const now = new Date();
+  const now = wallNow();
   showNightClock(now);
   $('nDate').textContent = now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
   if (aodOn && nightOn) renderAodWeather();
-  const nowMs = now.getTime();
+  const nowMs = Date.now();
   const touching = isTouching(nowMs);
   if (touching) { lastTouch = lastUserTouch = nowMs; extendWake(nowMs); }
   if (darkSince && !touching && nowMs - Math.max(darkSince, lastUserTouch) > 30_000) darkRoom = true;
@@ -5675,6 +5777,7 @@ export function applyDisplay() {
   try { bridge.setPinned && bridge.setPinned(d.pin === true); } catch (_) {}
   try { bridge.setOrientation && bridge.setOrientation(['portrait', 'auto'].includes(d.orientation) ? d.orientation : 'landscape'); } catch (_) {}
   try { bridge.setHomeScreen && bridge.setHomeScreen(d.homeScreen === true); } catch (_) {}
+  try { bridge.setCallScreen?.(d.callScreen === true); } catch (_) {}
   // standby is opt-in: an absent or older agent leaves the stock behaviour alone
   try { bridge.setStandby && bridge.setStandby(d.standby || 'off', +(d.standbyGraceSec ?? 30)); } catch (_) {}
   applyBrightness(true);
@@ -5694,22 +5797,27 @@ export async function loadConfig() {
   if (PREVIEW) return;
   const request = ++configRequest;
   try {
-    const r = await api('/config');
+    const r = await api('/config', 'GET', 15000); // large layouts over a slow paired link
     if (request < appliedConfigRequest || request < writeBarrier) return;
     const before = JSON.stringify(cfg);
     const previousCharge = cfg.charge;
     const first = cfgVersion === null;
     cfg = { ...DEFAULT_CFG, ...r.config };
+    if (cfg.display?.notifySpeak !== true) stopNotifyVoice(); // switched off while one is speaking
     cfgVersion = r.version;
     nightKnown = true;
     appliedConfigRequest = request;
     const changed = JSON.stringify(cfg) !== before;
+    // If offline storage was full, a later identical response must retry the write too.
+    if (first || changed || configCacheFailed) store.set('cfg', cfg);
     if (first || changed) {
-      store.set('cfg', cfg);
       if (JSON.stringify(previousCharge) !== JSON.stringify(cfg.charge)) refreshBatteryReminder?.();
       if (changed) {
         nightBeforeBuild();
         buildLayout();
+        // the card's first ask: at setOnline nothing was mounted yet to gate on (this config is what mounts
+        // the widgets), so a page showing the widget asks from here instead of waiting for the 30 s tick
+        if (anyNeeds('basalt')) loadBasalt();
         applyDisplay();
         renderMinimizeEntries();
         setTimeout(renderMinimizeEntries, 600); // unpinning stops the lock task on the UI thread, a moment after setPinned returns
@@ -5720,7 +5828,7 @@ export async function loadConfig() {
       watchOtherPcs(); // Settings › Display › Show prompts waiting on my other computers
       loadWeather();
     }
-    pager.querySelectorAll('.key, .deck-chooser .deck-button').forEach(b => b._panelPictureAttempt?.retry?.());
+    document.querySelectorAll('#pager .key, #pager .k-mini, #pager .deck-chooser .deck-button, .folder-panel .key').forEach(b => b._panelPictureAttempt?.retry?.());
   } catch (_) {}
 }
 
@@ -5752,6 +5860,28 @@ export async function loadLlamaSwap() {
     if (mine !== llamaSwapEpoch) return; // a stale failure must not erase a newer success
     D.llamaswap = { connected: false, error: 'unreachable' };
     emit('llamaswap');
+  }
+}
+
+let basaltEpoch = 0;
+let basaltRetry = 0;
+export async function loadBasalt() {
+  const mine = ++basaltEpoch;
+  try {
+    const d = await api('/basalt');
+    if (mine !== basaltEpoch) return; // a newer request already owns the panel state
+    D.basalt = d;
+    emit('basalt');
+    // The agent's first refresh may still be running, so the card says loading: ask again in a couple of
+    // seconds instead of waiting for the next 30 s tick, or the first numbers arrive half a minute late.
+    // One retry per loading answer - once the engine answers (or fails), the 30 s tick takes over.
+    clearTimeout(basaltRetry);
+    if (d.connected === false && d.configured !== false && !d.error) basaltRetry = setTimeout(loadBasalt, 2000);
+  } catch (_) {
+    if (mine !== basaltEpoch) return; // a stale failure must not erase a newer success
+    D.basalt = { connected: false, error: 'unreachable' };
+    emit('basalt');
+    clearTimeout(basaltRetry);
   }
 }
 
@@ -5853,7 +5983,8 @@ export function setOnline(on) {
   document.body.classList.toggle('offline', !on);
   if (on) { wakeAt = 0; clearInterval(wakeTicker); wakeTicker = 0; }
   wakeRender();
-  if (on && online !== true) { loadConfig(); loadQuotas(); loadLlamaSwap(); loadWork(); loadPush(); loadApprovals(); loadCalendar(); }
+  // the basalt gate keeps a reconnect from asking the engine while no widget shows it (as wokeUp does)
+  if (on && online !== true) { loadConfig(); loadQuotas(); loadLlamaSwap(); if (anyNeeds('basalt')) loadBasalt(); loadWork(); loadPush(); loadApprovals(); loadCalendar(); }
   const changed = online !== on;
   if (!on && changed) {
     offlineGeneration++;
@@ -5901,7 +6032,7 @@ export function applyState(s, replayGen = null) {
   if (s.cfgVersion !== undefined && cfgVersion !== null && s.cfgVersion !== cfgVersion) loadConfig();
   if (s.pushVersion !== undefined && s.pushVersion !== pushVersion) loadPush();
   if (fresh) {
-    if (s.ts != null) { stateTs = s.ts; stateTsAt = Date.now(); }
+    if (s.ts != null) { stateTs = s.ts; stateTsAt = Date.now(); learnClock(s); }
     // the agent restarted: it counts events from 0 again — forget what was handled and replay its backlog once
     if (evSeq != null && s.evSeq != null && s.evSeq < evSeq) { evSeen.clear(); evQueue = []; evDrop = 0; evReplay = true; evGen++; evSeq = 0; }
     evSeq = Math.max(evSeq ?? 0, s.evSeq ?? 0);
@@ -5996,12 +6127,12 @@ export const idle = () => appPaused || document.hidden;
 window.onAppPause = (paused) => {
   const was = idle();
   appPaused = !!paused;
-  if (appPaused) { clearActiveInput(); setTorch(false); invalidateMediaFlight(); }
+  if (appPaused) { clearActiveInput(); setTorch(false); invalidateMediaFlight(); stopNotifyVoice(); }
   if (was && !idle()) wokeUp();
   watchOtherPcs();
 };
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { clearActiveInput(); invalidateMediaFlight(); }
+  if (document.hidden) { clearActiveInput(); invalidateMediaFlight(); stopNotifyVoice(); }
   else if (!appPaused) wokeUp();
   watchOtherPcs();
 });
@@ -6014,6 +6145,7 @@ function wokeUp() {
   watchMedia(true);
   if (anyNeeds('quotas')) loadQuotas();
   if (anyNeeds('llamaswap')) loadLlamaSwap();
+  if (anyNeeds('basalt')) loadBasalt();
   if (anyNeeds('calendar')) loadCalendar();
   if (anyNeeds('work') && !streaming()) loadWork();
 }
@@ -6092,6 +6224,7 @@ loadWeather();
 setInterval(loadWeather, 15 * 60_000);
 setInterval(() => { if (online && !idle() && anyNeeds('quotas')) loadQuotas(); }, 30_000);
 setInterval(() => { if (online && !idle() && anyNeeds('llamaswap')) loadLlamaSwap(); }, 30_000);
+setInterval(() => { if (online && !idle() && anyNeeds('basalt')) loadBasalt(); }, 30_000);
 // while the router serves requests, their ages change fast: poll every 5 s instead of 30
 setInterval(() => { if (online && !idle() && anyNeeds('llamaswap') && (D.llamaswap?.inflight || 0) > 0) loadLlamaSwap(); }, 5_000);
 // every minute: the agent reads the feeds every 2 minutes, so a change reaches the screen within about 3
@@ -6104,7 +6237,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && lastHour12 !== null && hour12() !== lastHour12) {
     buildLayout();
     renderRulesBtn();
-    showNightClock(new Date());
+    showNightClock(wallNow());
   }
 });
 // the phone's song at once: with the computer off no state frame comes to ask for it, and the push from onResume runs before this

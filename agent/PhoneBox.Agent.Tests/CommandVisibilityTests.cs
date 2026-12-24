@@ -166,10 +166,18 @@ public sealed class CommandVisibilityFixture : IDisposable
         watch.Renamed += (_, e) => { if (e.FullPath == _marker) observed.TrySetResult(); };
         if (Runner.Get("commands", "probe") is null) return false;
         await observed.Task.WaitAsync(TimeSpan.FromSeconds(30));
-        var pid = int.Parse(await File.ReadAllTextAsync(_marker));
+        var pid = int.Parse(await ReadMarker());
         try { using var shell = Process.GetProcessById(pid); await shell.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
         catch (ArgumentException) { } // already exited
         return true;
+    }
+
+    /// <summary>On Windows a virus scanner can hold a file that was just written for a moment: read it again then.</summary>
+    private async Task<string> ReadMarker()
+    {
+        for (var until = Environment.TickCount64 + 5000; ; await Task.Delay(50))
+            try { return await File.ReadAllTextAsync(_marker); }
+            catch (IOException) when (Environment.TickCount64 < until) { }
     }
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);

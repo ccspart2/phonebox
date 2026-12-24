@@ -1,4 +1,4 @@
-import { API, LOCALE, PANEL_HEADERS, api, h, t, toast } from '../main.js';
+import { API, LOCALE, PANEL_HEADERS, api, h, t, toast, clockNow, wallNow, wallTime } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
@@ -21,13 +21,14 @@ export function listedBoards(text) {
   return String(text ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 }
 
-/** Which group a card goes in, on the phone's clock: overdue, today, soon (the next 7 days), later or none (no due date). */
-export function dueGroup(card, now = Date.now()) {
+/** Which group a card goes in, on the panel's clock: overdue, today, soon (the next 7 days), later or none (no due date). */
+export function dueGroup(card, now = clockNow()) {
   if (card.due == null) return 'none';
-  const end = new Date(now); end.setHours(24, 0, 0, 0);
+  const due = wallTime(card.due).getTime(), end = wallTime(now); end.setHours(24, 0, 0, 0);
   if (card.due < now && !card.done) return 'overdue';
-  if (card.due < end.getTime()) return 'today';
-  return card.due < end.getTime() + 6 * 86_400_000 ? 'soon' : 'later';
+  if (due < end.getTime()) return 'today';
+  end.setDate(end.getDate() + 6); // days, not hours: the clocks may change in between
+  return due < end.getTime() ? 'soon' : 'later';
 }
 
 /** The cards a widget shows, in the agent's order (soonest first): its boards, done ones and undated ones only if asked. */
@@ -40,8 +41,8 @@ export function shownCards(cards, o, listed = listedBoards(o.boards)) {
 /** The time for a card due today (also one already past today), else the day and month. */
 function when(card) {
   if (card.due == null) return '';
-  const d = new Date(card.due);
-  return d.toDateString() === new Date().toDateString()
+  const d = wallTime(card.due);
+  return d.toDateString() === wallNow().toDateString()
     ? d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })
     : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
 }

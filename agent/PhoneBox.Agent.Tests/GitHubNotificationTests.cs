@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using PhoneBox.Agent;
 using Xunit;
 
@@ -26,6 +27,50 @@ public sealed class GitHubNotificationTests
         Assert.Equal(0, rows[1].Number); // a release has no issue number
         Assert.Equal(("Issue", 7), (rows[2].Type, rows[2].Number));
         Assert.Single(GitHubMonitor.ParseNotifications(doc.RootElement, 1));
+    }
+
+    private static AgentConfig Settings(string json) => JsonSerializer.Deserialize<AgentConfig>(json, ConfigStore.ReadOpts)!;
+
+    [Theory]
+    [InlineData("""{"pages":[{"id":"p","enabled":true,"widgets":[{"id":"w","type":"clock"}]}]}""", false)]
+    [InlineData("""{"pages":[{"id":"p","enabled":true,"widgets":[{"id":"w","type":"github"}]}]}""", true)]
+    [InlineData("""{"pages":[{"id":"p","enabled":false,"widgets":[{"id":"w","type":"github"}]}]}""", false)]
+    [InlineData("""{"pages":[{"id":"p","enabled":true,"widgets":[{"id":"w","type":"html"}]}]}""", true)]
+    [InlineData("""{"pages":[{"id":"p","enabled":true,"widgets":[{"id":"w","type":"pet"}]}]}""", true)]
+    [InlineData("""{"pages":[{"id":"p","enabled":true,"widgets":[{"id":"w","type":"pet","options":{"reactCi":false}}]}]}""", false)]
+    [InlineData("""{"pages":[],"rules":[{"id":"r","enabled":true,"when":"ci-failed"}]}""", true)]
+    [InlineData("""{"pages":[],"rules":[{"id":"r","enabled":true,"when":"review-requested"}]}""", true)]
+    [InlineData("""{"pages":[],"rules":[{"id":"r","enabled":false,"when":"ci-failed"}]}""", false)]
+    public void GitHubIsAskedOnlyForWhatUsesIt(string json, bool wanted) => Assert.Equal(wanted, GitHubMonitor.WantedBy(Settings(json)));
+
+    [Fact]
+    public async Task NothingIsAskedUntilAWidgetNeedsItAndNothingIsKeptAfterwards()
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory("pb-ghwanted-").FullName, "config.json");
+        const string without = """{"pages":[{"id":"p","title":"p","enabled":true,"widgets":[{"id":"w","type":"clock","x":0,"y":0,"w":4,"h":3}]}]}""";
+        File.WriteAllText(path, without);
+        var store = new ConfigStore(path);
+        var asked = 0;
+        using var gh = new GitHubMonitor(NullLogger<GitHubMonitor>.Instance, store)
+        {
+            StartDelay = TimeSpan.Zero, DemandCheck = TimeSpan.FromMilliseconds(20),
+            GhRunner = (_, _) => { Interlocked.Increment(ref asked); throw new InvalidOperationException("offline"); },
+        };
+        await gh.StartAsync(CancellationToken.None);
+        try
+        {
+            await Task.Delay(300);
+            Assert.Equal(0, Volatile.Read(ref asked));
+            Assert.Null(store.Save(without.Replace("clock", "github")));
+            for (var i = 0; i < 400 && gh.Snapshot() is null; i++) await Task.Delay(25);
+            Assert.True(Volatile.Read(ref asked) > 0);
+            Assert.NotNull(gh.Snapshot());
+            Assert.Null(store.Save(without));
+            Assert.Null(gh.Snapshot());
+            for (var i = 0; i < 400 && gh.HoldsSummary; i++) await Task.Delay(25);
+            Assert.False(gh.HoldsSummary); // forgotten, not only hidden
+        }
+        finally { await gh.StopAsync(CancellationToken.None); }
     }
 
     private static ConfigStore Config(bool? notifications)

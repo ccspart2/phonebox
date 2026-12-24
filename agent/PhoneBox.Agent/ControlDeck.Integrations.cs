@@ -81,10 +81,12 @@ public sealed partial class ControlDeck
         // Resolve the opaque mixer row against current sessions. The phone never supplies the process target.
         var audio = _native.Audio();
         var app = ByApplication(audio).Sessions.FirstOrDefault(s => s.Id == id && s.Active && s.Pid > 0);
-        var filter = mixer.Str("application");
-        if (app is null || (!string.IsNullOrEmpty(filter)
-            && !app.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
-            && app.ProcessName?.Contains(filter, StringComparison.OrdinalIgnoreCase) != true))
+        // one app (text, as saved before) or several ticked in Settings (a list); none = all
+        var filters = (mixer.Opt("application") is { ValueKind: System.Text.Json.JsonValueKind.Array } list ? list.EnumerateArray() : [])
+            .Where(e => e.ValueKind == System.Text.Json.JsonValueKind.String).Select(e => e.GetString()!)
+            .Concat([mixer.Str("application")]).Where(f => !string.IsNullOrEmpty(f)).ToList();
+        if (app is null || (filters.Count > 0 && !filters.Any(f => app.Name.Contains(f, StringComparison.OrdinalIgnoreCase)
+            || app.ProcessName?.Contains(f, StringComparison.OrdinalIgnoreCase) == true)))
             return new(false, "The application is not playing any audio right now");
 
         var target = _native.CanRouteApplications

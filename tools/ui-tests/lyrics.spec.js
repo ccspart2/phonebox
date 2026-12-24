@@ -132,6 +132,27 @@ test('a player that reports no position gets the words as a page, and a note why
   expect(errors).toEqual([]);
 });
 
+test('a player without a length is followed when the agent knows the position (#2307)', async ({ page }) => {
+  await showPage(page, [{ id: 'l', type: 'lyrics', x: 0, y: 0, w: 12, h: 6, options: { lookup: true } }]);
+  const lyrics = page.locator('.w-lyrics');
+  await expect(lyrics).toHaveClass(/timed/);
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.__pos = null;
+    window.fetch = async (url, ...rest) => {
+      const res = await real(url, ...rest);
+      if (!/\/api\/(state|media)(\?|$)/.test(String(url))) return res; // the widget reads the song from both
+      const body = await res.clone().json();
+      if (body.media) Object.assign(body.media, { durMs: 0 }, window.__pos === null ? { posMs: 0 } : { posMs: window.__pos, posKnown: true });
+      return new Response(JSON.stringify(body), { status: res.status, headers: { 'content-type': 'application/json' } });
+    };
+  });
+  await expect(lyrics).toHaveClass(/plain/, { timeout: 8000 }); // the song that was playing already: nobody saw it begin
+  await page.evaluate(() => { window.__pos = 30000; });
+  await expect(lyrics).toHaveClass(/timed/, { timeout: 8000 });
+  await expect(lyrics.locator('.ly-line.now')).toHaveCount(1);
+});
+
 test('the widget speaks the panel language', async ({ page }) => {
   await showPage(page, [{ id: 'l', type: 'lyrics', x: 0, y: 0, w: 12, h: 6, options: { lookup: false } }], { language: 'pt-BR' });
   await expect(page.locator('.w-lyrics .w-title')).toHaveText('Letras sincronizadas');

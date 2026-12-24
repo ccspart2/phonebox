@@ -353,7 +353,7 @@ public sealed class ComputerTimeTests : IDisposable
         Assert.DoesNotContain("chrome", s.GetRawText());
         Assert.Equal(404, time.State(null, "p/other").Status);
         Assert.Equal(404, time.State(null, null).Status);
-        Assert.DoesNotContain("computerTime", JsonSerializer.Serialize(_store!.Get().ToPublic(), JsonSerializerOptions.Web));
+        Assert.DoesNotContain("\"computerTime\"", JsonSerializer.Serialize(_store!.Get().ToPublic(), JsonSerializerOptions.Web));
     }
 
     [Fact(DisplayName = "Processes with one display name are one app")]

@@ -55,6 +55,18 @@ test('application mixer changes only the chosen session and reports its actual s
   await expect(page.getByRole('button', { name: 'Unmute Spotify', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('application mixer shows only the ticked applications, and one saved as text (#2275)', async ({ page }) => {
+  const sliders = async (application) => {
+    await show(page, 'audio-mixer', { application });
+    await expect(page.getByRole('slider', { name: /volume$/ }).first()).toBeVisible();
+    return page.getByRole('slider', { name: /volume$/ }).evaluateAll(list => list.map(s => s.getAttribute('aria-label')));
+  };
+  expect(await sliders(['Spotify'])).toEqual(['Spotify volume']);
+  expect(await sliders(['Spotify', 'Browser'])).toEqual(['Spotify volume', 'Browser volume']);
+  expect(await sliders('Browser')).toEqual(['Browser volume']);
+  expect(await sliders([])).toEqual(['Spotify volume', 'Browser volume']);
+});
+
 test('mute-only microphone fits a 2×2 tile and follows the input mute state', async ({ page }) => {
   await show(page, 'microphone', { layout: 'mute' }, { w: 2, h: 2 });
   const tile = page.locator('.w-microphone');

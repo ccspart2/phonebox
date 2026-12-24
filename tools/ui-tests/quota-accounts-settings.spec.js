@@ -88,7 +88,7 @@ test('OpenCode Go and Kimi for Coding are offered as key accounts', async ({ pag
   await page.locator('#quotaAccountAdd').click();
   const row = page.locator('#quotaAccountList .qacct-row').first();
   const options = await row.locator('select option').evaluateAll((all) => all.map((o) => o.value));
-  expect(options).toEqual(['zai', 'ollama', 'minimax', 'opencodego', 'kimi', 'cline', 'commandcode']);
+  expect(options).toEqual(['zai', 'ollama', 'minimax', 'opencodego', 'kimi', 'stepfun', 'nan', 'cline', 'commandcode']);
   await row.locator('select').selectOption('opencodego');
   await expect(row.locator('input[type=password]')).toHaveCount(1);
   await row.locator('select').selectOption('kimi');

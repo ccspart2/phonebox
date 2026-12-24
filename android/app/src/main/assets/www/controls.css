@@ -10,7 +10,7 @@
 }
 .deck-mic-mute-only .deck-mic-mute-toggle[aria-pressed=false] { color: var(--ok); }
 .deck-mic-mute-only .deck-mic-mute-toggle[aria-pressed=true] { color: var(--err); background: transparent; }
-.deck-mic-mute-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.deck-mic-mute-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }.deck-mic-mute-toggle.pb-focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .deck-mic-mute-icon { display: flex; }
 .deck-mic-mute-icon svg { width: clamp(18px, 32cqmin, 42px); height: clamp(18px, 32cqmin, 42px); }
 .deck-mic-mute-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -71,7 +71,7 @@ html.beat-3 .radio-eq i:nth-child(1),html.beat-2 .radio-eq i:nth-child(2),html.b
 
 /* Trackpad */
 .deck-trackpad{flex:1;display:flex;flex-direction:row;position:relative;background:#ffffff08;border:1px solid #ffffff14;border-radius:12px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;outline:none;cursor:crosshair;overflow:hidden;min-height:0}
-.deck-trackpad:active,.deck-trackpad:focus,.deck-trackpad:focus-visible{border-color:#ffffff14;outline:none;box-shadow:none}
+.deck-trackpad:active,.deck-trackpad:focus{border-color:#ffffff14;outline:none;box-shadow:none}.deck-trackpad:focus-visible{border-color:#ffffff14;outline:none;box-shadow:none}.deck-trackpad.pb-focus-visible{border-color:#ffffff14;outline:none;box-shadow:none}
 .deck-trackpad.has-scroll-left{flex-direction:row-reverse}
 .deck-trackpad-surface{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:0;min-width:0;touch-action:none;pointer-events:none}
 .deck-trackpad-hint{font-size:11.5px;color:var(--muted,#94a3b8);text-align:center;pointer-events:none;opacity:.8;padding:0 12px;line-height:1.4}
@@ -81,7 +81,7 @@ html.beat-3 .radio-eq i:nth-child(1),html.beat-2 .radio-eq i:nth-child(2),html.b
 .deck-trackpad-bar.is-scrolling{background:rgba(255,255,255,.08)}
 .deck-trackpad-bar-icon{font-size:13px;color:var(--muted,#94a3b8);opacity:.45;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px}
 .deck-channel-foot{flex-direction:column;justify-content:center}.deck-mute{width:38px;min-width:38px;padding:7px;display:inline-flex;align-items:center;justify-content:center}.deck-mute svg{width:20px;height:20px}
-.deck-mic-big{container-type:size}.deck-mic-big>.w-title{text-transform:uppercase}.deck-mic-big-list{overflow:hidden}.deck-mic-big-content{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;padding:2px}.deck-mic-big-controls{display:flex;align-items:stretch;justify-content:space-between;gap:6px;flex:1;min-height:0}.deck-mic-big-fader{display:flex;flex:0 0 22%;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:24px;min-height:0}.deck-mic-big-slider{writing-mode:vertical-lr;direction:rtl;flex:1;height:100%;min-height:0;width:32px;max-width:100%;touch-action:none}.deck-mic-big-fader .deck-value{font-size:clamp(12px,4cqw,20px);line-height:1}.deck-mic-big-no-value .deck-mic-big-fader .deck-value{display:none}.deck-mic-big-no-value .deck-mic-big-fader{flex-basis:30%}.deck-mic-big-value-left .deck-mic-big-fader{flex-direction:row;gap:4px}.deck-mic-big-value-left .deck-mic-big-fader .deck-value{order:-1;white-space:nowrap}.deck-mic-big-value-left .deck-mic-big-slider{flex:0 0 32px;height:100%;width:32px}.deck-mic-big .deck-mic-big-mute,.deck-mic-big .deck-mic-big-mute:active{display:flex;flex:1;align-items:center;justify-content:center;min-width:0;min-height:0;padding:0;border:1px solid #ffffff20;border-radius:22px;background:transparent}.deck-mic-big .deck-mic-big-mute[aria-pressed=true]{border-color:var(--accent,#60a5fa);background:transparent}.deck-mic-big .deck-mic-big-mute:focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:2px}.deck-mic-big-mute svg{width:20px;height:20px;flex:none}.deck-mic-big-content>.deck-meter{flex:none}
+.deck-mic-big{container-type:size}.deck-mic-big>.w-title{text-transform:uppercase}.deck-mic-big-list{overflow:hidden}.deck-mic-big-content{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;padding:2px}.deck-mic-big-controls{display:flex;align-items:stretch;justify-content:space-between;gap:6px;flex:1;min-height:0}.deck-mic-big-fader{display:flex;flex:0 0 22%;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:24px;min-height:0}.deck-mic-big-slider{writing-mode:vertical-lr;direction:rtl;flex:1;height:100%;min-height:0;width:32px;max-width:100%;touch-action:none}.deck-mic-big-fader .deck-value{font-size:clamp(12px,4cqw,20px);line-height:1}.deck-mic-big-no-value .deck-mic-big-fader .deck-value{display:none}.deck-mic-big-no-value .deck-mic-big-fader{flex-basis:30%}.deck-mic-big-value-left .deck-mic-big-fader{flex-direction:row;gap:4px}.deck-mic-big-value-left .deck-mic-big-fader .deck-value{order:-1;white-space:nowrap}.deck-mic-big-value-left .deck-mic-big-slider{flex:0 0 32px;height:100%;width:32px}.deck-mic-big .deck-mic-big-mute,.deck-mic-big .deck-mic-big-mute:active{display:flex;flex:1;align-items:center;justify-content:center;min-width:0;min-height:0;padding:0;border:1px solid #ffffff20;border-radius:22px;background:transparent}.deck-mic-big .deck-mic-big-mute[aria-pressed=true]{border-color:var(--accent,#60a5fa);background:transparent}.deck-mic-big .deck-mic-big-mute:focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:2px}.deck-mic-big .deck-mic-big-mute.pb-focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:2px}.deck-mic-big-mute svg{width:20px;height:20px;flex:none}.deck-mic-big-content>.deck-meter{flex:none}
 .control-deck .deck-mic-big-fader{min-width:32px}.control-deck input.deck-mic-big-slider{width:32px;min-width:32px;max-width:none;align-self:center;direction:rtl}.deck-mic-big-value-left .deck-mic-big-slider{flex:0 0 32px}
 input.deck-mic-big-slider::-webkit-slider-runnable-track{width:8px}input.deck-mic-big-slider::-webkit-slider-thumb{width:16px;height:16px;margin:0 0 0 -5px}
 input.deck-mic-big-slider::-moz-range-track{width:8px}input.deck-mic-big-slider::-moz-range-thumb{width:16px;height:16px;margin-left:-5px}
@@ -116,7 +116,7 @@ input.deck-mic-big-slider::-moz-range-track{width:8px}input.deck-mic-big-slider:
   .deck-inline-sources>.deck-button{min-width:30px;min-height:24px}
   .w-media-remote>.w-title{display:block;text-overflow:ellipsis}
   /* Match the picker row's compact spacing when the heading is shown on its own. */
-  .w-media-remote>.w-title:not([hidden])~:is(.deck-track,.deck-caption,.deck-toolbar){margin-block-start:-5px}
+  .w-media-remote>.w-title:not([hidden])~.deck-track,.w-media-remote>.w-title:not([hidden])~.deck-caption,.w-media-remote>.w-title:not([hidden])~.deck-toolbar{margin-block-start:-5px}
   .w-media-remote>.deck-track{font-size:13px;line-height:1.2}
   .w-media-remote>.deck-caption{font-size:10px;line-height:1.1}
   .w-media-remote>.deck-toolbar{gap:3px}
@@ -137,7 +137,7 @@ input.deck-mic-big-slider::-moz-range-track{width:8px}input.deck-mic-big-slider:
 body[data-theme="white"] .dev-on .dev-state{color:#047857}body[data-theme="white"] .dev-servers .dev-act.is-start{color:#047857;border-color:rgba(4,120,87,.4)}body[data-theme="white"] .dev-servers .dev-act.is-stop{color:#be123c;border-color:rgba(190,18,60,.4)}
 html[data-theme="neumorphism"] .dev-servers .dev-card,html[data-theme="neumorphism"] .dev-servers .dev-act{border-color:transparent}html[data-theme="neumorphism"] .dev-servers .dev-card.is-on{box-shadow:var(--neu-inset-sm)}
 .dev-servers .deck-button[aria-disabled="true"]{opacity:.4;cursor:default}
-.dev-servers .deck-button:focus-visible{outline:2px solid var(--accent,#fff);outline-offset:-3px}
+.dev-servers .deck-button:focus-visible{outline:2px solid var(--accent,#fff);outline-offset:-3px}.dev-servers .deck-button.pb-focus-visible{outline:2px solid var(--accent,#fff);outline-offset:-3px}
 @media (prefers-reduced-motion:reduce){.dev-busy .dev-dot{animation:none}}
 .deck-app-output-head{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;width:100%}
 .deck-app-output{min-width:0;max-width:50%;min-height:28px;padding:3px 5px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -146,3 +146,20 @@ html[data-theme="neumorphism"] .dev-servers .dev-card,html[data-theme="neumorphi
 .deck-app-output-picker::backdrop{background:#0009}
 .deck-app-output-options{display:grid;gap:6px;margin-top:12px}
 .deck-app-output-options>button{overflow-wrap:anywhere}
+
+/* Listen controls the phone's media volume without consuming the hardware keys. */
+.control-deck.w-pc-listen{padding:0;gap:0}
+.listen-body{display:flex;flex-direction:column;gap:8px;padding:9px 12px;min-height:0;min-width:0;flex:1}
+.w-pc-listen.has-widget-padding>.listen-body{padding:0}
+.listen-body>.w-title{flex:none}
+.listen-volume{display:flex;align-items:center;gap:4px;min-width:0}
+.listen-volume[hidden]{display:none}
+.listen-volume>.ico{width:16px;height:16px;flex:none}
+.listen-volume>.deck-slider{flex:1;width:0;margin:0}
+.listen-volume>.deck-value{font-size:12px;flex:none}
+@container (max-height:120px){
+  .listen-body{gap:3px;padding:4px}
+  .listen-body>.deck-button{min-height:28px;padding:3px;flex:1}
+  .listen-body>.w-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .listen-volume>.ico{display:none}
+}

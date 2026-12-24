@@ -40,8 +40,15 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
     /// <summary>The colour of a calendar that has none of its own, by its place in the list: the settings page shows the
     /// same ones (CAL_COLORS in settings.html), so two calendars added without picking a colour still differ.</summary>
     internal static readonly string[] Palette = ["#60a5fa", "#f472b6", "#34d399", "#fbbf24", "#a78bfa", "#f87171"];
-    /// <summary>A year of a busy shared calendar is a few MB of ICS: more room than a news feed gets.</summary>
-    internal const int MaxBytes = 8 * 1024 * 1024;
+    /// <summary>
+    /// More room than a news feed gets: Google's secret iCal address sends the calendar's whole history, not only the
+    /// upcoming events (a busy calendar from 2018 passes 10 MB, #2244), while the cap still bounds a hostile or broken answer.
+    /// </summary>
+    internal const int MaxBytes = 32 * 1024 * 1024;
+    /// <summary>How long one feed's text may be decoded and parsed before the refresh moves on to the next source.</summary>
+    internal static readonly TimeSpan DefaultProcessingBudget = TimeSpan.FromSeconds(10);
+    /// <summary>The budget of one feed, by its address; a test gives one feed none.</summary>
+    internal Func<string, TimeSpan> ProcessingBudget { get; init; } = _ => DefaultProcessingBudget;
     private const string Accept = "text/calendar, */*;q=0.1";
     private volatile CalendarSnapshot _snap = new([], 0, []);
     private string _sourcesKey = "";
@@ -88,9 +95,9 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
         try
         {
             var r = await FeedHttp.GetAsync(Client, url, null, null, timeout.Token, MaxBytes, Accept);
-            // ICS is UTF-8 (RFC 5545); a byte order mark is skipped
+            // ICS is UTF-8 (RFC 5545); a byte order mark is skipped. Decoding shares the fetch's 20 s deadline.
             using var reader = new StreamReader(new MemoryStream(r.Body ?? []), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            return await reader.ReadToEndAsync(ct);
+            return await reader.ReadToEndAsync(timeout.Token);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new HttpRequestException("no answer in 20 s"); }
     }
@@ -169,7 +176,7 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
             {
                 var text = await FetchAsync(src.Url, ct);
                 var source = CalendarEvent.SourceOf(src.Url);
-                var fresh = Ics.Parse(text, from, to).Select(e => e with { Calendar = name, Color = color, Source = source }).ToList();
+                var fresh = ParseWithinBudget(text, from, to, name, color, source, ProcessingBudget(src.Url), ct);
                 _lastGood[src.Url] = fresh;
                 events.AddRange(fresh);
             }
@@ -193,6 +200,33 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
         events.Where(e => e.Calendar == calendarId && e.End >= e.Start)
             .Select(e => new CalendarEvent(e.Title, e.Start, e.End, e.AllDay, string.IsNullOrWhiteSpace(e.Location) ? null : e.Location, name, color ?? "#60a5fa") { Source = source })
             .ToList();
+
+    /// <summary>
+    /// Parses one feed's events within <see cref="ProcessingBudget"/>: the fetch deadline does not cover decoding the
+    /// text and expanding recurrences, and this refresh loop is shared, so one expensive feed is dropped for this
+    /// round (keeping its last good events like any other failed source) instead of holding the other calendars back.
+    /// </summary>
+    private List<CalendarEvent> ParseWithinBudget(string text, DateTime from, DateTime to, string name, string? color, string source, TimeSpan budget, CancellationToken ct)
+    {
+        using var processing = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (budget > TimeSpan.Zero) processing.CancelAfter(budget);
+        else processing.Cancel(); // at once, not whenever a timer gets to run
+        try
+        {
+            var parsed = Ics.Parse(text, from, to, TimeZoneInfo.Local, processing.Token)
+                .Select(e => e with { Calendar = name, Color = color ?? "#60a5fa", Source = source }).ToList();
+            processing.Token.ThrowIfCancellationRequested(); // the budget may have run out in the last event
+            return parsed;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new TimeoutException($"the feed took longer than {BudgetText(budget)} to process");
+        }
+    }
+
+    private static string BudgetText(TimeSpan budget) => budget.TotalSeconds >= 1
+        ? budget.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture) + " s"
+        : budget.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture) + " ms";
 
     /// <summary>The event happening now (not all-day), if any, optionally only those whose title contains one of the names.</summary>
     public CalendarEvent? Current(string[] names)
@@ -241,13 +275,14 @@ public static class Ics
     public static IEnumerable<CalendarEvent> Parse(string text, DateTime fromUtc, DateTime toUtc) => Parse(text, fromUtc, toUtc, TimeZoneInfo.Local);
 
     /// <param name="local">The zone of floating times and of TZIDs this computer does not know (the computer's own zone).</param>
-    internal static IEnumerable<CalendarEvent> Parse(string text, DateTime fromUtc, DateTime toUtc, TimeZoneInfo local)
+    internal static IEnumerable<CalendarEvent> Parse(string text, DateTime fromUtc, DateTime toUtc, TimeZoneInfo local, CancellationToken ct = default)
     {
         var events = new List<List<Prop>>();
         List<Prop>? cur = null;
         var nestedDepth = 0;
         foreach (var line in Unfold(text))
         {
+            ct.ThrowIfCancellationRequested();
             if (line.Equals("BEGIN:VEVENT", StringComparison.OrdinalIgnoreCase)) { cur = []; nestedDepth = 0; continue; }
             if (line.Equals("END:VEVENT", StringComparison.OrdinalIgnoreCase)) { if (cur is not null) events.Add(cur); cur = null; continue; }
             if (cur is null) continue;
@@ -263,6 +298,7 @@ public static class Ics
         var overrides = new HashSet<(string, long)>();
         foreach (var e in events)
         {
+            ct.ThrowIfCancellationRequested();
             var rid = e.FirstOrDefault(p => p.Name == "RECURRENCE-ID");
             var uid = e.FirstOrDefault(p => p.Name == "UID")?.Value;
             if (rid is not null && uid is not null && ToUtc(rid, out _, local) is { } r) overrides.Add((uid, r.Ticks));
@@ -271,6 +307,7 @@ public static class Ics
         var result = new List<CalendarEvent>();
         foreach (var e in events)
         {
+            ct.ThrowIfCancellationRequested();
             if (e.FirstOrDefault(p => p.Name == "STATUS")?.Value.Equals("CANCELLED", StringComparison.OrdinalIgnoreCase) == true) continue;
             var dtStart = e.FirstOrDefault(p => p.Name == "DTSTART");
             if (dtStart is null || ToUtc(dtStart, out var allDay, local) is not { } start) continue;
@@ -299,7 +336,7 @@ public static class Ics
                     : (dtStart.Params.TryGetValue("TZID", out var tz) ? FindZone(tz) : null) ?? local;
                 // Older occurrences may still overlap the window; fast-forward from their earliest possible start.
                 var earliestStart = fromUtc.AddTicks(-Math.Min(fromUtc.Ticks, Math.Max(0, length.Ticks)));
-                starts = Expand(start, rrule, zone, allDay, earliestStart, toUtc, local)
+                starts = Expand(start, rrule, zone, allDay, earliestStart, toUtc, local, ct)
                     .Where(s => !exdates.Contains(s.Ticks) && !overrides.Contains((uid, s.Ticks)));
             }
             try
@@ -324,7 +361,7 @@ public static class Ics
     private static long Ms(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
 
     /// <summary>Occurrence starts (UTC) of a recurring event; wall-clock times stay put across DST changes.</summary>
-    private static IEnumerable<DateTime> Expand(DateTime firstUtc, string rrule, TimeZoneInfo? zone, bool allDay, DateTime fromUtc, DateTime toUtc, TimeZoneInfo localZone)
+    private static IEnumerable<DateTime> Expand(DateTime firstUtc, string rrule, TimeZoneInfo? zone, bool allDay, DateTime fromUtc, DateTime toUtc, TimeZoneInfo localZone, CancellationToken ct)
     {
         var r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var part in rrule.Split(';'))
@@ -340,12 +377,17 @@ public static class Ics
         var freq = r.GetValueOrDefault("FREQ", "").ToUpperInvariant();
         var interval = int.TryParse(r.GetValueOrDefault("INTERVAL"), out var iv) && iv > 0 ? iv : 1;
         var count = int.TryParse(r.GetValueOrDefault("COUNT"), out var c) ? c : int.MaxValue;
-        DateTime? until = r.TryGetValue("UNTIL", out var u) && ToUtc(new Prop("UNTIL", [], u), out _, localZone) is { } ut ? ut : null;
-        var byDay = r.TryGetValue("BYDAY", out var bd) ? bd.Split(',').Select(ParseDay).Where(x => x is not null).Select(x => x!.Value).ToList() : [];
-        var byMonthDay = r.TryGetValue("BYMONTHDAY", out var bmd) ? bmd.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n != 0).ToList() : [];
+        // UNTIL can be a plain date on an event with a time of day (Google Calendar writes some): that day is the last one, on the event's own clock
+        var untilIsDate = false;
+        var until = r.TryGetValue("UNTIL", out var u) ? ToUtc(new Prop("UNTIL", [], u), out untilIsDate, localZone) : null;
+        // each list holds a value once, and every value no period has becomes one that matches nothing (the 0th, the 54th
+        // weekday): a rule listing them by the million would otherwise keep one period busy for hours, between two looks at
+        // the cancellation token. They are not dropped, as an empty list means no filter and would repeat every day.
+        var byDay = r.TryGetValue("BYDAY", out var bd) ? bd.Split(',').Select(ParseDay).Where(x => x is not null).Select(x => x!.Value is var (nth, day) && nth is >= -53 and <= 53 ? (nth, day) : (54, x.Value.Item2)).Distinct().ToList() : [];
+        var byMonthDay = r.TryGetValue("BYMONTHDAY", out var bmd) ? bmd.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n != 0).Select(n => n is >= -31 and <= 31 ? n : 0).Distinct().ToList() : [];
         var byMonth = r.TryGetValue("BYMONTH", out var bm) ? bm.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n is >= 1 and <= 12).Distinct().ToList() : [];
         var wkst = r.TryGetValue("WKST", out var ws) && ParseDay(ws) is { Item1: 0 } start ? start.Item2 : DayOfWeek.Monday;
-        var bySetPos = r.TryGetValue("BYSETPOS", out var bsp) ? bsp.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n != 0).ToList() : [];
+        var bySetPos = r.TryGetValue("BYSETPOS", out var bsp) ? bsp.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n != 0).Select(n => n is >= -366 and <= 366 ? n : 0).Distinct().ToList() : [];
         var yearDayFilters = (byDay.Count > 0 || byMonthDay.Count > 0)
             && !r.ContainsKey("BYWEEKNO") && !r.ContainsKey("BYYEARDAY");
 
@@ -369,6 +411,7 @@ public static class Ics
         var emitted = 0;
         for (var period = skip; period < skip + 3000 && emitted < count; period++)
         {
+            ct.ThrowIfCancellationRequested();
             var n = (long)period * interval;
             IEnumerable<DateTime> candidates = freq switch
             {
@@ -393,7 +436,7 @@ public static class Ics
             if (bySetPos.Count > 0)
             {
                 var all = set;
-                set = bySetPos.Select(p => p > 0 ? p - 1 : all.Count + p).Where(i => i >= 0 && i < all.Count).Distinct().Order().Select(i => all[i]).ToList();
+                set = bySetPos.Select(p => p > 0 ? p - 1 : p < 0 ? all.Count + p : -1).Where(i => i >= 0 && i < all.Count).Distinct().Order().Select(i => all[i]).ToList();
             }
             var any = false;
             foreach (var l in set)
@@ -401,7 +444,7 @@ public static class Ics
                 any = true;
                 if (l < local) continue;
                 var utc = ToUtcTime(l);
-                if (until is not null && utc > until) yield break;
+                if (until is not null && (untilIsDate ? l.Date : utc) > until) yield break;
                 if (utc >= toUtc) yield break;
                 if (++emitted > count) yield break;
                 yield return utc;

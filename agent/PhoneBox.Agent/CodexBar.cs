@@ -37,6 +37,8 @@ internal static class CodexBar
         ["perplexity"] = "Perplexity",
         ["warp"] = "Warp",
         ["kimi"] = "Kimi",
+        ["stepfun"] = "StepFun",
+        ["nan"] = "NaN Builders",
         ["longcat"] = "LongCat",
         ["minimax"] = "MiniMax",
         ["moonshot"] = "Moonshot",

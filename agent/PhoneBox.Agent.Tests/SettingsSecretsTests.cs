@@ -1,5 +1,7 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using PhoneBox.Agent;
 using Xunit;
@@ -242,5 +244,62 @@ public class SettingsSecretsTests
         if (mode is not null) headers["Sec-Fetch-Mode"] = mode;
         if (dest is not null) headers["Sec-Fetch-Dest"] = dest;
         Assert.Equal(expected, SettingsSecrets.IsSettingsPage(localPort, headers));
+    }
+
+    // ---- a secret nobody remembered: every setting is filled in, whatever classes the settings have by then ----
+
+    private const string Marker = "S3CRET:";
+
+    // named like a secret, but not one: what a key rule reacts to, and the names of pushed values
+    private static readonly string[] NotSecret = ["RuleConfig.Key", "RuleCondition.Key", "Shortcut.StateKey", "MqttSubscription.Key", "MqttAction.StateKey"];
+
+    private static bool SoundsSecret(PropertyInfo p) =>
+        Regex.IsMatch(p.Name, "(Token|Secret|Password|Passphrase|Key|AccessCode)$") && !NotSecret.Contains(p.DeclaringType!.Name + "." + p.Name);
+
+    // a value with nothing inside to look at
+    private static bool Plain(Type t) => (Nullable.GetUnderlyingType(t) ?? t) is var v
+        && (v.IsPrimitive || v.IsEnum || v == typeof(string) || v == typeof(decimal) || v == typeof(DateTime) || v == typeof(DateTimeOffset) || v == typeof(TimeSpan));
+
+    /// <summary>An instance with every secret in it filled in; what the walk can't look into goes to <paramref name="skipped"/>.</summary>
+    private static object Filled(Type type, string path, Type[] parents, List<string> secrets, List<string> skipped)
+    {
+        var o = Activator.CreateInstance(type)!;
+        foreach (var p in type.GetProperties().Where(p => p.CanWrite && p.GetIndexParameters().Length == 0))
+        {
+            var here = path + p.Name;
+            var item = p.PropertyType.IsArray ? p.PropertyType.GetElementType()
+                : p.PropertyType.IsGenericType && p.PropertyType.GetGenericTypeDefinition() == typeof(List<>) ? p.PropertyType.GetGenericArguments()[0] : null;
+            var inner = item ?? p.PropertyType;
+            if (p.PropertyType == typeof(string) && SoundsSecret(p)) { secrets.Add(here); p.SetValue(o, Marker + here); }
+            if (Plain(inner)) continue;
+            if (parents.Contains(inner) || inner == type) continue; // a group inside a group: looked at one level up
+            if (inner.Assembly != typeof(AgentConfig).Assembly || inner.GetConstructor([]) is null) { skipped.Add(here); continue; }
+            var value = Filled(inner, here + (item is null ? "." : "[]."), [.. parents, type], secrets, skipped);
+            if (item is null) { p.SetValue(o, value); continue; }
+            System.Collections.IList list = p.PropertyType.IsArray ? Array.CreateInstance(item, 1) : (System.Collections.IList)Activator.CreateInstance(p.PropertyType)!;
+            if (p.PropertyType.IsArray) list[0] = value; else list.Add(value);
+            p.SetValue(o, list);
+        }
+        return o;
+    }
+
+    private static string[] Leaks(string json) => Regex.Matches(json, Marker + @"[\w.\[\]]+").Select(m => m.Value).Distinct().ToArray();
+
+    [Fact]
+    public void NoSettingNamedLikeASecretReachesAScriptOrThePhone()
+    {
+        List<string> secrets = [], skipped = [];
+        var config = (AgentConfig)Filled(typeof(AgentConfig), "", [], secrets, skipped);
+        // free-form values the walk can't fill in; look at a new one before adding it here
+        Assert.Equal(["Controls.Profiles[].Defaults", "Controls.Profiles[].Levels", "Display.RotationPageSec", "Pages[].Options",
+            "Pages[].Widgets[].Options", "Plugins", "Translations"], skipped.Order(StringComparer.Ordinal));
+        // the walk finds them at every level: a section, a list in a section, and the Control Deck's
+        Assert.Superset(new HashSet<string> { "Lan.Token", "Claude.RemoteMachines[].Key", "Mail.Accounts[].Password", "Controls.PlexToken" }, secrets.ToHashSet());
+        Assert.Equal(secrets.Count, Leaks(Json(config).ToJsonString()).Length); // all of them are in the file
+
+        var script = Json(config);
+        SettingsSecrets.RedactFor(script, settingsPage: false);
+        Assert.Empty(Leaks(script.ToJsonString()));
+        Assert.Empty(Leaks(JsonSerializer.Serialize(config.ToPublic(), ConfigStore.WriteOpts)));
     }
 }

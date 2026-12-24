@@ -1,5 +1,5 @@
 // Apply JSON with an empty key marks the saved key as removed, and typing then clearing a key keeps it removed
-// (just like clicking Remove), for Kimi, OpenCode Go, Z.ai, Ollama, and MiniMax.
+// (just like clicking Remove), for Kimi, StepFun, NaN Builders, OpenCode Go, Z.ai, Ollama, and MiniMax.
 const { test, expect } = require('@playwright/test');
 
 const PROVIDERS = [
@@ -8,6 +8,8 @@ const PROVIDERS = [
   ['minimax', 'minimaxKey', 'renderMinimaxKey'],
   ['opencodeGo', 'opencodeGoKey', 'renderOpenCodeGoKey'],
   ['kimi', 'kimiKey', 'renderKimiKey'],
+  ['stepfun', 'stepfunKey', 'renderStepFunKey'],
+  ['nan', 'nanKey', 'renderNanKey'],
 ];
 
 for (const [section, field, render] of PROVIDERS) {

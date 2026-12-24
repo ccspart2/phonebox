@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using PhoneBox.Agent;
 using Xunit;
 using static PhoneBox.Agent.BatteryMonitor;
@@ -108,6 +109,125 @@ public sealed class LinuxReceiverTests(Xunit.Abstractions.ITestOutputHelper outp
         reader.Record("a", Vxe, now, true);
         reader.Record("a", Vxe, now, false);
         Assert.True(reader.Due("a", Vxe, now + 60_000));
+    }
+
+    [Fact]
+    public void AStalledWriteBacksOffEvenWhenTheScanRanOutOfTime()
+    {
+        var reader = new LinuxReceiverReader();
+        // out of time without a stall: the receiver was not fairly asked, so it is asked again at once
+        reader.Finish("a", Vxe, 3_000, 3_000, answered: false, stalled: false);
+        Assert.True(reader.Due("a", Vxe, 3_000));
+        // its write stalled past the budget: backed off for a minute, as a receiver that does not answer
+        reader.Finish("a", Vxe, 8_000, 3_000, answered: false, stalled: true);
+        Assert.False(reader.Due("a", Vxe, 8_000 + 59_999));
+        Assert.True(reader.Due("a", Vxe, 8_000 + 60_000));
+        // with time left, a receiver that does not answer is backed off, as before
+        reader.Finish("b", Aula, 1_000, 3_000, answered: false, stalled: false);
+        Assert.False(reader.Due("b", Aula, 1_000));
+    }
+
+    [Fact]
+    public void TheCableFlagMeansChargingUntilFull()
+    {
+        // The capture above with the cable flag (byte 7) set and the checksum recomputed: no capture with the cable in
+        // is public, and vxe-control reads the flag the same way (charging = wired && level < 100).
+        Assert.Equal(new DeviceBattery("VXE R1", 25, "mouse", true),
+            Decode(Vxe, false, Convert.FromHexString("08040000000219010e28000000000000f7")));
+        Assert.Equal(new DeviceBattery("VXE R1", 100, "mouse", false),
+            Decode(Vxe, false, Convert.FromHexString("08040000000264010e28000000000000ac")));
+    }
+
+    [Fact]
+    public void TurningTheSwitchOffDropsTheReadingsAndAnEarlierScanStaysOut()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"linux-receivers-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, """{ "batteries": { "linuxReceivers": true } }""");
+        try
+        {
+            var monitor = new BatteryMonitor(NullLogger<BatteryMonitor>.Instance, new ConfigStore(path));
+            Assert.True(monitor.LinuxReceiversEnabled());
+            var reading = new DeviceBattery("VXE R1", 25, "mouse", false);
+            var session = monitor.LinuxSession();
+            monitor.PublishLinuxScan([reading], session);
+            Assert.Equal([reading], monitor.LinuxReceiverReadings);
+            // settings saved with the switch off (off by default)
+            monitor.OnSettingsReplaced(new AgentConfig());
+            Assert.Empty(monitor.LinuxReceiverReadings);
+            // a scan begun before the switch went off publishes nothing, even with the switch on again
+            monitor.PublishLinuxScan([reading], session);
+            Assert.Empty(monitor.LinuxReceiverReadings);
+            // a scan of the new session does
+            monitor.PublishLinuxScan([reading], monitor.LinuxSession());
+            Assert.Equal([reading], monitor.LinuxReceiverReadings);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void AReceiverGivenTheSameHidrawNameLaterStartsWithoutTheBackOff()
+    {
+        if (OperatingSystem.IsWindows()) return; // sysfs-style directory links: Windows needs rights to make them
+        var root = Path.Combine(Path.GetTempPath(), $"linux-receivers-{Guid.NewGuid():N}");
+        var classDir = Path.Combine(root, "class");
+        var first = Path.Combine(root, "devices", "0003:373B:1085.0005", "hidraw", "hidraw0");
+        var second = Path.Combine(root, "devices", "0003:373B:1085.0006", "hidraw", "hidraw0");
+        try
+        {
+            Directory.CreateDirectory(first);
+            Directory.CreateDirectory(second);
+            Directory.CreateDirectory(classDir);
+            var node = Path.Combine(classDir, "hidraw0");
+            Directory.CreateSymbolicLink(node, first);
+            var reader = new LinuxReceiverReader();
+            var id = LinuxReceiverReader.Instance(node);
+            Assert.NotEqual(node, id);
+            reader.Record(id, Vxe, 0, answered: false);
+            reader.Scan(() => true, classDir); // the same receiver is still there: its back-off stays
+            Assert.False(reader.Due(id, Vxe, 0));
+            // unplugged, and another one plugged in gets the same name (remove the link only, not its target)
+            File.Delete(node);
+            Directory.CreateSymbolicLink(node, second);
+            reader.Scan(() => true, classDir);
+            Assert.True(reader.Due(LinuxReceiverReader.Instance(node), Vxe, 0)); // the new receiver does not wait
+            Assert.True(reader.Due(id, Vxe, 0)); // the earlier one's record is gone
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task SavingTheSwitchOffThroughTheStoreDropsTheReadings()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"linux-receivers-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, """{"batteries":{"linuxReceivers":true}}""");
+        try
+        {
+            var store = new ConfigStore(path);
+            var monitor = new BatteryMonitor(NullLogger<BatteryMonitor>.Instance, store);
+            await monitor.StartAsync(CancellationToken.None);
+            var reading = new DeviceBattery("VXE R1", 25, "mouse", false);
+            var session = monitor.LinuxSession();
+            monitor.PublishLinuxScan([reading], session);
+            Assert.Equal([reading], monitor.LinuxReceiverReadings);
+            // ExecuteAsync runs as its own task and may not have subscribed yet: save again until the readings go
+            var until = Environment.TickCount64 + 5000;
+            while (monitor.LinuxReceiverReadings.Count > 0 && Environment.TickCount64 < until)
+            {
+                Assert.Null(store.Save("""{"batteries":{"linuxReceivers":false}}"""));
+                await Task.Delay(20);
+            }
+            Assert.Empty(monitor.LinuxReceiverReadings);
+            Assert.Null(store.Save("""{"batteries":{"linuxReceivers":true}}"""));
+            monitor.PublishLinuxScan([reading], session); // begun before the switch went off
+            Assert.Empty(monitor.LinuxReceiverReadings);
+            monitor.PublishLinuxScan([reading], monitor.LinuxSession());
+            Assert.Equal([reading], monitor.LinuxReceiverReadings);
+            await monitor.StopAsync(CancellationToken.None);
+            // no longer listening: turning the switch off now leaves the readings
+            Assert.Null(store.Save("""{"batteries":{"linuxReceivers":false}}"""));
+            Assert.Equal([reading], monitor.LinuxReceiverReadings);
+        }
+        finally { File.Delete(path); }
     }
 
     [Fact]

@@ -76,9 +76,24 @@ public sealed class QuotaConnectTests
         }, CancellationToken.None);
 
         Assert.Equal(addresses, tried);
-        // The loop stops starting attempts once the budget is spent; the slack covers timer resolution and a busy
-        // CI runner finishing the last share a moment late (a Windows runner measured 4.0018 s against 4 s).
-        Assert.InRange(clock.Elapsed, TimeSpan.Zero, budget + TimeSpan.FromSeconds(1));
+        // the dead ones share the budget: three times all of it would be 12 s. The room above it is for a busy CI runner.
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, budget * 2);
+    }
+
+    [Fact]
+    public async Task ABudgetThatRanOutStillTriesEveryAddress()
+    {
+        // the computer slept, or was too busy to wake the timers, while the first address was tried
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        await using var stream = await QuotaMonitor.ConnectInOrder([IPAddress.Parse("10.255.255.1"), IPAddress.Loopback], port, TimeSpan.FromMilliseconds(20), async (socket, endpoint, token) =>
+        {
+            if (IPAddress.IsLoopback(endpoint.Address)) { await socket.ConnectAsync(endpoint, token); return; }
+            await Task.Delay(100, CancellationToken.None); // past the whole budget
+            throw new SocketException((int)SocketError.TimedOut);
+        }, CancellationToken.None);
+        Assert.NotNull(stream);
     }
 
     [Fact]

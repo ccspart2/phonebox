@@ -407,7 +407,9 @@ public sealed class BambuCameraTests : IDisposable
         using var _ = camera;
         camera.Frame(null, "p/w", "X2D");
         // the printer's own stream is tried too, and there is no printer: nothing is left to try
-        for (var i = 0; i < 40 && camera.Frame(null, "p/w", "X2D").State == "starting"; i++)
+        // (a refused connection alone can take Windows two seconds, and longer on a busy machine)
+        var until = Environment.TickCount64 + 20_000;
+        while (camera.Frame(null, "p/w", "X2D").State == "starting" && Environment.TickCount64 < until)
         {
             camera.Tick();
             await Task.Delay(50);

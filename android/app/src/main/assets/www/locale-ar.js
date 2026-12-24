@@ -2,6 +2,12 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "ar": {
     "strings": {
+      "s.approvals.dshHint": "لا يملك DSH ملف خطاف: ثبّت إضافة phone-bridge في DSH ثم فعّل هذا. يُسأل اعتماد الحاسوب والهاتف في الوقت نفسه، ويفوز أول رد؛ وبدون هاتف أو بدون رد يسأل DSH في نافذة الموافقة الخاصة به. طلب DSH لا يحمل أمرًا أو ملفًا، لذا يعرض الهاتف الأداة وسبب DSH فقط: السماح هناك يوافق دون إظهار ما سيُنفَّذ.",
+      "s.approvals.dshTimeout": "ثوانٍ للرد قبل أن تتولى موافقة DSH (يُسأل الحاسوب والهاتف في الوقت نفسه؛ ويفوز أول رد)",
+      "s.approvals.dshTimeoutHint": "للإضافة حدها الخاص (timeoutMs، 80 ثانية افتراضيًا): قيمة أكبر هنا لا تُبقي الهاتف قادرًا على الرد بعدها.",
+      "s.approvals.dshSessions": "إظهار جلسات DSH في واجهة جلسات الذكاء الاصطناعي",
+      "s.approvals.dshTitles": "إظهار عناوين جلسات DSH على الهاتف (ينشئها DSH من طلبك الأول)",
+      "s.approvals.dshHome": "مجلد DSH الرئيسي (فارغ = DSH_HOME، وإلا ~/.dsh)",
       "s.ap.widgetSettingsTab": "الإعدادات",
       "s.ap.widgetAppearanceTab": "المظهر",
       "s.ap.useGlobalFill": "استخدام تعبئة الأدوات العامة",
@@ -690,6 +696,8 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.opencode.hint": "OpenCode تصل أسئلة الإذن و الوكالة إلى الهاتف بينما خدمة الخلفية تعمل. غير متوفر حتى تقوم بتفعيله هنا. السماح دائماً يحفظ النمط المطلوب للمشروع، لذلك لا يتم التسلح إلا بعد فترة قصيرة من العد التنازلي.",
       "s.opencode.askOnPhone": "اسأل على الهاتف",
       "s.opencode.sessions": "عرض OpenCode الدورات",
+      "s.opencode.shareConversation": "إظهار محادثة OpenCode على الهاتف (معطّل افتراضيًا؛ طلباتك وردود المساعد، تُرسل إلى هاتفك فقط)",
+      "s.opencode.chat": "السماح للهاتف بإرسال طلب إلى جلسة OpenCode (معطّل افتراضيًا؛ الطلب يسير في جسم JSON، نحو 16 كيلوبايت)",
       "s.opencode.countdown": "ثانية قبل الضغط على السماح دائماً (0 = مرة واحدة)",
       "s.opencode.watchWsl": "انظر أيضاً OpenCode في WSL (التوزيع المتوقف لا يبدأ أبداً لهذا الغرض)",
       "s.approvals.cursor": "Cursor",
@@ -1135,6 +1143,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.adv.log": "ملف السجل",
       "s.kiosk.pin": "ثبّت اللوحة على الشاشة لكي يبقى زرا الصفحة الرئيسية والتطبيقات الأخيرة ضمنها. يطلب Android الإذن مرة واحدة. لفك التثبيت، اضغط مطولًا على زري الرجوع والتطبيقات الأخيرة معًا.",
       "s.kiosk.homeScreen": "استخدم اللوح كشاشة مبدأ الهاتف: يبدأ بعد إعادة الإطلاق ويعود المنزل إليه (أطفئ لإعادة إطلاقك)",
+      "s.kiosk.callScreen": "افتح شاشة المكالمة عندما يرن تطبيق على الهاتف: تُفتح مكالمة الإنترنت (Telegram وWhatsApp وتطبيقات الاتصال الأخرى) فوق اللوح بدلاً من أن تبقى إشعاراً (يتطلب الوصول إلى الإشعارات على الهاتف)",
       "s.kiosk.keepAwake": "إبقاء الهاتف مستيقظاً: أطفئ حافظة الشاشة Android (تبدأ على شاحن) وابق الشاشة مفتوحة أثناء توصيلها بالشبكة (حدد فوق USB )",
       "s.kiosk.openOnConnect": "فتح PhoneBox عندما يكون الهاتف موصول: إقفال الهاتف وجلب اللوح إلى الأمام كلما كان متصلا عبر USB (إطفاء لفتحه بنفسك، لهاتف تستخدم أيضا لاختبار التطبيق)",
       "s.kiosk.followLock": "اتباع قفل الحاسوب: إطفاء شاشة الهاتف عندما يقوم نظام macOS بفتحها؛ وإحياؤه وفتح PhoneBox عندما يقوم macOS بفتح الشاشة (ADB مطلوب؛ فتح الهواتف المؤمنة بواسطة PIN أو كلمة المرور يدويا)",
@@ -2074,6 +2083,17 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "Hide when there are no recent pings (the widgets next to it take its place)": "الإخفاء عند عدم وجود تنبيهات حديثة (تأخذ الأدوات المجاورة مكانه)"
     },
     "panel": {
+      "Nothing to send.": "لا شيء لإرساله.",
+      "That message is too long (about 16 KB at most).": "تلك الرسالة طويلة جدًا (16 كيلوبايت كحد أقصى).",
+      "That session id is not valid.": "معرّف تلك الجلسة غير صالح.",
+      "That OpenCode session is no longer listed.": "تلك الجلسة من OpenCode لم تعد مدرجة.",
+      "That OpenCode session was not found.": "لم يُعثر على تلك الجلسة من OpenCode.",
+      "OpenCode answered with an error.": "ردّ OpenCode بخطأ.",
+      "The prompt could not be sent.": "لم يتم إرسال الطلب.",
+      "Message…": "رسالة…",
+      "Send": "إرسال",
+      "Done": "تم",
+      "Chat failed": "فشلت الدردشة",
       "Equalizer": "المعادل",
       "Equalizer on": "المعادل قيد التشغيل",
       "{name} Hz": "{name} Hz",

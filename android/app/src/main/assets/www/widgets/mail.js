@@ -1,4 +1,4 @@
-import { LOCALE, api, fmtHM, h, t } from '../main.js';
+import { LOCALE, api, fmtHM, h, t, wallTime, wallShift } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
@@ -49,7 +49,7 @@ W.mail = {
     box.append(title, body);
     const load = () => api('/mail', 'GET', 8000).then((r) => { data = r; failed = false; }, () => { failed = true; return false; });
     const render = () => {
-      const key = JSON.stringify([data, failed]);
+      const key = JSON.stringify([data, failed, wallShift()]);
       if (key === lastKey) return;
       lastKey = key;
       const sub = title.querySelector('.w-sub');
@@ -61,7 +61,7 @@ W.mail = {
       if (!shown.length) { empty(t(data.accounts?.length ? 'w.mail.noMatch' : 'w.mail.none')); return; }
       const total = shown.filter((a) => a.state === 'ok').reduce((n, a) => n + (a.unread || 0), 0);
       const at = Math.max(0, ...shown.map((a) => a.checked || 0));
-      sub.textContent = total ? t('w.mail.unread', { n: num(total) }) : at ? fmtHM(new Date(at)) : '';
+      sub.textContent = total ? t('w.mail.unread', { n: num(total) }) : at ? fmtHM(wallTime(at)) : '';
       box.classList.toggle('ml-has-new', total > 0);
       body.replaceChildren(h('div', 'ml-list', ...shown.map((a) => row(a, o))));
     };

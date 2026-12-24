@@ -2,6 +2,12 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "ja": {
     "strings": {
+      "s.approvals.dshHint": "DSH にはフックファイルがありません。DSH に phone-bridge プラグインを入れてこれを有効にしてください。コンピューター自身の承認とスマートフォンには同時に確認が送られ、先に答えた方が採用されます。スマートフォンがない場合や応答がない場合は、DSH 自身の承認画面で確認します。DSH の承認リクエストにはコマンドもファイルも含まれないため、スマートフォンにはツールと DSH の理由だけが表示されます。そこで許可すると、何が実行されるかを見せずに承認することになります。",
+      "s.approvals.dshTimeout": "DSH 自身の承認に切り替わるまでの応答秒数（コンピューターとスマートフォンには同時に確認が送られ、先に答えた方が採用されます）",
+      "s.approvals.dshTimeoutHint": "プラグインには独自の制限（timeoutMs、既定 80 秒）があります。ここを大きくしても、それを超えてスマートフォンが応答できるわけではありません。",
+      "s.approvals.dshSessions": "DSH のセッションを AI セッションウィジェットに表示",
+      "s.approvals.dshTitles": "DSH のセッションタイトルをスマートフォンに表示（DSH が最初のプロンプトから作成します）",
+      "s.approvals.dshHome": "DSH のホームフォルダ（空 = DSH_HOME、それ以外は ~/.dsh）",
       "s.ap.widgetSettingsTab": "設定",
       "s.ap.widgetAppearanceTab": "外観",
       "s.ap.useGlobalFill": "グローバルなウィジェットの塗りを使用",
@@ -690,6 +696,8 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.opencode.hint": "OpenCode はバックグラウンドサービスが実行中の間に電話にアクセスする権限プロンプトとエージェント質問を受け取ります。ここで有効にするまで無効です。許可はプロジェクトの要求パターンを常に保存します。短いカウントダウン後にアームアップします。",
       "s.opencode.askOnPhone": "電話で聞いて",
       "s.opencode.sessions": "OpenCode セッションを表示",
+      "s.opencode.shareConversation": "OpenCode の会話を電話に表示します (デフォルトではオフ；あなたのプロンプトとアシスタントの返信は電話にのみ送られます)",
+      "s.opencode.chat": "電話が OpenCode セッションにプロンプトを送ることを許可します (デフォルトではオフ；プロンプトは JSON 本文で送られ、約 16 KB)",
       "s.opencode.countdown": "常に許可を押す前の秒数 (0 = 一度に)",
       "s.opencode.watchWsl": "WSL で OpenCode を見てください（このため、停止したディストリビューションは始動しません）",
       "s.approvals.cursor": "Cursor",
@@ -1135,6 +1143,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.adv.log": "ログ",
       "s.kiosk.pin": "パネルをピン: ホームと最近のものはそのままにします (Android が一度尋ねます。バックと概要を同時に押してピンを外します)",
       "s.kiosk.homeScreen": "パネルを携帯電話のホーム画面として使用:リブート後に起動し、Home が戻ります (ランダムなランチャーを復元するにはオフにしてください)",
+      "s.kiosk.callScreen": "スマートフォンのアプリが着信したら通話画面を開く: インターネット通話（Telegram、WhatsApp などの通話アプリ）が通知のままにならず、パネルの上に開きます（スマートフォンで通知へのアクセスが必要）",
       "s.kiosk.keepAwake": "携帯電話を起動状態に保つ: Android のスクリーンセーバーをオフにして、プラグイン中はスクリーンをオンにします (USB を上回る設定)",
       "s.kiosk.openOnConnect": "携帯電話が接続されている時に PhoneBox を開く: USB 上で接続するときは、いつでも携帯電話を起動し、パネルを前面に移動します。 (アプリケーションテストにも使う携帯電話の場合、自分で開くにはオフにしてください)",
       "s.kiosk.followLock": "コンピュータロックに従う: macOS がロックするときは携帯電話のスクリーンをオフにします。macOS がロック解除するときは起動して PhoneBox を開きます（ADB が必要です。PINやパスワードで保護された携帯電話は手動でロック解除します）",
@@ -2039,6 +2048,17 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "Hide when there are no recent pings (the widgets next to it take its place)": "最近の通知がないときは隠す（隣のウィジェットがその場所を使います）"
     },
     "panel": {
+      "Nothing to send.": "送るものがありません.",
+      "That message is too long (about 16 KB at most).": "そのメッセージは長すぎます (最大約 16 KB).",
+      "That session id is not valid.": "そのセッション ID は無効です.",
+      "That OpenCode session is no longer listed.": "その OpenCode セッションはもう一覧に表示されていません.",
+      "That OpenCode session was not found.": "その OpenCode セッションが見つかりません.",
+      "OpenCode answered with an error.": "OpenCode がエラーで応答しました.",
+      "The prompt could not be sent.": "プロンプトを送れませんでした.",
+      "Message…": "メッセージ…",
+      "Send": "送信",
+      "Done": "完了",
+      "Chat failed": "チャット失敗",
       "Equalizer": "イコライザー",
       "Equalizer on": "イコライザー オン",
       "{name} Hz": "{name} Hz",

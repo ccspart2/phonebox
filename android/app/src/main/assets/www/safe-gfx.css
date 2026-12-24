@@ -17,7 +17,9 @@ html.safe-gfx *::after {
   will-change: auto !important;
 }
 html.safe-gfx #pager { transition: opacity .32s ease !important; }
-html.safe-gfx :is(.page, .stack-item, .page-bg-img) { transition: none !important; }
+html.safe-gfx .page,
+html.safe-gfx .stack-item,
+html.safe-gfx .page-bg-img { transition: none !important; }
 /* On a realme RMX2151 (Helio G95 / Mali-G76, Android 12, WebView 158 and 159), Chrome_InProcGp died with SIGSEGV
    (SEGV_MAPERR at 0x8) in libGLES_mali.so (glCopyTexSubImage2D+192) when drawing .key's angled linear-gradient(160deg, ...);
    solid fills avoid it. Scoped so .toggle, .k-cover and .k-tile keep their backgrounds. */

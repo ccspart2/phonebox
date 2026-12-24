@@ -10,6 +10,38 @@ public sealed partial class BatteryMonitor
     private volatile IReadOnlyList<DeviceBattery> _linuxDevices = [];
     private Task? _linuxTask;
     internal bool LinuxReceiversEnabled() => config?.Get().Batteries.LinuxReceivers == true;
+
+    private readonly Lock _linuxLock = new();
+    private int _linuxSession; // one more each time the switch is turned off
+    private int _linuxScannedSession;
+
+    /// <summary>The receiver readings as last published, whether or not the switch is on now.</summary>
+    internal IReadOnlyList<DeviceBattery> LinuxReceiverReadings => _linuxDevices;
+
+    /// <summary>
+    /// Settings were saved or reloaded. Turning the switch off drops the readings at once, so that turning it on again
+    /// does not bring back a reading from before (an old level, or a receiver unplugged meanwhile) until a new scan.
+    /// </summary>
+    internal void OnSettingsReplaced(AgentConfig settings)
+    {
+        if (settings.Batteries.LinuxReceivers) return;
+        lock (_linuxLock)
+        {
+            _linuxSession++;
+            _linuxDevices = [];
+        }
+    }
+
+    /// <summary>The session a scan that starts now belongs to: it ends when the switch is turned off.</summary>
+    internal int LinuxSession() { lock (_linuxLock) return _linuxSession; }
+
+    /// <summary>Publishes a scan's readings, unless the switch is off or was turned off after the scan began.</summary>
+    internal void PublishLinuxScan(IReadOnlyList<DeviceBattery> devices, int session)
+    {
+        // read before the lock: the settings store raises OnSettingsReplaced under its own lock
+        var enabled = LinuxReceiversEnabled();
+        lock (_linuxLock) _linuxDevices = enabled && session == _linuxSession ? devices : [];
+    }
 #endif
 
     internal sealed class LinuxReceiverReader
@@ -28,7 +60,7 @@ public sealed partial class BatteryMonitor
             _ => null
         };
 
-        // Only one scan runs at a time. Key by interface and model, not just by vendor.
+        // Only one scan runs at a time. Keyed by the receiver (Instance) and model, not just by vendor.
         private readonly Dictionary<(string Path, Model Model), (long Until, int Misses)> _retry = new();
         internal void Reset() => _retry.Clear();
         internal bool Due(string path, Model model, long now) =>
@@ -42,6 +74,27 @@ public sealed partial class BatteryMonitor
             _retry[key] = (now + Math.Min(300_000, 60_000 << (misses - 1)), misses);
         }
 
+        /// <summary>
+        /// Records how a receiver's turn ended. A scan that ran out of time before the receiver could answer does not
+        /// count against it, except when its own write stalled: a blocking write runs outside the time budget, and the
+        /// receiver would hold up every scan.
+        /// </summary>
+        internal void Finish(string path, Model model, long now, long deadline, bool answered, bool stalled)
+        {
+            if (answered || stalled || now < deadline) Record(path, model, now, answered);
+        }
+
+        /// <summary>
+        /// The receiver behind a hidraw node: its sysfs link names the HID device, whose number grows with each plug
+        /// ("../../devices/.../0003:373B:1085.0005/hidraw/hidraw3"). A node that is not a link stands for itself.
+        /// </summary>
+        internal static string Instance(string path)
+        {
+            try { return new DirectoryInfo(path).LinkTarget ?? path; }
+            catch (IOException) { return path; }
+            catch (UnauthorizedAccessException) { return path; }
+        }
+
         internal List<DeviceBattery> Scan(Func<bool> enabled, string root = "/sys/class/hidraw")
         {
             var devices = new List<DeviceBattery>();
@@ -52,11 +105,14 @@ public sealed partial class BatteryMonitor
             catch (IOException) { return devices; }
             catch (UnauthorizedAccessException) { return devices; }
 
-            foreach (var key in _retry.Keys.Where(k => !paths.Contains(k.Path)).ToArray())
+            // The back-off belongs to the receiver, not to its hidraw name: Linux can give one plugged in later the
+            // same name, and it must not wait for the back-off the earlier one earned.
+            var receivers = paths.ToDictionary(p => p, Instance);
+            foreach (var key in _retry.Keys.Where(k => !receivers.ContainsValue(k.Path)).ToArray())
                 _retry.Remove(key);
 
             // Give untried receivers priority over retries if the previous scan ran out of time.
-            foreach (var path in paths.OrderBy(p => _retry.Keys.Any(k => k.Path == p)))
+            foreach (var path in paths.OrderBy(p => _retry.Keys.Any(k => k.Path == receivers[p])))
             {
                 if (!enabled() || Environment.TickCount64 >= deadline) break;
                 try
@@ -67,17 +123,19 @@ public sealed partial class BatteryMonitor
                     using var descriptor = File.OpenRead(path + "/device/report_descriptor");
                     var bytes = new byte[4096];
                     int length = descriptor.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
-                    if (Identify(id[7..], bytes.AsSpan(0, length)) is not Model model ||
-                        !Due(path, model, Environment.TickCount64) || !enabled()) continue;
+                    if (Identify(id[7..], bytes.AsSpan(0, length)) is not Model model) continue;
+                    // resolved again here, not taken from the start of the scan: the name can change hands meanwhile
+                    var receiver = Instance(path);
+                    if (!Due(receiver, model, Environment.TickCount64) || !enabled()) continue;
                     using var handle = File.OpenHandle("/dev/" + Path.GetFileName(path), FileMode.Open,
                         FileAccess.ReadWrite, FileShare.ReadWrite);
                     DeviceBattery? battery = null;
-                    if (model == Model.Cyclone || Query(handle, model, true, deadline, enabled)?.Level > 0)
-                        battery = Query(handle, model, false, deadline, enabled);
+                    var stalled = false;
+                    if (model == Model.Cyclone || Query(handle, model, true, deadline, enabled, ref stalled)?.Level > 0)
+                        battery = Query(handle, model, false, deadline, enabled, ref stalled);
                     if (!enabled()) return [];
                     if (battery != null) devices.Add(battery);
-                    if (battery != null || Environment.TickCount64 < deadline)
-                        Record(path, model, Environment.TickCount64, battery != null);
+                    Finish(receiver, model, Environment.TickCount64, deadline, battery != null, stalled);
                 }
                 catch (IOException) { } // Receiver unplugged during enumeration.
                 catch (UnauthorizedAccessException) { } // No local hidraw permission.
@@ -147,14 +205,22 @@ public sealed partial class BatteryMonitor
         [DllImport("libc")]
         private static extern nint write(SafeFileHandle fd, byte[] data, nuint length);
 
-        private static DeviceBattery? Query(SafeFileHandle handle, Model model, bool online, long stop, Func<bool> enabled)
+        private const int ReplyMs = 500;
+
+        private static DeviceBattery? Query(SafeFileHandle handle, Model model, bool online, long stop,
+            Func<bool> enabled, ref bool stalled)
         {
             if (!enabled() || Environment.TickCount64 >= stop) return null;
             var request = Request(model, online);
-            if (write(handle, request, (nuint)request.Length) != request.Length) return null;
+            var started = Environment.TickCount64;
+            var written = write(handle, request, (nuint)request.Length);
+            // A hidraw write blocks, and the scan's time budget cannot cut it short: a write that takes longer than a
+            // reply may take is a stall, and the receiver is backed off for it.
+            if (Environment.TickCount64 - started > ReplyMs) stalled = true;
+            if (written != request.Length) return null;
             var fd = new PollFd { Descriptor = handle.DangerousGetHandle().ToInt32(), Events = 1 };
             var buffer = new byte[128];
-            var deadline = Math.Min(stop, Environment.TickCount64 + 500);
+            var deadline = Math.Min(stop, Environment.TickCount64 + ReplyMs);
             while (true)
             {
                 var remaining = deadline - Environment.TickCount64;

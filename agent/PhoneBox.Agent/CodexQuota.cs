@@ -227,6 +227,16 @@ internal static class CodexQuota
                 minutes is > 0 and <= 525600 ? (long)(minutes.Value * 60) : null,
                 percent >= 95 ? "critical" : percent >= 80 ? "warning" : "normal"));
         }
+        // Enterprise accounts have no ordinary windows: the spend-control limit is the whole quota (#2248).
+        var spend = Prop(rate, "individualLimit");
+        if (Number(spend, "remainingPercent") is { } remaining && Text(spend, "limit") is not "unlimited")
+        {
+            var percent = Math.Max(0, 100 - remaining);
+            var reset = Number(spend, "resetsAt");
+            limits.Add(new QuotaLimit("Monthly", percent,
+                reset is >= 0 and <= 253402300799 ? (long)(reset.Value * 1000) : null, null,
+                percent >= 95 ? "critical" : percent >= 80 ? "warning" : "normal"));
+        }
         if (limits.Count == 0) throw new JsonException("Codex returned no measured quota limits");
         var credits = Prop(rate, "credits");
         string? extra = Prop(credits, "unlimited").ValueKind == JsonValueKind.True ? "Credits: unlimited"

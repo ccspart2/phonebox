@@ -47,6 +47,7 @@ public sealed class ControlDeckCommandTests
     }
     private sealed class Fixture : IDisposable
     {
+        public ConfigStore Config { get; }
         private readonly string _directory=Path.Combine(Path.GetTempPath(),"phonebox-controls-"+Guid.NewGuid().ToString("N"));
         public readonly Native Native=new();
         public readonly ControlDeck Deck;
@@ -55,10 +56,49 @@ public sealed class ControlDeckCommandTests
         {
             Directory.CreateDirectory(_directory);var path=Path.Combine(_directory,"config.json");
             File.WriteAllText(path,"{\"controls\":"+controls+configFields+"}");
-            Deck=new(new ConfigStore(path),Native,NullLogger<ControlDeck>.Instance,()=>Now);
+            Config=new ConfigStore(path);
+            Deck=new(Config,Native,NullLogger<ControlDeck>.Instance,()=>Now);
         }
         public Task<DeckResult> Act(string kind,string id,int? value=null,string? op=null)=>Deck.Act(kind,id,op,value,null,null,default);
         public void Dispose(){Deck.Dispose();Directory.Delete(_directory,true);}
+    }
+
+    [Fact]
+    public async Task HiddenOutputsAreMarkedAndStaySentForTheDefaultAndTheRoutes()
+    {
+        using var f = new Fixture("""{"hiddenOutputs":["speaker","mic","disconnected"]}""");
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(await f.Deck.Snapshot(default));
+        var devices = json.GetProperty("audio").GetProperty("Devices").EnumerateArray().ToArray();
+        Assert.Equal(3, devices.Length); // a volume widget on the default output still finds it when it is hidden
+        // an input with a listed id is not hidden, and only a hidden output carries the mark
+        Assert.Equal(["speaker"], devices.Where(x => x.TryGetProperty("Hidden", out var h) && h.GetBoolean()).Select(x => x.GetProperty("Id").GetString()!));
+    }
+
+    [Fact]
+    public async Task NoHiddenOutputsPreservesAllDevices()
+    {
+        using var f = new Fixture();
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(await f.Deck.Snapshot(default));
+        var devices = json.GetProperty("audio").GetProperty("Devices").EnumerateArray().ToArray();
+        Assert.Equal(3, devices.Length);
+        Assert.DoesNotContain(devices, x => x.TryGetProperty("Hidden", out _));
+    }
+
+    [Fact]
+    public void HiddenOutputsAreKeptOnceAndABadListReadsAsNone()
+    {
+        using var f = new Fixture("""{"hiddenOutputs":["speaker",null," ","speaker","headset"]}""");
+        Assert.Equal(["speaker", "headset"], f.Config.Get().Controls.HiddenOutputs);
+        // a malformed list costs only itself: the rest of the section is still read
+        foreach (var bad in new[] { "null", "42", "\"speaker\"", "{}" })
+        {
+            using var g = new Fixture($$"""{"hiddenOutputs":{{bad}},"allowPower":true}""");
+            Assert.Empty(g.Config.Get().Controls.HiddenOutputs);
+            Assert.True(g.Config.Get().Controls.AllowPower);
+        }
+        using var mixed = new Fixture("""{"hiddenOutputs":["speaker",42],"allowPower":true}""");
+        Assert.Equal(["speaker"], mixed.Config.Get().Controls.HiddenOutputs);
+        Assert.True(mixed.Config.Get().Controls.AllowPower);
     }
 
     [Fact]
@@ -86,6 +126,29 @@ public sealed class ControlDeckCommandTests
         Assert.Empty(f.Native.Writes);
         Assert.True((await Route("phone-a", "audio/mixer")).Ok);
         Assert.Equal(["route:browser-bin:headset"], f.Native.Writes);
+    }
+
+    [Fact]
+    public async Task MixerRoutesOnlyTheApplicationsPickedOnTheWidget()
+    {
+        using var f = new Fixture(configFields: """
+            ,"pages":[{"id":"audio","enabled":true,"widgets":[
+              {"id":"list","type":"audio-mixer","options":{"routeOutput":true,"application":["spotify","browser"]}},
+              {"id":"other","type":"audio-mixer","options":{"routeOutput":true,"application":["spotify"]}},
+              {"id":"text","type":"audio-mixer","options":{"routeOutput":true,"application":"spotify"}},
+              {"id":"old","type":"audio-mixer","options":{"routeOutput":true,"application":"browser"}},
+              {"id":"all","type":"audio-mixer","options":{"routeOutput":true,"application":[]}}]}]
+            """);
+        f.Native.Sessions = [new("stream", "Browser", 42, "speaker", 40, false, 0, "browser-bin")];
+        Task<DeckResult> Route(string widget) =>
+            f.Deck.Act("route-application", "application:browser", null, null, null, null, default, "headset", "audio/" + widget);
+
+        Assert.False((await Route("other")).Ok);
+        Assert.False((await Route("text")).Ok);
+        Assert.Empty(f.Native.Writes);
+        Assert.True((await Route("list")).Ok);
+        Assert.True((await Route("old")).Ok);
+        Assert.True((await Route("all")).Ok);
     }
 
     [Fact]

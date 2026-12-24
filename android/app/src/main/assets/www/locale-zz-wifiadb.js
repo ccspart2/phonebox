@@ -191,7 +191,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.conn.wifiAdbHint": "Android 11 o posterior, en la misma red que este ordenador: abre Opciones para desarrolladores › Depuración inalámbrica y toca «Emparejar dispositivo con código de sincronización». Introduce la dirección IP, el puerto y el código que muestra y, después, conéctate con la dirección IP y el puerto de la propia pantalla Depuración inalámbrica (otro puerto). Un teléfono conectado es un dispositivo ADB como uno por USB: elígelo en «Teléfono a usar» y Actualizaciones instalará la app por Wi-Fi.",
       "s.conn.wifiPairAddress": "Dirección IP y puerto de emparejamiento",
       "s.conn.wifiPairCode": "Código de emparejamiento",
-      "s.conn.wifiPair": "Emparejar",
+      "s.conn.wifiPair": "Vincular",
       "s.conn.wifiAddress": "Dirección IP y puerto de conexión",
       "s.conn.wifiConnect": "Conectar",
       "s.conn.wifiWorking": "Esperando a ADB…",

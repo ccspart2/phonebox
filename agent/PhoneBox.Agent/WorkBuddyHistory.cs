@@ -174,8 +174,11 @@ public static class WorkBuddyHistory
             "id", "status", "last_activity_at", "deleted_at");
         if (!schema.Usable) return WorkBuddyHistoryResult.Unavailable(now);
 
-        // title is optional in the SELECT: an older store lacking it still answers, just without titles
-        var hasTitle = WorkBuddyDb.Probe(con, "sessions", "title").Usable;
+        // A missing optional title column is normal on an older store. A failed probe is not:
+        // never cache a page with titles silently missing just because SQLite was locked.
+        var titleAvailable = titles ? TitleAvailability(WorkBuddyDb.Probe(con, "sessions", "title")) : false;
+        if (titleAvailable is null) return WorkBuddyHistoryResult.Unavailable(now);
+        var hasTitle = titleAvailable.Value;
 
         var cutoff = span < 0 ? long.MinValue : now - span;
         // a NULL id is no session anyone can open: it is left out in the SQL, before LIMIT, so it can
@@ -283,8 +286,15 @@ public static class WorkBuddyHistory
         };
     }
 
-    /// <summary>Drop cached results. Tests call this so a temporary store from one fixture cannot answer a
-    /// later fixture with the same home path; production never needs it (the stamp already invalidates).</summary>
+    internal static bool? TitleAvailability(WorkBuddyDb.Schema schema) =>
+        schema.Usable ? true : schema.Reason == WorkBuddyDb.Unavailable.NoSuchColumn ? false : null;
+
+    /// <summary>Forget pages on a disabled settings publication, whether written by Settings or reloaded
+    /// from an external edit. The generation guard also invalidates queries already in flight.</summary>
+    internal static void ObserveSettings(ConfigStore config) =>
+        config.Replaced += c => { if (!c.WorkBuddy.Sessions) Forget(); };
+
+    /// <summary>Drop cached results after settings changes or between test fixtures.</summary>
     internal static void Forget()
     {
         lock (Gate)

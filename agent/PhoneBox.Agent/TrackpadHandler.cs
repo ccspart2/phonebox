@@ -22,6 +22,8 @@ public static class TrackpadHandler
     /// <summary>The first failure to act on the phone's input (macOS refusing without the Accessibility permission, say) is logged; the phone gets no answer.</summary>
     private static void ReportFailure(ILogger? log, Exception ex)
     {
+        // Linux gestures without /dev/uinput: one line of its own (the gesture code reports it once), not taken for a failure
+        if (ex is LinuxGesturesUnavailable) { log?.LogWarning("{Reason}", ex.Message); return; }
         if (_executionErrorLogged) return;
         _executionErrorLogged = true;
         log?.LogWarning(ex, "Trackpad execution failed");
@@ -29,7 +31,7 @@ public static class TrackpadHandler
 
     /// <summary>False when this phone may not move the pointer.</summary>
     public static bool ProcessPayload(ReadOnlySpan<byte> utf8, ConfigStore config, ILogger? log = null, CameraRoute route = CameraRoute.Local,
-        string? deviceId = null)
+        string? deviceId = null, bool overSocket = false)
     {
         try
         {
@@ -45,6 +47,7 @@ public static class TrackpadHandler
             {
                 try
                 {
+                    KeySender.TrackpadUsed(byRequest: !overSocket);
                     Execute(msg, ex => ReportFailure(log, ex), deviceId);
                 }
                 catch (Exception ex)
@@ -117,6 +120,19 @@ public static class TrackpadHandler
                 if (delta != 0) KeySender.MouseScroll(delta);
                 break;
             }
+            case "fingerscroll":
+            {
+                // a two-finger scroll in the fingers' own direction, for Linux's virtual touchpad (#2313); none of it moves
+                // more than a scroll may. Where the touchpad can't be had (no /dev/uinput access, which the panel learns from
+                // touchpadScroll), it becomes wheel steps, in the fingers' direction: the widget's Natural scrolling is not
+                // applied to these, as the GUIDE says
+                var dy = msg.Dy is { } y && double.IsFinite(y) ? Math.Clamp((int)Math.Round(y), -MaxScrollDelta, MaxScrollDelta) : 0;
+                var dx = msg.Dx is { } x && double.IsFinite(x) ? Math.Clamp((int)Math.Round(x), -MaxScrollDelta, MaxScrollDelta) : 0;
+                if (KeySender.TouchpadScroll(dx, dy)) break;
+                if (dx != 0) KeySender.MouseHorizontalScroll(dx);
+                if (dy != 0) KeySender.MouseScroll(dy);
+                break;
+            }
             case "hscroll":
             {
                 var hVal = msg.Delta ?? msg.Dx;
@@ -126,12 +142,14 @@ public static class TrackpadHandler
                 break;
             }
             default:
-                // swipe3up, swipe4left, spread, pinch...: macOS only; anything else is ignored
+                // swipe3up, swipe4left, spread, pinch...: on macOS and Linux (see KeySender.GesturesWork); anything else is ignored
                 if (action is not null && GestureName.IsMatch(action)) KeySender.MouseGesture(action, onFailure);
                 break;
         }
     }
 
+    private static readonly object SocketsGate = new();
+    private static int _openSockets;
     private static volatile bool _leftButtonDown;
     private static volatile string _heldBy = "";
     private static volatile string? _misplaced; // the phone whose last moveto was on a picture of displays since changed
@@ -180,6 +198,7 @@ public static class TrackpadHandler
             catch { }
         }
 
+        lock (SocketsGate) _openSockets++;
         Action? onPoke = stillAuthorized is null ? null : CheckAuth;
         if (onPoke is not null) StateSignal.Changed += onPoke;
         using var watch = stillAuthorized is null ? null : new System.Threading.Timer(_ => CheckAuth(), null, 500, 500);
@@ -209,7 +228,7 @@ public static class TrackpadHandler
                 {
                     try
                     {
-                        ProcessPayload(buffer.AsSpan(0, result.Count), config, log, route, deviceId);
+                        ProcessPayload(buffer.AsSpan(0, result.Count), config, log, route, deviceId, overSocket: true);
                     }
                     catch (Exception ex)
                     {
@@ -235,6 +254,11 @@ public static class TrackpadHandler
                 _leftButtonDown = false;
                 try { KeySender.MouseUp(); } catch { }
             }
+            // the last Trackpad closed: Linux's virtual touchpad goes with it (over USB there is no socket; it goes when idle).
+            // Counting and closing share one lock, so a socket opening meanwhile waits and its gestures are not cut short
+            lock (SocketsGate)
+                if (--_openSockets == 0)
+                    try { KeySender.TrackpadClosed(); } catch { }
         }
     }
 
@@ -303,5 +327,8 @@ public static class TrackpadHandler
         ctx.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
     }
 }
+
+/// <summary>Linux gestures can't work here (no write access to /dev/uinput, say): logged once, as it is, not as a failure.</summary>
+internal sealed class LinuxGesturesUnavailable(string message) : Exception(message);
 
 public record TrackpadPayload(string? Type, string? Action, double? Dx, double? Dy, double? Delta);

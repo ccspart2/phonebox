@@ -4,9 +4,11 @@ The **NAS** widget shows a [TrueNAS](https://www.truenas.com) or an [Unraid](htt
 network. This page starts with TrueNAS; Unraid has [its own section](#unraid) below. For a TrueNAS server, the
 widget's **Show** option picks the view:
 
-- **Overview**: the server's name and version, how long it has been up, whether its pools are healthy, and the live CPU
-  use and temperature, memory use (with the ZFS cache) and network traffic.
-- **Pools**: each pool's health, the space used out of its usable space, its layout and disk count, its error count,
+- **Overview**: the server's name and version, how long it has been up, whether its pools are healthy, the space used
+  across its pools, how many alerts need a look (and how many are only notices), the hottest disk's temperature, and
+  the live CPU use and temperature, memory use (with the ZFS cache) and network traffic.
+- **Pools**: each pool's health, the space used out of its usable space, its layout and disk count, its hottest disk's
+  temperature, its error count,
   and its last scrub or the resilver under way, then the boot pool.
 - **Alerts**: the alerts TrueNAS shows in its bell menu that are not dismissed, the most severe first, with when each
   last occurred.
@@ -106,8 +108,9 @@ The agent then keeps one connection open, logs in with the key (`auth.login_ex`)
 `system.info`, `pool.query`, `pool.dataset.query` (only the pools' root datasets, only their `used` and `available`)
 and `boot.get_state`. While an **Overview** shows the server, it also subscribes to `reporting.realtime`, the live
 figures TrueNAS pushes every few seconds to its own dashboard; with only **Pools** widgets it does not. While an
-**Alerts** view shows it, each round also calls `alert.list`; while a **Disks** view does, the agent reads the disks
-and their graph every 5 minutes (a disk warms slowly, and the graph itself is fed once a minute at most).
+**Alerts** view or an **Overview** shows it, each round also calls `alert.list`; while a **Disks** or **Pools** view
+or an **Overview** does, the agent reads the disks and their graph every 5 minutes (a disk warms slowly, and the graph itself
+is fed once a minute at most).
 
 With no such widget, with the setting off or the server removed, the connection is closed and the agent does not ask
 the server on its own. Only **Test** in Settings still connects once, when you press it. A server that does not answer
@@ -138,8 +141,9 @@ The same **NAS** widget shows an Unraid server: in Settings, set the server's ty
 same views and one more:
 
 - **Overview**: the server's name and Unraid version, how long it has been up, whether the array and the pools are
-  healthy, the space used across them, how many warnings and alerts are unread (and how many plain notices), and the
-  hottest disk's temperature with how many disks are spun down.
+  healthy, the space used across them, how many warnings and alerts are unread (and how many plain notices), the
+  hottest disk's temperature with how many disks are spun down, and how many Docker containers run of how many there
+  are, the unhealthy ones counted in red.
 - **Pools**: the array, with its state, the space its data disks use, how many data and parity disks it has, and the
   parity check under way or how the last one ended; then each pool, with its space and its device count. An Unraid 7
   server can keep everything in pools: with no data disk in the array, the array is left out.
@@ -148,7 +152,9 @@ same views and one more:
 - **Disks**: each parity, data and pool disk: its slot name, its pool, its size, whether it is spun down, its errors and
   its temperature. A disabled, missing or invalid disk is marked.
 - **Docker** (Unraid only): each container and its state, the ones that need a look first: unhealthy, stopped though
-  set to start on its own, or paused.
+  set to start on its own, or paused; how long each has been up, or how long ago it stopped and with which exit code
+  when it was not 0. Docker rounds these times to one unit ("47 hours", "2 days"), and the widget keeps that unit.
+  Each shows the icon its Unraid template names, or the first letter of its name when there is none.
 
 The overview says **Needs attention** when the array is stopped, a disk or a pool is disabled, missing or invalid or
 has errors, or the last parity check failed or found errors; and, in amber, when the array or a pool is 90 % full or
@@ -203,7 +209,8 @@ TrueNAS.
 | Pools | `array.caches`, where a pool's devices are named after it (`cache`, `cache2`…): its space is that of the device that reports its file system, its health the worst of its devices |
 | Disks | Each parity, data and pool disk's `name`, `status`, `temp`, `numErrors`, `size`, `isSpinning` and `rotational`, at most 40. The model and the serial number are not asked for. A disk is warm from 45 °C (HDD) or 60 °C (SSD) and hot 10 °C above |
 | Alerts | `notifications.overview.unread` (the counts by level) and `notifications.warningsAndAlerts` (the unread warnings and alerts: subject, description and time). The text is the server's own, so it can name the server, a disk, a share or a container |
-| Docker | `docker.containers`: the name, the `state`, `autoStart`, and the health Docker adds to the `status` text ("(healthy)" or "(unhealthy)"), at most 64 |
+| Docker | `docker.containers`: the name, the `state`, `autoStart`, and from the `status` text the health Docker adds ("(healthy)" or "(unhealthy)") and the time ("Up 2 days", "Exited (137) 9 days ago"), at most 64 |
+| Container icons | `docker.containers.iconUrl`, read with the containers: the web address in the container's template. While a **Docker** view is on screen, on the phone or in the live preview in Settings, the agent downloads the picture (PNG, JPEG, WebP, GIF or ICO, up to 2 MB) and keeps it in memory. Only a public address is used: an icon on your own network, an SVG, or an older Unraid API without this field (4.25, for example) leaves the first letter |
 
 The API gives a disk's `size` in units of 1,024 bytes and the `fs` fields in units of 1,000 bytes; the agent turns both
 into bytes.
@@ -213,7 +220,7 @@ into bytes.
 While a **NAS** widget on an enabled page (or in an enabled Smart Stack) shows the server, the agent sends one query
 every 60 seconds, one HTTPS request holding only what the shown views need: the server's info and the array with its
 disks and pools always; the unread counts while an **Overview** shows it; the warnings and alerts while an **Alerts**
-view does; the containers while a **Docker** view does. When the notifications or Docker fail, the rest still shows:
+view does; the containers while an **Overview** or a **Docker** view does. When the notifications or Docker fail, the rest still shows:
 the agent asks again without them, and the widget says which part did not answer.
 
 With no such widget, with the setting off or the server removed, the agent does not ask the server; only **Test** still
@@ -222,7 +229,7 @@ missing role, a changed certificate or a Strict address only every 5 minutes.
 
 The phone gets each server's name, the connection's state (and only the kind of an error) and what the table above
 lists. It never gets the address, the port, the key or the certificate's fingerprint, and it never contacts Unraid
-itself.
+itself, nor the sites the container icons come from.
 
 ### Troubleshooting Unraid
 
@@ -234,5 +241,6 @@ itself.
 | Something answered, but not the Unraid API | The address and the port, and that the server runs Unraid 7.2 or later |
 | Unraid's Strict mode is not supported yet | Set **Use SSL/TLS** to **Yes** and enter the server's local IP address |
 | Docker did not answer | That Docker is enabled on the server (Settings › Docker) |
+| A letter instead of a container's icon | That its template has an **Icon URL** that opens in a browser, on the internet and not an SVG. A picture that failed is tried again after about 5 minutes |
 | The server did not answer as expected (in the Alerts view only) | Nothing in PhoneBox: Unraid's notifications failed while the rest answered, and the widget asks for them again at its next read, a minute later |
 | The server's certificate changed | See [The certificate](#the-certificate) |

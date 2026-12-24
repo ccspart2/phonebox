@@ -58,8 +58,10 @@ internal sealed record KeyedQuotaSpec
 /// provider is hidden (put back only under the same key and address). The key is sent only to the spec's address and is
 /// never written into the reading or the log.
 /// </summary>
-internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> http, Func<string?> keySource, Func<bool> enabled, ILogger log)
+internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> http, Func<string?> keySource, Func<bool> enabled, ILogger log, Dictionary<string, long>? refusedStore = null)
 {
+    private readonly Dictionary<string, long> _refused = refusedStore ?? new();
+
     internal const int OfflineRetries = 3;
     private const long KeyRecheckMs = 60_000;
     private const long RefusedRetryMs = 1_800_000;
@@ -72,7 +74,6 @@ internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> htt
     private long _nextAt;
     private int _failures;
     private int _offline;
-    private readonly Dictionary<string, long> _refused = new();
     /// <summary>
     /// The card while no page shows this provider, with the fingerprint of the key and address it was read with: put back
     /// when one does again before the next check is due, but only if the key and address are still the same.
@@ -86,6 +87,17 @@ internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> htt
     /// <summary>The reading (or the card with only an error) as of the last pass, or the parked one when shown again with the same key; null before the first and while the provider is not shown.</summary>
     public QuotaProvider? Current { get => _current; set => _current = value; }
     private volatile QuotaProvider? _current;
+
+    /// <summary>Drops the visible and parked readings and the schedule for a changed credential, keeping per-key refusals.</summary>
+    internal void ResetForCredentialChange()
+    {
+        _current = null;
+        _parked = null;
+        _shownPrint = null;
+        _nextAt = 0;
+        _failures = 0;
+        _offline = 0;
+    }
 
     /// <summary>One pass of the usage loop. Nothing is read or sent while the provider is not shown.</summary>
     public async Task TickAsync(long nowMs, CancellationToken ct)

@@ -158,7 +158,7 @@ replug() {
 
 old=$(cat "$PIDFILE" 2>/dev/null)
 if [ -n "$old" ] && [ "$old" != $$ ] && grep -q phonebox-usb.sh "/proc/$old/cmdline" 2>/dev/null; then
-  kill "$old"
+  kill "$old" 2>/dev/null # it may have just ended by itself
   n=0
   while [ -d "/proc/$old" ] && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done # it gives back what it took
 fi

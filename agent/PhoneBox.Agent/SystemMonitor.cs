@@ -948,7 +948,7 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
         if (!OperatingSystem.IsWindows()) drives = drives.Where(d => ListedVolume(d.Name));
         // each volume is read once; one that fails is left out before the de-duplication, so it cannot hide a healthy one
         var read = drives.Select(ReadVolume).Where(v => v is not null).Select(v => v!.Value);
-        if (!OperatingSystem.IsWindows()) read = read.DistinctBy(v => (v.Total, v.Free / (1L << 30)));
+        if (!OperatingSystem.IsWindows()) read = DistinctVolumes(read, VolumeIdentity.Reader());
         var systemRoot = SystemRoot();
         return read
             .Select(v => new DiskInfo(DiskLabel(v.Name), Math.Round((v.Total - v.Free) / Gb), Math.Round(v.Total / Gb),
@@ -956,6 +956,15 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
             .Take(MaxDisks)
             .ToList();
     }
+
+    /// <summary>
+    /// Linux / macOS: one row per filesystem. A volume mounted twice, a bind mount and btrfs subvolumes of one filesystem
+    /// share its identity (<see cref="VolumeIdentity"/>) and show once; two volumes of the same size do not. A volume
+    /// whose identity can't be read falls back to its size: total bytes and free GB.
+    /// </summary>
+    internal static IEnumerable<(string Name, long Total, long Free)> DistinctVolumes(
+        IEnumerable<(string Name, long Total, long Free)> volumes, Func<string, string?> identity) =>
+        volumes.DistinctBy(v => identity(v.Name) is { } id ? "id:" + id : $"size:{v.Total}:{v.Free / (1L << 30)}");
 
     /// <summary>
     /// Linux / macOS: real volumes only (no snaps, boot partitions or macOS system snapshots). Besides / and /home:

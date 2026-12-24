@@ -476,6 +476,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.adv.log": "Günlük",
       "s.kiosk.pin": "Paneli sabitle: Ana ekran ve Son uygulamalar tuşları paneli kapatmaz (Android bir kez sorar; sabitlemeyi kaldırmak için Geri ve Son uygulamalar tuşlarını birlikte basılı tutun)",
       "s.kiosk.homeScreen": "Paneli telefonun ana ekranı olarak kullan: yeniden başlatmadan sonra açılır ve Ana ekran tuşu panele döner (eski başlatıcınızı geri almak için kapatın)",
+      "s.kiosk.callScreen": "Telefondaki bir uygulama çaldığında arama ekranını aç: İnternet araması (Telegram, WhatsApp ve diğer arama uygulamaları) bildirim olarak kalmak yerine panelin üzerinde açılır (telefonda bildirim erişimi gerekir)",
       "s.kiosk.keepAwake": "Telefonu uyanık tut: Android ekran koruyucusunu kapat (şarjdayken başlar) ve şarja takılıyken ekranı açık tut (USB üzerinden ayarlanır)",
       "s.kiosk.openOnConnect": "Telefon takılınca PhoneBox'ı aç: telefon USB ile her bağlandığında onu uyandır ve paneli öne getir (uygulama testi için de kullandığınız bir telefonda, kendiniz açmak isterseniz kapatın)",
       "s.kiosk.followLock": "Bilgisayar kilidini izle: macOS kilitlenince telefon ekranını kapat; macOS kilidi açılınca telefonu uyandırıp PhoneBox'ı aç (ADB gerekir; PIN veya parolayla korunan telefonların kilidini kendiniz açın)",
@@ -590,7 +591,9 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "w.discord.unread": "{n} okunmamış",
       "w.discord.inVoice": "Kanalda {n} kişi",
       "w.discord.clear": "Temizle",
-      "w.discord.dmCount": "DM {n}"
+      "w.discord.dmCount": "DM {n}",
+      "s.opencode.shareConversation": "OpenCode sohbetini telefonda göster (varsayılan olarak kapalı; girdileriniz ve asistanın yanıtları yalnızca telefonunuza gönderilir)",
+      "s.opencode.chat": "Telefonun bir OpenCode oturumuna girdi göndermesine izin ver (varsayılan olarak kapalı; girdi bir JSON gövdesiyle gider, yaklaşık 16 KB)"
     },
     "catalog": {
       "Equalizer": "Ekolayzır",
@@ -1312,6 +1315,17 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "Hide when there are no recent pings (the widgets next to it take its place)": "Yeni bildirim yokken gizle (yanındaki widget'lar yerini alır)"
     },
     "panel": {
+      "Nothing to send.": "Gönderilecek bir şey yok.",
+      "That message is too long (about 16 KB at most).": "O ileti çok uzun (en fazla yaklaşık 16 KB).",
+      "That session id is not valid.": "O oturum kimliği geçersiz.",
+      "That OpenCode session is no longer listed.": "O OpenCode oturumu artık listelenmiyor.",
+      "That OpenCode session was not found.": "O OpenCode oturumu bulunamadı.",
+      "OpenCode answered with an error.": "OpenCode bir hatayla yanıtladı.",
+      "The prompt could not be sent.": "Girdi gönderilemedi.",
+      "Message…": "İleti…",
+      "Send": "Gönder",
+      "Done": "Tamam",
+      "Chat failed": "Sohbet başarısız",
       "Equalizer": "Ekolayzır",
       "Equalizer on": "Ekolayzır açık",
       "{name} Hz": "{name} Hz",

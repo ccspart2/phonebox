@@ -1,5 +1,7 @@
 """Validate the source metadata and catalog shipped in every release."""
-import json,re,pathlib,xml.etree.ElementTree as ET
+import json,re,pathlib,sys,xml.etree.ElementTree as ET
+sys.dont_write_bytecode=True
+import widget_catalog
 root=pathlib.Path(__file__).resolve().parents[1]
 version=ET.parse(root/'agent/PhoneBox.Agent/PhoneBox.Agent.csproj').find('.//Version').text
 assert re.fullmatch(r'\d+\.\d+\.\d+',version),version
@@ -8,7 +10,12 @@ assert re.search(r'versionName = "'+re.escape(version)+'"',gradle),'Android vers
 assert int(re.search(r'versionCode = (\d+)',gradle)[1])>0
 changelog=(root/'CHANGELOG.md').read_text(encoding='utf-8')
 assert re.search(r'^## '+re.escape(version)+r' — \d{4}-\d{2}-\d{2}$',changelog,re.M),'Missing dated release notes'
-widgets=json.loads((root/'agent/PhoneBox.Agent/widgets.json').read_text(encoding='utf-8'))
+widgets=widget_catalog.widgets()
+for folder in sorted(p.parent for p in widget_catalog.FOLDERS.glob('*/widget.json')):
+ index=(widget_catalog.FOLDERS.parent/'index.html').read_text(encoding='utf-8')
+ main=(widget_catalog.FOLDERS.parent/'main.js').read_text(encoding='utf-8')
+ assert f"import './widgets/{folder.name}/widget.js';" in main,f'{folder.name}/widget.js is not imported in main.js'
+ assert not (folder/'widget.css').exists() or f'href="widgets/{folder.name}/widget.css"' in index,f'{folder.name}/widget.css is not linked in index.html'
 templates=json.loads((root/'agent/PhoneBox.Agent/templates.json').read_text(encoding='utf-8'))
 types={w['type'] for w in widgets}
 assert len(types)==len(widgets),'Duplicate widget types'
@@ -18,8 +25,7 @@ for t in templates:
   assert w['type'] in types,(t['id'],w['type'])
   assert 0<=w.get('x',0) and 0<=w.get('y',0) and w['x']+w['w']<=12 and w['y']+w['h']<=6,(t['id'],w)
 readme=(root/'README.md').read_text(encoding='utf-8')
-import importlib.util,sys
-sys.dont_write_bytecode=True
+import importlib.util
 spec=importlib.util.spec_from_file_location('pages_build',root/'tools/pages/build.py');build=importlib.util.module_from_spec(spec);spec.loader.exec_module(build)
 site=build.landing_html()
 assert f'**{len(widgets)} widgets**' in readme and f'**{len(templates)} templates**' in readme,'README catalog counts differ'

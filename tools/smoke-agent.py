@@ -1,5 +1,7 @@
 """Launch one built/downloaded agent with isolated settings and validate its real API."""
-import argparse,json,pathlib,re,ssl,subprocess,tempfile,time,urllib.request,urllib.error,os
+import argparse,json,pathlib,re,ssl,subprocess,sys,tempfile,time,urllib.request,urllib.error,os
+sys.dont_write_bytecode=True
+import widget_catalog
 p=argparse.ArgumentParser();p.add_argument('executable');p.add_argument('--version',required=True);p.add_argument('--port',type=int,default=18765);args=p.parse_args()
 exe=pathlib.Path(args.executable).resolve()
 if os.name!='nt':exe.chmod(exe.stat().st_mode|0o111)
@@ -26,6 +28,8 @@ with tempfile.TemporaryDirectory(prefix='phonebox-smoke-') as work:
     time.sleep(.3)
    assert get('/api/info')['version']==args.version,'Artifact version differs'
    catalog=get('/api/catalog');assert {'stack','codexbar'}<={w['type'] for w in catalog['widgets']}
+   assert catalog['widgets']==widget_catalog.widgets(),'The agent and the Python tools put the widget catalog together differently'
+   assert b'W.numpad' in urllib.request.urlopen(base+'/panel/widgets/numpad/widget.js',timeout=3).read(),'Widget folder missing from artifact'
    assert b'W.stack' in urllib.request.urlopen(base+'/panel/widgets/stack.js',timeout=3).read(),'Stack module missing from artifact'
    try:urllib.request.urlopen(urllib.request.Request(base+'/api/settings',headers={'Origin':'https://foreign.example'}),timeout=3)
    except urllib.error.HTTPError as error:assert error.code==403

@@ -29,6 +29,37 @@ internal static class SettingsSecrets
     internal static bool IsSettingsPage(bool localPort, IHeaderDictionary headers) =>
         localPort && headers["Sec-Fetch-Site"] == "same-origin" && headers["Sec-Fetch-Mode"] == "cors" && headers["Sec-Fetch-Dest"] == "empty";
 
+    /// <summary>
+    /// Takes the keys and tokens out of the settings before they are sent. A new secret in the settings needs a line here:
+    /// <c>SettingsSecretsTests</c> looks for one that was left out.
+    /// </summary>
+    internal static void RedactFor(JsonObject settings, bool settingsPage)
+    {
+        // Only a same-origin browser fetch from the desktop settings page gets the keys and tokens.
+        if (!settingsPage) Redact(settings);
+        // the MQTT password is write-only for everyone, the desktop settings page included: it gets "passwordSet" instead
+        MqttConfig.Redact(settings);
+        SlackConfig.Redact(settings); // the Slack token too: "tokenSet" instead
+        OllamaConfig.Redact(settings); // and the Ollama API key: "apiKeySet" instead
+        BasaltConfig.Redact(settings); // and the Basalt engine API key: "apiKeySet" instead
+        PowerwallConfig.Redact(settings); // and the Powerwall gateway's password: "passwordSet" instead
+        ZaiConfig.Redact(settings); // and the Z.ai API key: "apiKeySet" instead
+        MiniMaxConfig.Redact(settings); // and the MiniMax subscription key: "apiKeySet" instead
+        OpenCodeGoConfig.Redact(settings); // and the OpenCode Go API key: "apiKeySet" instead
+        KimiConfig.Redact(settings); // and the Kimi for Coding API key: "apiKeySet" instead
+        StepFunConfig.Redact(settings); // and the StepFun API key: "apiKeySet" instead
+        NanConfig.Redact(settings); // and the NaN Builders API key: "apiKeySet" instead
+        QuotaAccountsConfig.Redact(settings); // and the keys of the other accounts: "apiKeySet" instead
+        KlipperConfig.Redact(settings); // and each Klipper printer's API key: "apiKeySet" instead
+        BambuConfig.Redact(settings); // and each Bambu printer's access code: "accessCodeSet" instead
+        OctoPrintConfig.Redact(settings); // and each OctoPrint printer's API key: "apiKeySet" instead
+        TrueNasConfig.Redact(settings); // and each TrueNAS server's API key: "apiKeySet" instead
+        TrelloConfig.Redact(settings); // and the Trello key and token: "keySet" and "tokenSet" instead
+        GiteaConfig.Redact(settings); // and the Gitea access token: "tokenSet" instead
+        MailConfig.Redact(settings); // and each mail account's password: "passwordSet" instead
+        JellyfinConfig.Redact(settings); // and the Jellyfin API key: "apiKeySet" instead
+    }
+
     internal static void Redact(JsonObject settings)
     {
         foreach (var (section, field) in Fields)

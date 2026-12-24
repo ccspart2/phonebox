@@ -187,6 +187,9 @@ public sealed class UsbTrust(ConfigStore cfg, ILogger<UsbTrust> log)
         Func<string, bool> blocked, ILogger log)
     {
         if (cfg.Get().TrustedUsbSerials is not null) return false;
+        // valid JSON with a value of the wrong type can't be loaded either: the settings in use are the defaults then, and saving
+        // them here would replace everything the file holds
+        if (cfg.Unreadable) return false;
         JsonObject? settings = null;
         if (File.Exists(cfg.Path))
         {

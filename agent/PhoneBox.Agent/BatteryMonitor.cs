@@ -33,6 +33,8 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
     private IReadOnlyList<DeviceBattery> _sonixDevices = [];
     private IReadOnlyList<DeviceBattery> _vgnDevices = [];
     private IReadOnlyList<DeviceBattery> _logitechDevices = [];
+    private IReadOnlyList<DeviceBattery> _logitechKept = []; // the last readings of those silent now
+    private readonly Dictionary<string, (DeviceBattery Reading, long At)> _logitechSeen = [];
     private Task? _razerTask;
     private Task? _corsairTask;
     private Task? _sonixTask;
@@ -65,6 +67,18 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
     }
 
     protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+#if !WINDOWS
+        // turning the Linux receiver switch off drops their readings at once (OnSettingsReplaced)
+        if (config is not null) config.Replaced += OnSettingsReplaced;
+        try { await Poll(ct); }
+        finally { if (config is not null) config.Replaced -= OnSettingsReplaced; }
+#else
+        await Poll(ct);
+#endif
+    }
+
+    private async Task Poll(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
@@ -150,7 +164,8 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
                 {
                     lock (_publishLock)
                     {
-                        _logitechDevices = [];
+                        _logitechSeen.Clear();
+                        _logitechDevices = _logitechKept = [];
                         PublishWindowsDevices();
                     }
                 }
@@ -163,7 +178,12 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
                         lock (_publishLock)
                         {
                             // turned off while the devices were read: nothing of it is shown
-                            _logitechDevices = LogitechEnabled ? logitech : [];
+                            if (LogitechEnabled)
+                            {
+                                _logitechDevices = logitech;
+                                _logitechKept = LogitechKeepRecent(logitech, _logitechSeen, Environment.TickCount64);
+                            }
+                            else { _logitechSeen.Clear(); _logitechDevices = _logitechKept = []; }
                             PublishWindowsDevices();
                         }
                     }, ct);
@@ -201,12 +221,21 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
                     }
                     else
                     {
+                        var session = LinuxSession();
                         _linuxTask = Task.Run(() =>
                         {
                             try
                             {
-                                var devices = _linuxReader.Scan(() => !ct.IsCancellationRequested && LinuxReceiversEnabled());
-                                _linuxDevices = LinuxReceiversEnabled() ? devices : [];
+                                // turned off and on since the last scan: the back-off starts over,
+                                // as when the poll sees it off
+                                if (session != _linuxScannedSession)
+                                {
+                                    _linuxReader.Reset();
+                                    _linuxScannedSession = session;
+                                }
+                                var devices = _linuxReader.Scan(() => !ct.IsCancellationRequested
+                                    && LinuxReceiversEnabled() && LinuxSession() == session);
+                                PublishLinuxScan(devices, session);
                             }
                             catch (Exception ex) { log.LogDebug("Linux receivers: {Msg}", ex.Message); }
                         }, ct);
@@ -226,8 +255,8 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
 #if WINDOWS
     // Called under _publishLock. The merge matches by name, so it serves every USB source.
     private void PublishWindowsDevices()
-        => _devices = SortDevices(MergeRazerIntoBluetooth(_btDevices,
-            _razerDevices.Concat(_corsairDevices).Concat(_sonixDevices).Concat(_vgnDevices).Concat(_logitechDevices)));
+        => _devices = SortDevices(AddKept(MergeRazerIntoBluetooth(_btDevices,
+            _razerDevices.Concat(_corsairDevices).Concat(_sonixDevices).Concat(_vgnDevices).Concat(_logitechDevices)), _logitechKept));
 #endif
 
 #if !WINDOWS

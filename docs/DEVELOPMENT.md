@@ -120,6 +120,11 @@ The panel is plain ES modules: [`main.js`](../android/app/src/main/assets/www/ma
 from the agent) and the widgets in [`widgets/`](../android/app/src/main/assets/www/widgets). A widget is a
 `{ needs, create(box, ctx) → { update(kind) } }` entry in the `W` registry, plus its styles in `style.css` and its catalogue entry
 (name, size, options) in [`widgets.json`](../agent/PhoneBox.Agent/widgets.json), which drives the settings editor.
+The Numpad is the pilot of a folder per widget family ([#2261](https://github.com/ersinkoc/phonebox/issues/2261)):
+[`widgets/numpad/`](../android/app/src/main/assets/www/widgets/numpad) holds `widget.js` (with its `icon`), `widget.css` and
+`widget.json`, a list with the family's catalogue entries. `widgets.json` keeps the order: `{"type": "numpad", "folder":
+"numpad"}` stands where the entry goes. The agent (`Catalog.cs`) and the Python tools (`tools/widget_catalog.py`) put the
+entries in; the demo mock stays in `tools/pages/demo.js`. Other widgets stay as they are until the pilot is judged.
 Templates live in [`templates.json`](../agent/PhoneBox.Agent/templates.json).
 
 ### Orientation layout compatibility

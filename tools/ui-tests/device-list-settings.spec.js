@@ -8,15 +8,15 @@ async function editor(page) {
 }
 
 /** Draws the "devices" field of widget `w` into the page; keeps the widget in window.__w. */
-async function inspect(page, w) {
-  await page.evaluate((w) => {
+async function inspect(page, w, key = 'devices') {
+  await page.evaluate(([w, key]) => {
     window.__w = w;
     document.getElementById('probe')?.remove();
     const box = document.createElement('div');
     box.id = 'probe';
-    box.append(optionField(w, widgetDef(w.type).options.find((o) => o.key === 'devices')));
+    box.append(optionField(w, widgetDef(w.type).options.find((o) => o.key === key)));
     document.body.prepend(box);
-  }, w);
+  }, [w, key]);
   return page.locator('#probe');
 }
 
@@ -102,6 +102,40 @@ test('an output picture is previewed locally and only its id is stored', async (
   });
   await expect(toggle.locator('img')).toHaveAttribute('src', /^blob:/);
   expect(await page.evaluate(() => window.__w.options)).toEqual({ outputIcons: { speaker: 'a'.repeat(64) } });
+});
+
+
+test('output picture picking is disabled while Save runs, including an open picker', async ({ page }) => {
+  await editor(page);
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async (url, init) => {
+      if (url === '/api/settings' && init?.method === 'PUT') {
+        await new Promise(resolve => { window.finishSave = resolve; });
+        return new Response(JSON.stringify({ error: 'test' }), { status: 400 });
+      }
+      return original(url, init);
+    };
+  });
+  const probe = await inspect(page, { type: 'audio-outputs', options: {} });
+  await probe.getByRole('button', { name: /Desk speakers/ }).click();
+  const picker = probe.locator('.output-picker:not([hidden])');
+  const upload = picker.getByRole('button', { name: /Upload/ });
+  const file = picker.locator('input[type=file]');
+  await expect(upload).toBeEnabled();
+  await page.evaluate(() => { save(); });
+  await page.waitForFunction(() => typeof window.finishSave === 'function');
+  await expect(upload).toBeDisabled();
+  await expect(file).toBeDisabled();
+  // A newly rendered device row must also be disabled until the save finishes.
+  await probe.getByRole('button', { name: 'Refresh' }).click();
+  await expect(picker).toHaveCount(0);
+  await probe.getByRole('button', { name: /Desk speakers/ }).click();
+  await expect(upload).toBeDisabled();
+  await expect(file).toBeDisabled();
+  await page.evaluate(() => window.finishSave());
+  await expect(upload).toBeEnabled();
+  await expect(file).toBeEnabled();
 });
 
 test('output uploads infer missing or generic types from supported extensions only', async ({ page }) => {
@@ -230,3 +264,21 @@ for (const stack of [false, true]) {
     await expect(toggle.locator('img')).toHaveCount(0);
   });
 }
+
+test('the Application mixer lists the apps playing audio, saves the ticked names and keeps one saved as text (#2275)', async ({ page }) => {
+  await editor(page);
+  const probe = await inspect(page, { type: 'audio-mixer', options: {} }, 'application');
+  await expect(probe.getByRole('checkbox')).toHaveCount(2);
+  await probe.getByRole('checkbox', { name: 'Spotify' }).check();
+  await probe.getByRole('checkbox', { name: 'Browser' }).check();
+  expect(await page.evaluate(() => window.__w.options.application)).toEqual(['Spotify', 'Browser']);
+  await probe.getByRole('checkbox', { name: 'Spotify' }).uncheck();
+  expect(await page.evaluate(() => window.__w.options.application)).toEqual(['Browser']);
+
+  // a widget saved before with one app as text shows it ticked and can untick it
+  const old = await inspect(page, { type: 'audio-mixer', options: { application: 'Spotify' } }, 'application');
+  await expect(old.getByRole('checkbox', { name: 'Spotify' })).toBeChecked();
+  await expect(old.getByRole('checkbox', { name: 'Browser' })).not.toBeChecked();
+  await old.getByRole('checkbox', { name: 'Spotify' }).uncheck();
+  expect(await page.evaluate(() => window.__w.options.application)).toEqual([]);
+});
