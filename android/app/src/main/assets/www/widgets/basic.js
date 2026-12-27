@@ -1226,7 +1226,8 @@ function quotaCard(p, { flex, sessionDetails, showRemaining = false }) {
       pace ? h('div', 'q-pace ' + pace.cls, pace.text) : null)));
   }
   if (!limits.length) rings.appendChild(h('div', 'q-reset', tp('No data')));
-  card.append(rings, quotaBars(limits));
+  // no limits, no bars: append() would print a null as the text "null"
+  card.append(rings, quotaBars(limits) ?? '');
   if (p.id === 'codex' && p.codex && sessionDetails) {
     const c = p.codex;
     const details = h('div', 'q-details');
