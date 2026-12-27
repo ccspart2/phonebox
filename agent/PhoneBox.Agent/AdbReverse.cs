@@ -27,6 +27,31 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
     /// </summary>
     private readonly Dictionary<string, long> _awakeRefused = [];
     internal const long AwakeRetryMs = 10 * 60_000;
+    /// <summary>
+    /// Other steps a phone refused ("serial:step" -> Clock time): setting the reverse rule (tried again after
+    /// <see cref="ReverseRetryMs"/>) and putting stay_on_while_plugged_in back (after <see cref="AwakeRetryMs"/>, the same
+    /// ROMs refuse it). Without it each round, every few seconds, started adb for the same refusal again. Forgotten when the
+    /// phone leaves, so a phone plugged in again is asked at once.
+    /// </summary>
+    private readonly Dictionary<string, long> _stepRefused = [];
+    internal const long ReverseRetryMs = 60_000;
+    /// <summary>
+    /// "set-home-activity" refused (the app has not enabled its home entry yet) and a USB role the phone still keeps after
+    /// the script's swap (UsbSwapPending): both are asked again after this, not every round. The swap's stop command alone
+    /// waits up to five seconds on the phone.
+    /// </summary>
+    internal const long HomeRetryMs = 30_000, SwapRetryMs = 30_000;
+
+    private bool StepRefused(string device, string step, long retryMs) =>
+        _stepRefused.TryGetValue($"{device}:{step}", out var at) && Clock() - at < retryMs;
+
+    /// <returns>Whether it is the first refusal of this step since the phone came (said once; the retries stay quiet).</returns>
+    private bool NoteStepRefused(string device, string step)
+    {
+        var first = !_stepRefused.ContainsKey($"{device}:{step}");
+        _stepRefused[$"{device}:{step}"] = Clock();
+        return first;
+    }
     /// <summary>Phones this agent process has already woken since it started (see LightPanel).</summary>
     private readonly HashSet<string> _seen = [];
     private volatile string[] _missingApp = [];
@@ -998,29 +1023,7 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
         // a swipe-only keyguard.
         if (cfg.Get().Display.WakeOnUnlock &&
             await KeyguardShowingAsync(adb, device, ct))
-        {
-            try
-            {
-                await Adb(adb,
-                    ["-s", device, "shell", "wm", "dismiss-keyguard"],
-                    ct);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex) when (
-                ex is IOException or
-                TimeoutException or
-                OperationCanceledException or
-                System.ComponentModel.Win32Exception)
-            {
-                log.LogInformation(
-                    "{Device}: the lock screen could not be stepped over ({Why})",
-                    device,
-                    ex.Message);
-            }
-        }
+            await StepOverKeyguardAsync(adb, device, ct);
 
         var startArguments = new List<string> { "-s", device, "shell", "am", "start", "-n", PanelActivity };
         // Only a standby wake with Wake on unlock on may let the app dismiss the keyguard.
@@ -1102,7 +1105,7 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
         {
             await Adb(adb, ["-s", device, "shell", "input", "keyevent", "KEYCODE_WAKEUP"], ct);
             // A secure PIN/password keyguard still needs the user's unlock.
-            await Adb(adb, ["-s", device, "shell", "wm", "dismiss-keyguard"], ct);
+            await StepOverKeyguardAsync(adb, device, ct);
             await Adb(adb, ["-s", device, "shell", "am", "start", "-n", PanelActivity], ct);
         }
         log.LogInformation("{Device}: phone screen {State}", device, locked ? "asleep" : "awake");
@@ -1221,6 +1224,7 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
         if (OriginalKey(d) is not { } key || !Originals.TryGetValue(key, out var v)) return true;
         _awakeSet.RemoveWhere(
             k => k.StartsWith(d + ":", StringComparison.Ordinal));
+        if (StepRefused(d, "restore", AwakeRetryMs)) return true; // refused a moment ago: the entry stays, asked again later
         try
         {
             string[] restore = v == "null"
@@ -1228,8 +1232,16 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
                 : ["-s", d, "shell", "settings", "put", "global", "stay_on_while_plugged_in", v];
             await Adb(adb, restore, ct);
         }
-        catch (IOException) { return true; }   // keep the entry, try next round
+        catch (IOException ex)
+        {
+            // keep the entry and try again later, not every round
+            if (NoteStepRefused(d, "restore"))
+                log.LogWarning("{Device}: the phone refused to put stay_on_while_plugged_in back ({Msg}); trying again every {Min} min",
+                    d, ex.Message, AwakeRetryMs / 60_000);
+            return true;
+        }
         catch (TimeoutException) { return false; }
+        _stepRefused.Remove($"{d}:restore");
         Originals.Remove(key);
         SaveOriginals();
         log.LogInformation("{Device}: stay_on_while_plugged_in restored", d);
@@ -1270,6 +1282,8 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
         var devices = DevicesOf(entries);
         if (_restarted) { _restarted = false; log.LogInformation("adb server answers again after the restart"); }
         _all = devices;
+        foreach (var key in _stepRefused.Keys.Where(k => !devices.Any(d => k.StartsWith(d + ":", StringComparison.Ordinal))).ToList())
+            _stepRefused.Remove(key);
         Names.Retain(devices); // a serial that left takes its name with it, whether or not a settings page is open
         usb?.Attached(devices); // before Retain below drops an unchosen Wireless-debugging phone's key
         _unauthorized = entries.Where(e => e.State == "unauthorized").Select(e => e.Serial).ToArray();
@@ -1339,6 +1353,8 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
         Dictionary<string, string>? transports = null; // read at most once a round, only for Android 5 and 6
         foreach (var d in devices)
         {
+            // adb refused its reverse rule a moment ago: sits out until the back-off ends, without the reads that lead there
+            if (StepRefused(d, "reverse", ReverseRetryMs)) { unreachable.Add(d); continue; }
             // adbd on Android 5 and 6 (API 21-23) answers "reverse --list" with "protocol fault", and adb then drops and
             // re-attaches the phone (the phone's own USB dialog covers the panel); later calls list nothing although the
             // rule is there. Those phones are never asked: the agent remembers the rule it set on them instead.
@@ -1412,7 +1428,17 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
             // noted before it is sent: a stop that cancels it may come after the adb server applied it
             _pending.Add(d);
             try { await Adb(adb, ["-s", d, "reverse", Rule, TargetRule], ct); }
-            catch (IOException) { _pending.Remove(d); throw; } // adb refused it: no rule was set
+            catch (IOException ex)
+            {
+                // adb refused it: no rule was set. The phones after it are still set up, and this one is asked again
+                // after the back-off.
+                _pending.Remove(d);
+                if (NoteStepRefused(d, "reverse"))
+                    log.LogWarning("{Device}: adb refused the reverse rule ({Msg}); trying again every minute", d, ex.Message);
+                unreachable.Add(d);
+                continue;
+            }
+            _stepRefused.Remove($"{d}:reverse");
             _pending.Remove(d);
             _reverseSet.Add(d);
             _setHere[d] = sdk;
@@ -1446,11 +1472,13 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
         // Settings › Display › home screen: the app offers itself as a home app; make it the default one (no root needed).
         if (cfg.Get().Display.HomeScreen)
         {
-            foreach (var d in devices.Where(d => !_homeSet.Contains(d) && !unreachable.Contains(d)))
+            foreach (var d in devices.Where(d => !_homeSet.Contains(d) && !unreachable.Contains(d) && !StepRefused(d, "home", HomeRetryMs)))
             {
                 // Android answers a refusal with exit code 1; that must not end the round for the other phones and keep-awake.
                 var r = await Adb(adb, ["-s", d, "shell", "cmd", "package", "set-home-activity", HomeAlias], ct, anyExit: true);
-                if (!r.Contains("Success")) continue; // the app has not enabled its home entry yet; try again shortly
+                // the app has not enabled its home entry yet: asked again in a while
+                if (!r.Contains("Success")) { NoteStepRefused(d, "home"); continue; }
+                _stepRefused.Remove($"{d}:home");
                 _homeSet.Add(d);
                 log.LogInformation("{Device}: PhoneBox is now the home app", d);
             }
@@ -1595,15 +1623,41 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
     }
 
     /// <summary>
-    /// True when a "dumpsys window" dump says a keyguard is on screen. Which flag says so depends on the build:
-    /// "mShowingLockscreen=true" (Android 11 and older), "isKeyguardShowing=true" (Android 12 and newer), or only
-    /// "showing=true" on devices whose window service prints neither — measured on a Redmi Note 7 (MIUI 12.5, Android
-    /// 10), which when locked printed just "showing=true", "showingAndNotOccluded=true", "secure=false" and
-    /// "mDreamingLockscreen=true", and when unlocked printed "showing=false". "showing=" is therefore compared as a
-    /// whole trimmed line, so MIUI's "showingAndNotOccluded=true", which is not a keyguard state, cannot match. A dump
-    /// that names no flag reads false: the unlock is then skipped, which is the safe direction, the phone being left as
-    /// it is rather than acted on blindly.
+    /// Steps over a swipe-only lock screen: "wm dismiss-keyguard", which the phone itself refuses for a PIN, pattern or
+    /// password. Huawei's EMUI takes the command and leaves even a swipe lock up (#1472), where the menu key opens it; so
+    /// when the phone says that its lock screen is still there and has no code, that key is sent, once. A phone that does
+    /// not say so gets nothing more. A failure is not an error: the panel is opened all the same.
     /// </summary>
+    private async Task StepOverKeyguardAsync(string adb, string d, CancellationToken ct)
+    {
+        try
+        {
+            await Adb(adb, ["-s", d, "shell", "wm", "dismiss-keyguard"], ct);
+            for (var look = 0; look < 2; look++) // the lock screen takes a moment to slide away where the command worked
+            {
+                if (look > 0) await Task.Delay(KeyguardSettle, ct);
+                if (!SwipeLockShowing(await Adb(adb, ["-s", d, "shell", "dumpsys", "window"], ct, anyExit: true))) return;
+            }
+            await Adb(adb, ["-s", d, "shell", "input", "keyevent", "82"], ct);
+            log.LogInformation("{Device}: the swipe lock stayed up, menu key sent", d);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or System.ComponentModel.Win32Exception)
+        {
+            log.LogInformation("{Device}: the lock screen could not be stepped over ({Why})", d, ex.Message);
+        }
+    }
+    internal TimeSpan KeyguardSettle { get; init; } = TimeSpan.FromMilliseconds(700);
+
+    /// <summary>Whether a lock screen is up that the phone itself calls not secure (no PIN, pattern or password). A dump
+    /// that does not say so, or says both, reads false.</summary>
+    internal static bool SwipeLockShowing(string dumpsysWindow)
+    {
+        if (!KeyguardShowing(dumpsysWindow)) return false;
+        var lines = dumpsysWindow.Split('\n').Select(l => l.Trim()).ToHashSet();
+        return lines.Contains("secure=false") && !lines.Contains("secure=true");
+    }
+
     /// <summary>Whether the phone shows a keyguard; a dump that fails or takes too long reads false, so the unlock is
     /// skipped and the panel still opens.</summary>
     private async Task<bool> KeyguardShowingAsync(string adb, string d, CancellationToken ct)
@@ -1617,6 +1671,16 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
         }
     }
 
+    /// <summary>
+    /// True when a "dumpsys window" dump says a keyguard is on screen. Which flag says so depends on the build:
+    /// "mShowingLockscreen=true" (Android 11 and older), "isKeyguardShowing=true" (Android 12 and newer), or only
+    /// "showing=true" on devices whose window service prints neither — measured on a Redmi Note 7 (MIUI 12.5, Android
+    /// 10), which when locked printed just "showing=true", "showingAndNotOccluded=true", "secure=false" and
+    /// "mDreamingLockscreen=true", and when unlocked printed "showing=false". "showing=" is therefore compared as a
+    /// whole trimmed line, so MIUI's "showingAndNotOccluded=true", which is not a keyguard state, cannot match. A dump
+    /// that names no flag reads false: the unlock is then skipped, which is the safe direction, the phone being left as
+    /// it is rather than acted on blindly.
+    /// </summary>
     internal static bool KeyguardShowing(string dumpsysWindow) =>
         dumpsysWindow.Contains("mShowingLockscreen=true", StringComparison.Ordinal) ||
         dumpsysWindow.Contains("isKeyguardShowing=true", StringComparison.Ordinal) ||

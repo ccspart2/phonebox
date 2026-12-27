@@ -161,13 +161,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "s.conn.trustFailed": "変更を保存できませんでした。もう一度お試しください。"
   } },
   "ko": { "strings": {
-    "s.conn.untrustedBanner": "USB로 연결된 휴대전화가 신뢰를 기다리고 있습니다: {phone}",
+    "s.conn.untrustedBanner": "USB로 연결된 핸드폰이 신뢰를 기다리고 있습니다: {phone}",
     "s.conn.untrustedReview": "검토",
-    "s.conn.untrustedHint": "여기서 신뢰하기 전까지 PhoneBox는 USB로 연결된 휴대전화를 건드리지 않으므로, 다른 사람이 연결한 휴대전화는 아무것도 받지 못합니다. 본인의 휴대전화만 신뢰하세요.",
+    "s.conn.untrustedHint": "여기서 신뢰하기 전까지 PhoneBox는 USB로 연결된 핸드폰을 건드리지 않으므로, 다른 사람이 연결한 핸드폰은 아무것도 받지 못합니다. 본인의 핸드폰만 신뢰하세요.",
     "s.conn.trust": "신뢰",
-    "s.conn.trustDone": "신뢰했습니다. 몇 초 안에 휴대전화가 연결됩니다.",
+    "s.conn.trustDone": "신뢰했습니다. 몇 초 안에 핸드폰이 연결됩니다.",
     "s.conn.ignoreDone": "무시했습니다. PhoneBox는 이 기기를 건드리지 않습니다.",
-    "s.conn.trustGone": "그 휴대전화는 더 이상 기다리고 있지 않습니다: 연결이 끊겼거나 이미 처리되었습니다.",
+    "s.conn.trustGone": "그 핸드폰은 더 이상 기다리고 있지 않습니다: 연결이 끊겼거나 이미 처리되었습니다.",
     "s.conn.trustFailed": "변경 사항을 저장하지 못했습니다. 다시 시도하세요."
   } },
   "id": { "strings": {

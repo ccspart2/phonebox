@@ -1076,7 +1076,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "ko": {
     "strings": {
       "s.tr.title": "번역",
-      "s.tr.lead": "어떤 언어에서 아직 번역되지 않았거나, 영어와 같거나, 같은 영어 문구가 여러 가지로 번역된 인터페이스 문구를 찾아 수정합니다. 수정한 내용은 다른 설정과 함께 저장되며 이 페이지와 패널 미리 보기, 휴대폰에 표시됩니다.",
+      "s.tr.lead": "어떤 언어에서 아직 번역되지 않았거나, 영어와 같거나, 같은 영어 문구가 여러 가지로 번역된 인터페이스 문구를 찾아 수정합니다. 수정한 내용은 다른 설정과 함께 저장되며 이 페이지와 패널 미리 보기, 핸드폰에 표시됩니다.",
       "s.tr.language": "언어",
       "s.tr.shownIn": "표시 위치",
       "s.tr.search": "검색",

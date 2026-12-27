@@ -16,7 +16,9 @@ public sealed record ObsSnapshot(bool Connected, string? Error, bool Streaming, 
 /// </summary>
 public sealed partial class ObsMonitor(ConfigStore config, ILogger<ObsMonitor> log) : BackgroundService
 {
-    private volatile ObsSnapshot _snap = new(false, null, false, 0, false, false, 0, null, [], null, null);
+    // nothing from OBS: before the first connection, and once OBS is switched off (its scenes and inputs are not kept)
+    private static readonly ObsSnapshot Off = new(false, null, false, 0, false, false, 0, null, [], null, null);
+    private volatile ObsSnapshot _snap = Off;
     private volatile ClientWebSocket? _ws;
     // Retiring a session and publishing a deck built on it are ordered by this lock (never held across an await).
     private readonly Lock _sessionGate = new();
@@ -32,7 +34,7 @@ public sealed partial class ObsMonitor(ConfigStore config, ILogger<ObsMonitor> l
         while (!ct.IsCancellationRequested)
         {
             var obs = config.Get().Obs;
-            if (!obs.Enabled) { _snap = _snap with { Connected = false, Error = null }; InvalidateDeck(); await Task.Delay(2000, ct); continue; }
+            if (!obs.Enabled) { _snap = Off; InvalidateDeck(); await Task.Delay(2000, ct); continue; }
             try
             {
                 await RunConnection(obs, ct);
@@ -160,7 +162,7 @@ public sealed partial class ObsMonitor(ConfigStore config, ILogger<ObsMonitor> l
     /// <summary>The OBS widget's buttons: record, pause, stream, scene, mic.</summary>
     public async Task<string?> ActAsync(string action, string? scene)
     {
-        if (!config.Get().Widgets(enabledPagesOnly: true).Any(w => (w.Type == "obs" || w.Type.StartsWith("obs-")) && w.Bool("control") == true))
+        if (!DeckControlAllowed())
             return "controlling OBS is turned off in the widget's settings";
         try
         {
@@ -222,6 +224,8 @@ public sealed partial class ObsMonitor(ConfigStore config, ILogger<ObsMonitor> l
     private static Task SendOnce(ClientWebSocket ws, JsonObject msg, CancellationToken ct) =>
         ws.SendAsync(Encoding.UTF8.GetBytes(msg.ToJsonString()), WebSocketMessageType.Text, true, ct);
 
+    private const int MaxMessageBytes = 8 * 1024 * 1024;
+
     private static async Task<JsonNode?> Receive(ClientWebSocket ws, CancellationToken ct)
     {
         var buffer = new byte[16 * 1024];
@@ -230,6 +234,7 @@ public sealed partial class ObsMonitor(ConfigStore config, ILogger<ObsMonitor> l
         {
             var r = await ws.ReceiveAsync(buffer, ct);
             if (r.MessageType == WebSocketMessageType.Close) return null;
+            if (ms.Length + r.Count > MaxMessageBytes) throw new IOException("OBS message too large");
             ms.Write(buffer, 0, r.Count);
             if (r.EndOfMessage) break;
         }

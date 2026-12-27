@@ -89,10 +89,79 @@ public sealed partial class ControlDeck
             || app.ProcessName?.Contains(f, StringComparison.OrdinalIgnoreCase) == true)))
             return new(false, "The application is not playing any audio right now");
 
-        var target = _native.CanRouteApplications
-            ? (string.IsNullOrWhiteSpace(app.ProcessName) ? app.Name : app.ProcessName)
-            : app.Pid.ToString(CultureInfo.InvariantCulture);
-        return await RouteAudio(target, output, ct, audio: audio);
+        // exactly the row's streams (#2009): every process of the app on Windows, every stream of it on Linux, also the
+        // ones that play nothing now but have a session, as they are the ones that start playing next
+        return await RouteMixerRow(RowSessions(audio, app.Id), output, ct, audio);
+    }
+
+    /// <summary>At most this many processes of one mixer row are routed on Windows.</summary>
+    internal const int MaxRoutePids = 16;
+    /// <summary>All of a row's SoundVolumeView calls together get this long.</summary>
+    internal static readonly TimeSpan RouteBudget = TimeSpan.FromSeconds(10);
+
+    /// <summary>The streams a mixer row (<c>application:&lt;key&gt;</c>, see <see cref="ByApplication"/>) stands for, active or not.</summary>
+    internal static IReadOnlyList<DeckSession> RowSessions(DeckAudio audio, string rowId) =>
+        audio.Sessions.Where(s => "application:" + ApplicationKey(s) == rowId).ToList();
+
+    /// <summary>The row's processes for SoundVolumeView: each once, at most <see cref="MaxRoutePids"/>.</summary>
+    internal static IReadOnlyList<int> RowPids(IEnumerable<DeckSession> row) =>
+        row.Where(s => s.Pid > 0).Select(s => s.Pid).Distinct().Take(MaxRoutePids).ToList();
+
+    /// <summary>The row has more processes than are routed: the answer then says routing did not finish.</summary>
+    internal static bool RowOverCap(IEnumerable<DeckSession> row) =>
+        row.Where(s => s.Pid > 0).Select(s => s.Pid).Distinct().Count() > MaxRoutePids;
+
+    private async Task<DeckResult> RouteMixerRow(IReadOnlyList<DeckSession> row, string? device, CancellationToken ct, DeckAudio audio)
+    {
+        var native = _native.CanRouteApplications;
+        var path = _config.Get().Controls.MixerExecutable;
+        if (RouteAudioUnavailable(native, path) is { } unavailable) return new(false, unavailable);
+        if (row.Count == 0 || device is null || !audio.Devices.Any(d => d.Id == device && d.Direction == "output"))
+            return new(false, "Choose an application and an active output device");
+        if (native)
+        {
+            var moved = _native.RouteStreams(row.Select(s => (s.Id, s.Pid)).ToArray(), device, ct);
+            Invalidate();
+            return Routed(moved);
+        }
+        var pids = RowPids(row);
+        if (pids.Count == 0) return new(false, "The application is not playing any audio right now");
+        // the processes past the cap keep their output: not a success, though the ones routed stay routed
+        var ok = await SetAppDefault(path!, device, pids, ct) && !RowOverCap(row);
+        Invalidate();
+        return new(ok, ok ? null : "The application routing request failed");
+    }
+
+    private static DeckResult Routed(int? moved) => moved switch
+    {
+        > 0 => new(true),
+        0 => new(false, "The application is not playing any audio right now"),
+        _ => new(false, "The application routing request failed"),
+    };
+
+    /// <summary>
+    /// SoundVolumeView's <c>/SetAppDefault</c> for each process, one after the other within <see cref="RouteBudget"/> in
+    /// all, so an app with many processes can't hold the phone for long. False when one failed or the time ran out; the
+    /// ones that moved stay moved.
+    /// </summary>
+    internal static async Task<bool> SetAppDefault(string path, string device, IReadOnlyList<int> pids, CancellationToken ct,
+        Func<ProcessStartInfo, TimeSpan, CancellationToken, Task<ToolProcess.Result>>? run = null, TimeSpan? budget = null,
+        Func<long>? clock = null)
+    {
+        run ??= ToolProcess.RunAsync;
+        clock ??= () => Environment.TickCount64;
+        var deadline = clock() + (long)(budget ?? RouteBudget).TotalMilliseconds;
+        var all = true;
+        foreach (var pid in pids)
+        {
+            var left = deadline - clock();
+            if (left <= 0) return false;
+            var start = new ProcessStartInfo(path);
+            foreach (var arg in new[] { "/SetAppDefault", device, "all", pid.ToString(CultureInfo.InvariantCulture) }) start.ArgumentList.Add(arg);
+            try { all &= (await run(start, TimeSpan.FromMilliseconds(left), ct)).ExitCode == 0; }
+            catch (TimeoutException) { return false; }
+        }
+        return all && clock() <= deadline; // the last call can start in time and end past the budget
     }
 
     internal static bool MixerParameter(string name) => Regex.IsMatch(name,
@@ -142,7 +211,7 @@ public sealed partial class ControlDeck
             NativeLibrary.Free(_mixerLibrary); _mixerLibrary = 0; _mixerPath = null; _vmGet = null; _vmSet = null; _vmLogout = null; _vmDirty = null;
         }
     }
-    private DeckItem Describe(DeckAction action)
+    internal DeckItem Describe(DeckAction action)
     {
         var state = action.Kind is "task" or "server" ? _tasks.State(action.Id) : _actionResults.GetValueOrDefault(action.Id);
         var available = true;
@@ -167,6 +236,7 @@ public sealed partial class ControlDeck
             available = OperatingSystem.IsWindows() || state is not null;
             state ??= OperatingSystem.IsWindows() ? "Playback unavailable" : "Install ffplay, mpv, or vlc";
         }
+        if (action.Kind == StreamerBot.Kind && (!Guid.TryParse(action.Target, out _) || StreamerBot.Port(action.Device) is null)) { available = false; state = "Unavailable"; }
         if (action.Kind == "workflow" && ToolProcess.Find("gh") is null) { available = false; state = "Install GitHub CLI"; }
         if (action.Kind == "playlist" && string.IsNullOrWhiteSpace(_config.Get().Controls.SpotifyClientId) && string.IsNullOrWhiteSpace(_config.Get().Controls.SpotifyToken)) { available = false; state = "Connect Spotify in desktop settings"; }
         if (action.Kind == "plex-playlist" && (string.IsNullOrWhiteSpace(_config.Get().Controls.PlexUrl) || string.IsNullOrWhiteSpace(_config.Get().Controls.PlexToken))) { available = false; state = "Connect Plex in desktop settings"; }

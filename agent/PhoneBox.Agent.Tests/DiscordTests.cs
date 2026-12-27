@@ -355,7 +355,10 @@ public sealed class DiscordTests : IDisposable
         var name = "pbd-" + Guid.NewGuid().ToString("N")[..12]; // macOS puts the socket under $TMPDIR, and its path may be at most 104 characters
         var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
-        await Task.WhenAll(server.WaitForConnectionAsync(), client.ConnectAsync(5000));
+        // one deadline for both ends, as in the other Discord tests: a client that gives up must not leave the server's
+        // wait (and the test) standing
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await Task.WhenAll(server.WaitForConnectionAsync(cts.Token), client.ConnectAsync(cts.Token));
         return (server, client);
     }
 

@@ -1,4 +1,4 @@
-import { API, BROWSER, PANEL_HEADERS, bridge, cfg, curPage, h, haptic, icon, loadConfig, pages, t, toast, tp, tpv, transport } from '../main.js';
+import { API, BROWSER, D, PANEL_HEADERS, bridge, cfg, curPage, h, haptic, icon, loadConfig, pages, pushIsOn, t, toast, tp, tpv, transport } from '../main.js';
 import { W } from '../registry.js';
 import { trackpadLink } from './trackpad-link.js';
 import { canPlayNative, canPlayVideo, nativeScreenVideo, screenVideo } from './screen-video.js';
@@ -9,6 +9,8 @@ import { canPlayNative, canPlayVideo, nativeScreenVideo, screenVideo } from './s
 // pulls a camera while a widget keeps asking, so the widget asks only while it is really on screen: its page, its
 // Smart Stack card, and no night screen. Two image layers: the next picture is decoded in the hidden one and only then
 // swapped in, so the picture never goes blank between frames.
+// With "Highlight while a pushed value is on" (#2480) a frame in the warning colour is drawn over the widget while that
+// value is on, so anything that can push a value (a person detector, a door contact) can point at the camera.
 // The camera can also be the computer's own screen (#1131): then a pulsing "Screen" sign is up while its picture is,
 // because everything on that screen reaches this phone.
 // With "Tap to enlarge" (#1628) a tap shows the camera over the whole page and a second tap (or Back, or Escape) puts it
@@ -54,6 +56,16 @@ W.camera = {
     const live = h('div', 'cam-live', [h('span', 'cam-dot'), h('span', null, t('w.camera.screenLive'))]);
     live.hidden = true;
     box.append(live, note);
+    // the frame is its own layer over whatever shows (also an error text, as the value is not about the picture), so
+    // nothing moves, and as a child of the box it goes into the enlarged view with the rest
+    const alertKey = String(o.highlightKey || '').trim();
+    const frame = alertKey ? h('div', 'cam-frame') : null;
+    if (frame) {
+      frame.hidden = true;
+      frame.setAttribute('role', 'img');
+      frame.setAttribute('aria-label', `${alertKey}: ${tp('On')}`); // the colour alone says nothing to a screen reader
+      box.append(frame);
+    }
 
     const wq = 'widget=' + encodeURIComponent(`${page.id}/${w.id}`);
     const desktop = () => !!source()?.desktop;
@@ -911,7 +923,12 @@ W.camera = {
     resumes.add(resume);
 
     return {
-      update() { if (visible()) loop(); },
+      needs: frame ? ['tick', 'push'] : undefined, // without a key the widget does not hear of pushed values at all
+      update(kind) {
+        // own keys only: "__proto__" or "constructor" must not find something on every object
+        if (kind === 'push') frame.hidden = !pushIsOn(Object.prototype.hasOwnProperty.call(D.push, alertKey) ? D.push[alertKey] : null);
+        else if (visible()) loop();
+      },
       destroy() {
         alive = false;
         resumes.delete(resume);

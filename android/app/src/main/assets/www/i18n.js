@@ -445,6 +445,7 @@
       'w.checklist.save': 'Save',
       'w.checklist.cancel': 'Cancel',
       'w.checklist.done': 'Done',
+      'w.checklist.streak': 'Days in a row: {n}',
       'w.checklist.changed': 'The list was changed elsewhere',
       'w.checklist.failed': 'Could not save the change',
       'w.measuring': 'Measuring…',
@@ -627,6 +628,7 @@
       's.display.theme.graphite': 'Graphite',
       's.display.theme.white': 'White',
       's.display.eInk': 'E-ink screen',
+      's.display.eInkContrast': 'High contrast (White theme)',
       's.ap.widgetSettingsTab': 'Settings',
       's.ap.widgetAppearanceTab': 'Appearance',
       's.ap.useGlobalFill': 'Use global widget fill',
@@ -833,6 +835,7 @@
 's.approvals.dshSessions': 'Show DSH sessions on the AI sessions widget',
 's.approvals.dshTitles': 'Show DSH session titles on the phone (DSH draws them from your first prompt)',
       's.approvals.dshHome': 'DSH home folder (empty = DSH_HOME, else ~/.dsh)',
+      's.approvals.dshConversation': 'Show the conversation on the phone (the session log holds your prompts and replies)',
       's.claude.timeout': 'Seconds to answer before the terminal takes over',
       's.quotas.title': 'AI quotas & CodexBar',
       's.quotas.codexLive': 'Read live Codex quotas with the Codex CLI',
@@ -1924,6 +1927,7 @@
       's.approvals.dshSessions': 'DSH oturumlarını yapay zekâ oturumları bileşeninde göster',
       's.approvals.dshTitles': 'DSH oturum başlıklarını telefonda göster (DSH bunları ilk isteminizden üretir)',
       's.approvals.dshHome': 'DSH ana klasörü (boş = DSH_HOME, değilse ~/.dsh)',
+      's.approvals.dshConversation': 'Konuşmayı telefonda göster (oturum günlüğü istemlerinizi ve yanıtları saklar)',
       's.quotas.title': 'AI kotaları & CodexBar',
       's.quotas.codexLive': 'Codex CLI ile canlı Codex kotalarını oku',
       's.quotas.grokCli': 'Grok Build kotalarını Grok CLI ile oku',
@@ -2600,6 +2604,7 @@
       's.approvals.dshSessions': 'DSH-Sitzungen im KI-Sitzungen-Widget zeigen',
       's.approvals.dshTitles': 'DSH-Sitzungstitel auf dem Telefon zeigen (DSH leitet sie aus Ihrer ersten Eingabe ab)',
       's.approvals.dshHome': 'DSH-Hauptordner (leer = DSH_HOME, sonst ~/.dsh)',
+      's.approvals.dshConversation': 'Die Unterhaltung auf dem Telefon zeigen (das Sitzungsprotokoll enthält Ihre Eingaben und Antworten)',
       's.quotas.title': 'KI-Kontingente & CodexBar',
       's.quotas.codexLive': 'Live-Codex-Kontingente mit der Codex-CLI lesen',
       's.quotas.grokCli': 'Grok-Build-Kontingente mit der Grok-CLI lesen',
@@ -3276,6 +3281,7 @@
       's.approvals.dshSessions': 'Afficher les sessions DSH dans le widget des sessions IA',
       's.approvals.dshTitles': 'Afficher les titres des sessions DSH sur le téléphone (DSH les tire de votre première demande)',
       's.approvals.dshHome': 'Dossier principal de DSH (vide = DSH_HOME, sinon ~/.dsh)',
+      's.approvals.dshConversation': 'Afficher la conversation sur le téléphone (le journal de session contient vos demandes et les réponses)',
       's.quotas.title': 'Quotas IA & CodexBar',
       's.quotas.codexLive': 'Lire les quotas Codex en direct avec la CLI Codex',
       's.quotas.grokCli': 'Lire les quotas Grok Build avec la CLI Grok',
@@ -3952,6 +3958,7 @@
       's.approvals.dshSessions': 'Mostrar las sesiones de DSH en el widget de sesiones de IA',
       's.approvals.dshTitles': 'Mostrar los títulos de las sesiones de DSH en el teléfono (DSH los crea a partir de tu primera petición)',
       's.approvals.dshHome': 'Carpeta principal de DSH (vacío = DSH_HOME, si no ~/.dsh)',
+      's.approvals.dshConversation': 'Mostrar la conversación en el teléfono (el registro de la sesión guarda tus peticiones y las respuestas)',
       's.quotas.title': 'Cuotas IA & CodexBar',
       's.quotas.codexLive': 'Leer cuotas de Codex en vivo con la CLI de Codex',
       's.quotas.grokCli': 'Leer cuotas de Grok Build con la CLI de Grok',
@@ -4628,6 +4635,7 @@
       's.approvals.dshSessions': 'Mostra le sessioni DSH nel widget delle sessioni IA',
       's.approvals.dshTitles': 'Mostra i titoli delle sessioni DSH sul telefono (DSH li ricava dalla tua prima richiesta)',
       's.approvals.dshHome': 'Cartella principale di DSH (vuoto = DSH_HOME, altrimenti ~/.dsh)',
+      's.approvals.dshConversation': 'Mostra la conversazione sul telefono (il registro della sessione contiene le tue richieste e le risposte)',
       's.quotas.title': 'Quote IA & CodexBar',
       's.quotas.codexLive': 'Leggi le quote Codex in tempo reale con la CLI Codex',
       's.quotas.grokCli': 'Leggi le quote Grok Build con la CLI Grok',
@@ -5304,6 +5312,7 @@
       's.approvals.dshSessions': 'Mostrar sessões do DSH no widget de sessões de IA',
       's.approvals.dshTitles': 'Mostrar no telemóvel os títulos das sessões do DSH (o DSH cria-os a partir do seu primeiro pedido)',
       's.approvals.dshHome': 'Pasta inicial do DSH (vazio = DSH_HOME, senão ~/.dsh)',
+      's.approvals.dshConversation': 'Mostrar a conversa no telemóvel (o registo da sessão guarda os seus pedidos e as respostas)',
       's.quotas.title': 'Quotas IA & CodexBar',
       's.quotas.codexLive': 'Ler quotas Codex em tempo real com a CLI Codex',
       's.quotas.grokCli': 'Ler quotas Grok Build com a CLI Grok',
@@ -5943,6 +5952,7 @@
       's.approvals.dshSessions': 'Mostrar sessões do DSH no widget de sessões de IA',
       's.approvals.dshTitles': 'Mostrar no telefone os títulos das sessões do DSH (o DSH os cria a partir do seu primeiro pedido)',
       's.approvals.dshHome': 'Pasta inicial do DSH (vazio = DSH_HOME, senão ~/.dsh)',
+      's.approvals.dshConversation': 'Mostrar a conversa no telefone (o log da sessão guarda os seus pedidos e as respostas)',
       's.quotas.title': 'Cotas de IA & CodexBar',
       's.conn.title': 'Conexão do telefone',
       's.conn.phoneToUse': 'Telefone para usar',
@@ -7201,6 +7211,7 @@
       's.approvals.dshSessions': 'DSH-sessies tonen in de widget voor AI-sessies',
       's.approvals.dshTitles': 'DSH-sessietitels op de telefoon tonen (DSH maakt ze van je eerste opdracht)',
       's.approvals.dshHome': 'DSH-hoofdmap (leeg = DSH_HOME, anders ~/.dsh)',
+      's.approvals.dshConversation': 'Het gesprek op de telefoon tonen (het sessielog bevat je opdrachten en de antwoorden)',
       's.quotas.title': 'AI-quota & CodexBar',
       's.quotas.codexLive': 'Live Codex-quota lezen met de Codex-CLI',
       's.quotas.grokCli': 'Grok Build-quota lezen met de Grok-CLI',
@@ -7878,6 +7889,7 @@
       's.approvals.dshSessions': 'Pokazuj sesje DSH w widżecie sesji AI',
       's.approvals.dshTitles': 'Pokazuj tytuły sesji DSH na telefonie (DSH tworzy je z twojego pierwszego polecenia)',
       's.approvals.dshHome': 'Folder główny DSH (puste = DSH_HOME, inaczej ~/.dsh)',
+      's.approvals.dshConversation': 'Pokazuj rozmowę na telefonie (dziennik sesji zawiera twoje polecenia i odpowiedzi)',
       's.quotas.title': 'Limity AI & CodexBar',
       's.quotas.codexLive': 'Odczytuj bieżące limity Codex przez CLI Codex',
       's.quotas.grokCli': 'Odczytuj limity Grok Build przez CLI Grok',
@@ -8558,6 +8570,7 @@
       's.approvals.dshSessions': 'Показывать сеансы DSH в виджете сеансов ИИ',
       's.approvals.dshTitles': 'Показывать заголовки сеансов DSH на телефоне (DSH создаёт их из вашего первого запроса)',
       's.approvals.dshHome': 'Основная папка DSH (пусто = DSH_HOME, иначе ~/.dsh)',
+      's.approvals.dshConversation': 'Показывать разговор на телефоне (журнал сеанса хранит ваши запросы и ответы)',
       's.quotas.title': 'Квоты ИИ и CodexBar',
       's.quotas.codexLive': 'Получать актуальные квоты Codex через Codex CLI',
       's.quotas.grokCli': 'Получать квоты Grok Build через Grok CLI',
@@ -9269,6 +9282,7 @@
       's.approvals.dshSessions': 'Εμφάνιση συνεδριών DSH στο widget συνεδριών AI',
       's.approvals.dshTitles': 'Εμφάνιση τίτλων συνεδριών DSH στο τηλέφωνο (το DSH τους φτιάχνει από το πρώτο σας αίτημα)',
       's.approvals.dshHome': 'Φάκελος αρχικού καταλόγου DSH (κενό = DSH_HOME, αλλιώς ~/.dsh)',
+      's.approvals.dshConversation': 'Εμφάνιση της συνομιλίας στο τηλέφωνο (το αρχείο συνεδρίας κρατά τα αιτήματα και τις απαντήσεις σας)',
       's.claude.timeout': 'Δευτερόλεπτα για να απαντήσεις πριν αναλάβει το τερματικό',
       's.quotas.title': 'Όρια AI & CodexBar',
       's.quotas.codexLive': 'Ανάγνωση ζωντανών ορίων Codex με το Codex CLI',
@@ -10623,6 +10637,7 @@
       's.approvals.dshSessions': 'Hiện các phiên DSH trong widget phiên AI',
       's.approvals.dshTitles': 'Hiện tiêu đề phiên DSH trên điện thoại (DSH tạo chúng từ yêu cầu đầu tiên của bạn)',
       's.approvals.dshHome': 'Thư mục chính của DSH (trống = DSH_HOME, nếu không thì ~/.dsh)',
+      's.approvals.dshConversation': 'Hiện cuộc trò chuyện trên điện thoại (nhật ký phiên chứa yêu cầu và câu trả lời của bạn)',
       's.claude.timeout': 'Số giây để trả lời trước khi terminal tiếp quản',
       's.quotas.title': 'Hạn mức AI & CodexBar',
       's.quotas.codexLive': 'Đọc hạn mức Codex trực tiếp bằng Codex CLI',
@@ -11688,6 +11703,7 @@
       's.approvals.dshSessions': '在 AI 会话小组件里显示 DSH 会话',
       's.approvals.dshTitles': '在手机上显示 DSH 会话标题（DSH 用你的第一句提示词生成）',
       's.approvals.dshHome': 'DSH 主目录（留空则用 DSH_HOME，再否则 ~/.dsh）',
+      's.approvals.dshConversation': '在手机上显示对话内容（会话日志里是你的提示词和回复）',
       's.approvals.dshTimeout': '手机等待多少秒后交回 DSH 自己的审批（电脑和手机会同时询问，谁先回答就以谁为准）',
       's.quotas.title': 'AI 配额 & CodexBar',
       's.quotas.codexLive': '通过 Codex CLI 读取实时 Codex 配额',
@@ -14503,7 +14519,7 @@
       "No rate data": "沒有匯率資料",
     },
   };
-  for (const [lang, entries] of Object.entries(FX_CATALOG)) CATALOG[lang] = { ...CATALOG[lang], ...entries };
+  for (const [lang, entries] of Object.entries(FX_CATALOG)) CATALOG[lang] = Object.assign(CATALOG[lang] || {}, entries);
 
 
   const PANEL = {
@@ -14838,6 +14854,7 @@
       'model': 'modelo',
       'The conversation is off. Turn it on in Settings › Claude Code › Show the conversation on the phone.': 'A conversa está desligada. Ative em Configurações › Claude Code › Mostrar a conversa no celular.',
       'The conversation is off. Turn it on in Settings › General › OpenCode › Show the conversation on the phone.': 'A conversa está desligada. Ative em Configurações › Geral › OpenCode › Mostrar a conversa no celular.',
+      'The conversation is off. Turn on Show DSH sessions and Show the conversation on the phone in Settings › General › DeepSeek Harness.': 'A conversa está desligada. Ative Mostrar sessões do DSH e Mostrar a conversa no telefone em Configurações › Geral › DeepSeek Harness.',
       'No messages yet.': 'Nenhuma mensagem ainda.',
       'Could not read the conversation.': 'Não foi possível ler a conversa.',
       'Token totals are for this local session, not your account allowance.': 'Os totais de tokens são desta sessão local, não do limite da sua conta.',
@@ -15819,7 +15836,7 @@
     }
   };
   for (const [lang, entries] of Object.entries(WATER_CATALOG)) {
-    CATALOG[lang] = { ...CATALOG[lang], ...entries };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, entries);
   }
 
   // Next alarm widget (widgets/time.js): the phone's next Clock alarm
@@ -16052,14 +16069,14 @@
     "ko": {
       "catalog": {
         "Next alarm": "다음 알람",
-        "The phone's next alarm (the one in the status bar), with a countdown; tap to open it in the app that set it, + to add an alarm. Phone app only.": "휴대전화의 다음 알람(상태 표시줄에 보이는 알람)과 남은 시간. 탭하면 알람을 설정한 앱에서 열리고 +로 알람을 추가합니다. 휴대전화 앱 전용.",
+        "The phone's next alarm (the one in the status bar), with a countdown; tap to open it in the app that set it, + to add an alarm. Phone app only.": "핸드폰의 다음 알람(상태 표시줄에 보이는 알람)과 남은 시간. 탭하면 알람을 설정한 앱에서 열리고 +로 알람을 추가합니다. 핸드폰 앱 전용.",
         "Title (empty = Next alarm)": "제목 (비워 두면 = 다음 알람)",
         "Show the time left": "남은 시간 표시"
       },
       "panel": {
         "Next alarm": "다음 알람",
         "New alarm": "새 알람",
-        "Only in the phone app": "휴대폰 앱 전용",
+        "Only in the phone app": "핸드폰 앱 전용",
         "No alarm set": "설정된 알람 없음",
         "Tap to open the Clock app": "탭하여 시계 앱 열기"
       }
@@ -16186,14 +16203,14 @@
     }
   };
   for (const [lang, data] of Object.entries(ALARM_STRINGS)) {
-    CATALOG[lang] = { ...CATALOG[lang], ...data.catalog };
-    PANEL[lang] = { ...PANEL[lang], ...data.panel };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, data.catalog);
+    PANEL[lang] = Object.assign(PANEL[lang] || {}, data.panel);
   }
 
   for (const [lang, data] of Object.entries(LOCALE_DATA)) {
-    if (data.strings) STRINGS[lang] = { ...STRINGS[lang], ...data.strings };
-    if (data.catalog) CATALOG[lang] = { ...CATALOG[lang], ...data.catalog };
-    if (data.panel) PANEL[lang] = { ...PANEL[lang], ...data.panel };
+    if (data.strings) STRINGS[lang] = Object.assign(STRINGS[lang] || {}, data.strings);
+    if (data.catalog) CATALOG[lang] = Object.assign(CATALOG[lang] || {}, data.catalog);
+    if (data.panel) PANEL[lang] = Object.assign(PANEL[lang] || {}, data.panel);
   }
 
   // Home Assistant voice, Tap to talk: only these new keys and catalog texts are added.
@@ -16225,7 +16242,7 @@
   };
   const HA_VOICE_KEYS = ['w.haVoice.tap', 'w.haVoice.noReply', 'w.haVoice.tooLong', 'w.haVoice.update', 'w.haVoice.widgetDisabled', 'w.haVoice.nothingRecognized', 'w.haVoice.setupRequired', 'w.haVoice.responseTooLarge', 'w.haVoice.timeout', 'w.haVoice.unreadable', 'w.haVoice.didNotAnswer', 'w.haVoice.controlOff'];
   for (const [lang, values] of Object.entries(HA_VOICE_STRINGS)) {
-    STRINGS[lang] = { ...(STRINGS[lang] || {}), ...Object.fromEntries(HA_VOICE_KEYS.map((key, index) => [key, values[index]])) };
+    STRINGS[lang] = Object.assign(STRINGS[lang] || {}, Object.fromEntries(HA_VOICE_KEYS.map((key, index) => [key, values[index]])));
   }
 
   const HA_VOICE_CONTROL_OFF = {
@@ -16245,7 +16262,7 @@
     vi: 'Hãy bật “Cho phép yêu cầu bằng giọng nói tới Home Assistant từ điện thoại” trong cài đặt widget này',
     zh: '请在此组件的设置中开启“允许通过手机向 Home Assistant 发起语音请求”',
     ja: 'このウィジェットの設定で「スマートフォンから Home Assistant に音声リクエストを送信する」を有効にしてください',
-    ko: '이 위젯의 설정에서 “휴대전화에서 Home Assistant로 음성 요청 허용”을 켜세요',
+    ko: '이 위젯의 설정에서 “핸드폰에서 Home Assistant로 음성 요청 허용”을 켜세요',
     id: 'Aktifkan “Izinkan permintaan suara ke Home Assistant dari ponsel” dalam pengaturan widget ini',
     th: 'เปิด “อนุญาตคำขอด้วยเสียงไปยัง Home Assistant จากโทรศัพท์” ในการตั้งค่าของวิดเจ็ตนี้',
     uk: 'Увімкніть «Дозволити голосові запити до Home Assistant із телефона» у налаштуваннях цього віджета',
@@ -16255,7 +16272,7 @@
     'zh-Hant': '請在此小工具的設定中開啟「允許透過手機向 Home Assistant 發送語音請求」',
   };
   for (const [lang, text] of Object.entries(HA_VOICE_CONTROL_OFF)) {
-    STRINGS[lang] = { ...(STRINGS[lang] || {}), 'w.haVoice.controlOff': text };
+    STRINGS[lang] = Object.assign(STRINGS[lang] || {}, { 'w.haVoice.controlOff': text });
   }
 
   const HA_SETTINGS_STRINGS = {
@@ -16275,7 +16292,7 @@
     vi: ['Để xử lý lệnh thoại, hãy cấu hình một <b>Assistant</b> trong Home Assistant. Nếu chưa cấu hình, widget vẫn có thể nhận lệnh nhưng không thể hiểu hoặc thực hiện các hành động được yêu cầu.', 'Thiết lập Home Assistant Assist', 'Đang kiểm tra…', 'Không thể kiểm tra', 'Dành cho widget <b>Home Assistant</b>. Tạo token trong Home Assistant › hồ sơ của bạn › Bảo mật › <i>Long-lived access tokens</i>. Token chỉ lưu trên máy tính này; điện thoại chỉ thấy các thực thể được widget liệt kê. (Home Assistant cũng có thể đẩy giá trị và thông báo tới bảng điều khiển, xem mục Webhooks.)'],
     zh: ['要处理语音命令，请在 Home Assistant 中配置一个 <b>Assistant</b>。未配置时，组件可以收到命令，但无法理解并执行所请求的操作。', '设置 Home Assistant Assist', '正在检查…', '无法检查', '用于 <b>Home Assistant</b> 组件。在 Home Assistant › 个人资料 › 安全 › <i>长期访问令牌</i> 中创建令牌。令牌仅保存在此电脑上；手机只能看到组件列出的实体。（Home Assistant 也可通过 Webhooks 向面板推送值和通知。）'],
     ja: ['音声コマンドを処理するには、Home Assistantで<b>Assistant</b>を設定してください。設定されていない場合、このウィジェットはコマンドを受け取りますが、内容を理解して要求された操作を実行できません。', 'Home Assistant Assist を設定', '確認中…', '確認できませんでした', '<b>Home Assistant</b> ウィジェット用です。Home Assistant › プロフィール › セキュリティ › <i>長期間有効なアクセストークン</i> でトークンを作成してください。トークンはこのコンピューターにのみ保存され、スマートフォンにはウィジェットが表示するエンティティだけが送られます。（Home AssistantはWebhookでパネルに値や通知を送ることもできます。）'],
-    ko: ['음성 명령을 처리하려면 Home Assistant에서 <b>Assistant</b>를 설정해야 합니다. 설정하지 않으면 위젯이 명령을 받을 수는 있지만 해석하거나 요청된 작업을 실행할 수 없습니다.', 'Home Assistant Assist 설정', '확인 중…', '확인하지 못했습니다', '<b>Home Assistant</b> 위젯용입니다. Home Assistant › 내 프로필 › 보안 › <i>장기 액세스 토큰</i>에서 토큰을 만드세요. 토큰은 이 컴퓨터에만 저장되며 휴대전화에는 위젯에 나열된 엔티티만 표시됩니다. (Home Assistant는 Webhook을 통해 패널에 값과 알림도 보낼 수 있습니다.)'],
+    ko: ['음성 명령을 처리하려면 Home Assistant에서 <b>Assistant</b>를 설정해야 합니다. 설정하지 않으면 위젯이 명령을 받을 수는 있지만 해석하거나 요청된 작업을 실행할 수 없습니다.', 'Home Assistant Assist 설정', '확인 중…', '확인하지 못했습니다', '<b>Home Assistant</b> 위젯용입니다. Home Assistant › 내 프로필 › 보안 › <i>장기 액세스 토큰</i>에서 토큰을 만드세요. 토큰은 이 컴퓨터에만 저장되며 핸드폰에는 위젯에 등록된 엔티티만 표시됩니다. Home Assistant에서 패널로 값과 알림을 보낼 수도 있습니다. 웹훅 항목을 참조하세요.'],
     id: ['Untuk memproses perintah suara, konfigurasikan <b>Assistant</b> di Home Assistant. Tanpa konfigurasi ini, widget dapat menerima perintah tetapi tidak dapat menafsirkannya atau menjalankan tindakan yang diminta.', 'Atur Home Assistant Assist', 'Memeriksa…', 'Tidak dapat memeriksa', 'Untuk widget <b>Home Assistant</b>. Buat token di Home Assistant › profil Anda › Keamanan › <i>Long-lived access tokens</i>. Token tetap disimpan di komputer ini; ponsel hanya melihat entitas yang dicantumkan widget. (Home Assistant juga dapat mengirim nilai dan notifikasi ke panel, lihat Webhooks.)'],
     th: ['ในการประมวลผลคำสั่งเสียง ให้ตั้งค่า <b>Assistant</b> ใน Home Assistant หากไม่มีการตั้งค่านี้ วิดเจ็ตจะรับคำสั่งได้แต่ไม่สามารถตีความหรือดำเนินการตามคำขอได้', 'ตั้งค่า Home Assistant Assist', 'กำลังตรวจสอบ…', 'ไม่สามารถตรวจสอบได้', 'สำหรับวิดเจ็ต <b>Home Assistant</b> สร้างโทเคนใน Home Assistant › โปรไฟล์ของคุณ › ความปลอดภัย › <i>โทเคนการเข้าถึงแบบอายุการใช้งานยาว</i> โทเคนจะเก็บไว้บนคอมพิวเตอร์นี้เท่านั้น โทรศัพท์จะเห็นเฉพาะเอนทิตีที่วิดเจ็ตแสดง (Home Assistant ยังสามารถส่งค่าหรือการแจ้งเตือนไปยังแผงควบคุมได้ ดู Webhooks)'],
     uk: ['Щоб обробляти голосові команди, налаштуйте <b>Assistant</b> у Home Assistant. Без цього налаштування віджет може отримувати команди, але не може їх розпізнати або виконати запитані дії.', 'Налаштувати Home Assistant Assist', 'Перевірка…', 'Не вдалося перевірити', 'Для віджета <b>Home Assistant</b>. Створіть токен у Home Assistant › ваш профіль › Безпека › <i>Довгоживучі токени доступу</i>. Токен зберігатиметься на цьому комп’ютері; телефон бачить лише сутності, які показують віджети. (Home Assistant також може надсилати значення й сповіщення на панель; див. Webhooks.)'],
@@ -16286,7 +16303,7 @@
   };
   const HA_SETTINGS_KEYS = ['s.ha.assistantHint', 's.ha.assistantGuide', 's.ha.checking', 's.ha.checkFailed', 's.ha.tokenHint'];
   for (const [lang, values] of Object.entries(HA_SETTINGS_STRINGS)) {
-    STRINGS[lang] = { ...(STRINGS[lang] || {}), ...Object.fromEntries(HA_SETTINGS_KEYS.map((key, index) => [key, values[index]])) };
+    STRINGS[lang] = Object.assign(STRINGS[lang] || {}, Object.fromEntries(HA_SETTINGS_KEYS.map((key, index) => [key, values[index]])));
   }
 
   const HA_VOICE_CATALOG = {
@@ -16306,7 +16323,7 @@
     vi: ['Giọng Home Assistant', 'Chạm để nói tự do với Home Assistant của người dùng này và hiển thị phản hồi bằng giọng nói.', 'Tiêu đề', 'Ngôn ngữ (vd. en-US; để trống = ngôn ngữ điện thoại)', 'Nhận dạng chỉ trên điện thoại (Android 12+, có ngôn ngữ ngoại tuyến)', 'Đọc phản hồi của Home Assistant trên điện thoại'],
     zh: ['Home Assistant 语音', '轻点以自由与此用户的 Home Assistant 对话并显示语音回复。', '标题', '语言（例如 en-US；留空表示手机语言）', '仅在手机上识别（Android 12+，需离线语言）', '在手机上朗读 Home Assistant 的回复'],
     ja: ['Home Assistant 音声', 'タップしてこのユーザーの Home Assistant と自由に会話し、応答を表示します。', 'タイトル', '言語（例: en-US。空欄はスマートフォンの言語）', '端末のみで認識（Android 12以降、オフライン言語が必要）', 'スマートフォンで Home Assistant の応答を読み上げる'],
-    ko: ['Home Assistant 음성', '탭하여 이 사용자의 Home Assistant와 자유롭게 대화하고 음성 응답을 표시합니다.', '제목', '언어(예: en-US; 비우면 휴대폰 언어)', '휴대폰에서만 인식(Android 12 이상, 오프라인 언어 필요)', '휴대폰에서 Home Assistant 응답 읽기'],
+    ko: ['Home Assistant 음성', '탭하여 이 사용자의 Home Assistant와 자유롭게 대화하고 음성 응답을 표시합니다.', '제목', '언어(예: en-US; 비우면 핸드폰 언어)', '핸드폰에서만 인식(Android 12 이상, 오프라인 언어 필요)', '핸드폰에서 Home Assistant 응답 읽기'],
     id: ['Suara Home Assistant', 'Ketuk untuk berbicara bebas dengan Home Assistant pengguna ini dan tampilkan jawabannya.', 'Judul', 'Bahasa (mis. en-US; kosong = bahasa ponsel)', 'Kenali hanya di ponsel (Android 12+, dengan bahasa luring)', 'Ucapkan jawaban Home Assistant di ponsel'],
     th: ['เสียง Home Assistant', 'แตะเพื่อพูดกับ Home Assistant ของผู้ใช้นี้อย่างอิสระและแสดงคำตอบด้วยเสียง', 'ชื่อเรื่อง', 'ภาษา (เช่น en-US; เว้นว่างใช้ภาษาของโทรศัพท์)', 'รู้จำเฉพาะในโทรศัพท์ (Android 12+ พร้อมภาษาที่ดาวน์โหลดไว้)', 'พูดคำตอบของ Home Assistant บนโทรศัพท์'],
     uk: ['Голос Home Assistant', 'Торкніться, щоб вільно говорити з Home Assistant цього користувача й показати голосову відповідь.', 'Назва', 'Мова (наприклад en-US; порожньо = мова телефону)', 'Розпізнавати лише на телефоні (Android 12+, з офлайн-мовою)', 'Озвучувати відповідь Home Assistant на телефоні'],
@@ -16317,7 +16334,7 @@
   };
   const HA_VOICE_CATALOG_KEYS = ['Home Assistant voice', 'Tap to speak freely to this user\'s Home Assistant and show its spoken reply.', 'Title', 'Language (e.g. en-US; blank = the phone\'s)', 'Recognize on the phone only (Android 12+, with its offline language)', 'Speak the Home Assistant response on the phone'];
   for (const [lang, values] of Object.entries(HA_VOICE_CATALOG)) {
-    CATALOG[lang] = { ...(CATALOG[lang] || {}), ...Object.fromEntries(HA_VOICE_CATALOG_KEYS.map((key, index) => [key, values[index]])) };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, Object.fromEntries(HA_VOICE_CATALOG_KEYS.map((key, index) => [key, values[index]])));
   }
 
   const HA_VOICE_CONTROL_CATALOG = {
@@ -16337,7 +16354,7 @@
     vi: 'Cho phép yêu cầu bằng giọng nói tới Home Assistant từ điện thoại',
     zh: '允许通过手机向 Home Assistant 发起语音请求',
     ja: 'スマートフォンから Home Assistant に音声リクエストを送信する',
-    ko: '휴대전화에서 Home Assistant로 음성 요청 허용',
+    ko: '핸드폰에서 Home Assistant로 음성 요청 허용',
     id: 'Izinkan permintaan suara ke Home Assistant dari ponsel',
     th: 'อนุญาตคำขอด้วยเสียงไปยัง Home Assistant จากโทรศัพท์',
     uk: 'Дозволити голосові запити до Home Assistant із телефона',
@@ -16347,7 +16364,7 @@
     'zh-Hant': '允許透過手機向 Home Assistant 發送語音請求',
   };
   for (const [lang, text] of Object.entries(HA_VOICE_CONTROL_CATALOG)) {
-    CATALOG[lang] = { ...(CATALOG[lang] || {}), 'Allow voice requests to Home Assistant from the phone': text };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { 'Allow voice requests to Home Assistant from the phone': text });
   }
 
   const STOCK_CATALOG = {
@@ -16728,7 +16745,7 @@
     }
   };
   for (const [lang, entries] of Object.entries(STOCK_CATALOG)) {
-    CATALOG[lang] = { ...CATALOG[lang], ...entries };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, entries);
     if (STRINGS[lang]) {
       STRINGS[lang]['s.stocks.title'] = entries['Stock watchlist'];
       STRINGS[lang]['s.stocks.symbols'] = entries['Symbols (one per line, up to 20)'];
@@ -16775,6 +16792,39 @@
   for (const [lang, strings] of Object.entries(STRINGS)) {
     if (strings['s.workbuddy.sessions'] && !strings['s.workbuddy.showProgress'])
       strings['s.workbuddy.showProgress'] = WORKBUDDY_PROGRESS_LABEL[lang] || WORKBUDDY_PROGRESS_LABEL.en;
+  }
+  // The today-card switch: the whole-machine totals line above the session list. Written out per language
+  // because it names four figures at once, and no existing label splits that way.
+  const WORKBUDDY_TODAY_LABEL = {
+    en: "Show today's totals (tasks done, files changed, lines added and removed since midnight)",
+    tr: 'Bugünün toplamlarını göster (yapılan görevler, değiştirilen dosyalar, gece yarısından beri eklenen ve kaldırılan satırlar)',
+    de: 'Die Tageswerte zeigen (erledigte Aufgaben, geänderte Dateien, seit Mitternacht hinzugefügte und entfernte Zeilen)',
+    fr: "Afficher les totaux du jour (tâches terminées, fichiers modifiés, lignes ajoutées et supprimées depuis minuit)",
+    es: 'Mostrar los totales de hoy (tareas hechas, archivos cambiados, líneas añadidas y eliminadas desde medianoche)',
+    it: "Mostra i totali di oggi (attività svolte, file modificati, righe aggiunte e rimosse da mezzanotte)",
+    pt: 'Mostrar os totais de hoje (tarefas feitas, ficheiros alterados, linhas adicionadas e removidas desde a meia-noite)',
+    'pt-BR': 'Mostrar os totais de hoje (tarefas feitas, arquivos alterados, linhas adicionadas e removidas desde a meia-noite)',
+    ro: 'Arată totalurile de azi (sarcini finalizate, fișiere modificate, linii adăugate și eliminate de la miezul nopții)',
+    nl: 'De totalen van vandaag tonen (voltooide taken, gewijzigde bestanden, sinds middernacht toegevoegde en verwijderde regels)',
+    pl: 'Pokaż dzisiejsze sumy (ukończone zadania, zmienione pliki, linie dodane i usunięte od północy)',
+    ru: 'Показывать итоги дня (выполненные задачи, изменённые файлы, добавленные и удалённые строки с полуночи)',
+    el: 'Εμφάνιση των σημερινών συνόλων (ολοκληρωμένες εργασίες, αλλαγμένα αρχεία, γραμμές που προστέθηκαν και αφαιρέθηκαν από τα μεσάνυχτα)',
+    vi: 'Hiện tổng số hôm nay (nhiệm vụ đã xong, tệp đã đổi, dòng thêm và xóa kể từ nửa đêm)',
+    zh: '显示今日汇总（完成任务、改动文件、午夜以来的增删行数）',
+    ja: '今日の合計を表示（完了したタスク、変更したファイル、深夜からの追加・削除行）',
+    ko: '오늘의 합계 표시 (완료한 작업, 변경한 파일, 자정 이후 추가·제거된 줄)',
+    id: 'Tampilkan total hari ini (tugas selesai, berkas diubah, baris ditambah dan dihapus sejak tengah malam)',
+    th: 'แสดงยอดรวมวันนี้ (งานที่เสร็จ ไฟล์ที่เปลี่ยน บรรทัดที่เพิ่มและลบตั้งแต่เที่ยงคืน)',
+    uk: 'Показувати підсумки дня (виконані завдання, змінені файли, додані та видалені рядки з півночі)',
+    hi: 'आज का योग दिखाएँ (पूरे किए गए कार्य, बदली गई फ़ाइलें, आधी रात से जोड़ी और हटाई गई पंक्तियाँ)',
+    cs: 'Zobrazit dnešní součty (dokončené úkoly, změněné soubory, řádky přidané a odebrané od půlnoci)',
+    ar: 'إظهار إجماليات اليوم (المهام المنجزة، الملفات المعدلة، الأسطر المضافة والمحذوفة منذ منتصف الليل)',
+    fa: 'نمایش مجموع امروز (وظایف انجام‌شده، فایل‌های تغییرکرده، خطوط افزوده و حذف‌شده از نیمه‌شب)',
+    'zh-Hant': '顯示今日彙總（完成任務、改動檔案、午夜以來的增刪行數）',
+  };
+  for (const [lang, strings] of Object.entries(STRINGS)) {
+    if (strings['s.workbuddy.sessions'] && !strings['s.workbuddy.showToday'])
+      strings['s.workbuddy.showToday'] = WORKBUDDY_TODAY_LABEL[lang] || WORKBUDDY_TODAY_LABEL.en;
   }
   // The row-detail picker and its three words: where a chat's own step list shows up. Written out
   // per language beside the two switches above, since the picker names the same three states.
@@ -16979,7 +17029,7 @@
     "vi": "Cho phép phê duyệt WorkBuddy trên điện thoại",
     "zh": "允许在手机上审批 WorkBuddy 请求",
     "ja": "スマートフォンで WorkBuddy の承認を許可",
-    "ko": "휴대폰에서 WorkBuddy 승인 허용",
+    "ko": "핸드폰에서 WorkBuddy 승인 허용",
     "id": "Izinkan persetujuan WorkBuddy di ponsel",
     "th": "อนุญาตให้อนุมัติ WorkBuddy บนโทรศัพท์",
     "uk": "Дозволити підтвердження WorkBuddy на телефоні",
@@ -16991,7 +17041,7 @@
     "zh-Hant": "允許在手機上審批 WorkBuddy 請求"
   };
   for (const [lang, label] of Object.entries(WORKBUDDY_APPROVAL_LABEL)) {
-    CATALOG[lang] = { ...CATALOG[lang], 'Allow WorkBuddy approvals on the phone': label };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { 'Allow WorkBuddy approvals on the phone': label });
   }
   const VIBE_APPROVAL_LABEL = {
     "tr": "Vibe onaylarına telefonda izin ver",
@@ -17008,7 +17058,7 @@
     "vi": "Cho phép phê duyệt Vibe trên điện thoại",
     "zh": "允许在手机上审批 Vibe 请求",
     "ja": "スマートフォンで Vibe の承認を許可",
-    "ko": "휴대폰에서 Vibe 승인 허용",
+    "ko": "핸드폰에서 Vibe 승인 허용",
     "id": "Izinkan persetujuan Vibe di ponsel",
     "th": "อนุญาตให้อนุมัติ Vibe บนโทรศัพท์",
     "uk": "Дозволити підтвердження Vibe на телефоні",
@@ -17020,7 +17070,7 @@
     "zh-Hant": "允許在手機上審批 Vibe 請求"
   };
   for (const [lang, label] of Object.entries(VIBE_APPROVAL_LABEL)) {
-    CATALOG[lang] = { ...CATALOG[lang], 'Allow Vibe approvals on the phone': label };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { 'Allow Vibe approvals on the phone': label });
   }
   const WORKBUDDY_HISTORY_LABEL = {
     "tr": "WorkBuddy geçmişi",
@@ -17049,7 +17099,7 @@
     "zh-Hant": "WorkBuddy 記錄"
   };
   for (const [lang, label] of Object.entries(WORKBUDDY_HISTORY_LABEL)) {
-    CATALOG[lang] = { ...CATALOG[lang], 'WorkBuddy history': label };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { 'WorkBuddy history': label });
   }
   // The edition filter and the badge it badges with (Step 3, #1979): the sessions
   // widget's three filter buttons and the Global edition's row badge. Labels follow
@@ -17073,7 +17123,7 @@
     vi: ['Tất cả', 'China Edition', 'Global Edition'],
     zh: ['全部', '中国版', '国际版'],
     ja: ['すべて', 'China Edition', 'Global Edition'],
-    ko: ['전체', 'China Edition', 'Global Edition'],
+    ko: ['전체', '중국판', '글로벌판'],
     id: ['Semua', 'China Edition', 'Global Edition'],
     th: ['ทั้งหมด', 'China Edition', 'Global Edition'],
     uk: ['Усі', 'China Edition', 'Global Edition'],
@@ -17090,6 +17140,72 @@
     if (lang === 'en') continue;
     if (!PANEL[lang]) PANEL[lang] = {};
     Object.assign(PANEL[lang], { 'All': all, 'China Edition': cn, 'Global Edition': global });
+  }
+  // The today card's five labels (Step 3, #852 / #2372): every language that has a PANEL table
+  // carries the words so the card reads naturally in the phone's UI language.
+  const WORKBUDDY_TODAY_PANEL = {
+    tr: ['Bugün', 'Görevler', 'Dosyalar', 'Eklendi', 'Kaldırıldı'],
+    de: ['Heute', 'Aufgaben', 'Dateien', 'Hinzugefügt', 'Entfernt'],
+    fr: ["Aujourd'hui", 'Tâches', 'Fichiers', 'Ajoutés', 'Supprimés'],
+    es: ['Hoy', 'Tareas', 'Archivos', 'Añadidos', 'Eliminados'],
+    it: ['Oggi', 'Attività', 'File', 'Aggiunte', 'Rimosse'],
+    pt: ['Hoje', 'Tarefas', 'Arquivos', 'Adicionadas', 'Removidas'],
+    'pt-BR': ['Hoje', 'Tarefas', 'Arquivos', 'Adicionadas', 'Removidas'],
+    ro: ['Astăzi', 'Sarcini', 'Fișiere', 'Adăugate', 'Eliminate'],
+    nl: ['Vandaag', 'Taken', 'Bestanden', 'Toegevoegd', 'Verwijderd'],
+    pl: ['Dzisiaj', 'Zadania', 'Pliki', 'Dodane', 'Usunięte'],
+    ru: ['Сегодня', 'Задачи', 'Файлы', 'Добавлено', 'Удалено'],
+    el: ['Σήμερα', 'Εργασίες', 'Αρχεία', 'Προστέθηκαν', 'Αφαιρέθηκαν'],
+    vi: ['Hôm nay', 'Nhiệm vụ', 'Tệp', 'Đã thêm', 'Đã xóa'],
+    zh: ['今天', '任务', '文件', '新增', '删除'],
+    ja: ['今日', 'タスク', 'ファイル', '追加', '削除'],
+    ko: ['오늘', '작업', '파일', '추가됨', '제거됨'],
+    id: ['Hari ini', 'Tugas', 'Berkas', 'Ditambahkan', 'Dihapus'],
+    th: ['วันนี้', 'งาน', 'ไฟล์', 'เพิ่ม', 'ลบ'],
+    uk: ['Сьогодні', 'Завдання', 'Файли', 'Додано', 'Видалено'],
+    hi: ['आज', 'कार्य', 'फ़ाइलें', 'जोड़े गए', 'हटाए गए'],
+    cs: ['Dnes', 'Úkoly', 'Soubory', 'Přidáno', 'Odebráno'],
+    ar: ['اليوم', 'المهام', 'الملفات', 'تمت الإضافة', 'تمت الإزالة'],
+    fa: ['امروز', 'وظایف', 'فایل‌ها', 'افزوده شده', 'حذف شده'],
+    'zh-Hant': ['今天', '任務', '檔案', '新增', '刪除'],
+  };
+  for (const [lang, [today, tasks, files, added, removed]] of Object.entries(WORKBUDDY_TODAY_PANEL)) {
+    if (lang === 'en') continue;
+    if (!PANEL[lang]) PANEL[lang] = {};
+    Object.assign(PANEL[lang], { 'Today': today, 'Tasks': tasks, 'Files': files, 'Added': added, 'Removed': removed });
+  }
+  // The today card's aria-label (Step 3, #2372): every language gets its own so screen readers announce it
+  // in the phone's UI language. The English text is the literal the card uses as the tp() key.
+  const WORKBUDDY_TODAY_ARIA = {
+    tr: 'Bugünkü WorkBuddy etkinliği',
+    de: 'WorkBuddy-Aktivität heute',
+    fr: "Activité WorkBuddy aujourd'hui",
+    es: 'Actividad de WorkBuddy hoy',
+    it: 'Attività WorkBuddy di oggi',
+    pt: 'Atividade do WorkBuddy hoje',
+    'pt-BR': 'Atividade do WorkBuddy hoje',
+    ro: 'Activitatea WorkBuddy de azi',
+    nl: 'WorkBuddy-activiteit vandaag',
+    pl: 'Dzisiejsza aktywność WorkBuddy',
+    ru: 'Активность WorkBuddy сегодня',
+    el: 'Σημερινή δραστηριότητα WorkBuddy',
+    vi: 'Hoạt động WorkBuddy hôm nay',
+    zh: 'WorkBuddy 今日活动',
+    ja: '今日のWorkBuddyアクティビティ',
+    ko: '오늘의 WorkBuddy 활동',
+    id: 'Aktivitas WorkBuddy hari ini',
+    th: 'กิจกรรม WorkBuddy วันนี้',
+    uk: 'Активність WorkBuddy сьогодні',
+    hi: 'आज की WorkBuddy गतिविधि',
+    cs: 'Dnešní aktivita WorkBuddy',
+    ar: 'نشاط WorkBuddy اليوم',
+    fa: 'فعالیت امروز WorkBuddy',
+    'zh-Hant': 'WorkBuddy 今日活動',
+  };
+  for (const [lang, label] of Object.entries(WORKBUDDY_TODAY_ARIA)) {
+    if (lang === 'en') continue;
+    if (!PANEL[lang]) PANEL[lang] = {};
+    PANEL[lang]['WorkBuddy activity today'] = label;
   }
   const GUBA_CATALOG = {
     "en": {
@@ -17294,7 +17410,7 @@
     }
   };
   for (const [lang, entries] of Object.entries(GUBA_CATALOG)) {
-    CATALOG[lang] = { ...CATALOG[lang], ...entries };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, entries);
   }
   // The Slack widget and its settings (docs/SLACK.md), in every language. "Slack" is a name and stays as it is; "desc" and
   // "text" and "toast" are the widget's description and options in the catalog.
@@ -17541,7 +17657,7 @@
     },
     "ko": {
       "s.slack.enable": "Slack 연결 (Slack 위젯용)",
-      "s.slack.hint": "docs/SLACK.md의 매니페스트로 나만의 Slack 앱을 만들고 워크스페이스에 설치한 다음, 해당 앱의 User OAuth Token(xoxp-로 시작)을 여기에 붙여 넣으세요. 토큰은 쓰기 전용이라 이 페이지에 다시 표시되지 않습니다. 토큰은 이 컴퓨터에 남고 slack.com으로만 전송되며, 휴대폰이나 로그로는 절대 전송되지 않습니다. 단계별 안내: docs/SLACK.md.",
+      "s.slack.hint": "docs/SLACK.md의 매니페스트로 나만의 Slack 앱을 만들고 워크스페이스에 설치한 다음, 해당 앱의 User OAuth Token(xoxp-로 시작)을 여기에 붙여 넣으세요. 토큰은 쓰기 전용이라 이 페이지에 다시 표시되지 않습니다. 토큰은 이 컴퓨터에 남고 slack.com으로만 전송되며, 핸드폰이나 로그로는 절대 전송되지 않습니다. 단계별 안내: docs/SLACK.md.",
       "s.slack.token": "사용자 토큰 (User OAuth Token)",
       "s.slack.removeToken": "저장된 토큰 삭제",
       "s.slack.extraScopes": "이 토큰에는 위젯에 필요 없는 범위가 있습니다: {scopes}. docs/SLACK.md의 매니페스트로 앱을 만드세요.",
@@ -17677,7 +17793,7 @@
   };
   for (const [lang, { desc, text, toast, ...strings }] of Object.entries(SLACK_I18N)) {
     STRINGS[lang] = Object.assign(STRINGS[lang] || {}, strings, { 's.slack.title': 'Slack', 'w.slack.title': 'Slack' });
-    if (desc) CATALOG[lang] = { ...CATALOG[lang], Slack: 'Slack', [SLACK_DESC]: desc, [SLACK_TEXT]: text, [SLACK_TOAST]: toast };
+    if (desc) CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { Slack: 'Slack', [SLACK_DESC]: desc, [SLACK_TEXT]: text, [SLACK_TOAST]: toast });
   }
   const reminderKeys = ['s.battery.reminders', 's.battery.reminderAutoDismiss',
     'battery.reminder.plug', 'battery.reminder.unplug', 'battery.reminder.snooze', 'battery.reminder.mute'];
@@ -17765,7 +17881,7 @@
     vi: ['Ollama (tắt theo mặc định) cần một khóa API: tạo khóa tại ollama.com/settings/keys rồi dán vào bên dưới, hoặc đặt biến môi trường OLLAMA_API_KEY. Khóa chỉ ghi được: trang này sẽ không bao giờ hiển thị lại. PhoneBox chỉ hỏi ollama.com khi một trang đang bật hiển thị hạn mức Ollama, và không bao giờ gửi khóa sang điện thoại hay ghi vào nhật ký.', 'Khóa API Ollama', 'Xóa khóa đã lưu'],
     zh: ['Ollama（默认关闭）需要 API 密钥：在 ollama.com/settings/keys 创建后粘贴到下方，或设置环境变量 OLLAMA_API_KEY。密钥只能写入：此页面不会再显示它。PhoneBox 只在已启用的页面显示 Ollama 配额时才查询 ollama.com，且从不把密钥发送到手机或写入日志。', 'Ollama API 密钥', '删除已保存的密钥'],
     ja: ['Ollama（既定ではオフ）には API キーが必要です。ollama.com/settings/keys で作成して下に貼り付けるか、環境変数 OLLAMA_API_KEY を設定してください。キーは書き込み専用で、このページに再表示されることはありません。PhoneBox は有効なページが Ollama のクォータを表示している間だけ ollama.com に問い合わせ、キーをスマートフォンやログに送ることはありません。', 'Ollama API キー', '保存したキーを削除'],
-    ko: ['Ollama(기본값은 꺼짐)에는 API 키가 필요합니다. ollama.com/settings/keys에서 만든 뒤 아래에 붙여 넣거나 환경 변수 OLLAMA_API_KEY를 설정하세요. 키는 쓰기 전용이라 이 페이지에 다시 표시되지 않습니다. PhoneBox는 활성화된 페이지에 Ollama 할당량이 표시될 때만 ollama.com에 요청하며, 키를 휴대폰이나 로그로 보내지 않습니다.', 'Ollama API 키', '저장된 키 삭제'],
+    ko: ['Ollama(기본값은 꺼짐)에는 API 키가 필요합니다. ollama.com/settings/keys에서 만든 뒤 아래에 붙여 넣거나 환경 변수 OLLAMA_API_KEY를 설정하세요. 키는 쓰기 전용이라 이 페이지에 다시 표시되지 않습니다. PhoneBox는 활성화된 페이지에 Ollama 할당량이 표시될 때만 ollama.com에 요청하며, 키를 핸드폰이나 로그로 보내지 않습니다.', 'Ollama API 키', '저장된 키 삭제'],
     id: ['Ollama (nonaktif secara bawaan) memerlukan kunci API: buat di ollama.com/settings/keys lalu tempel di bawah, atau atur variabel lingkungan OLLAMA_API_KEY. Kunci hanya bisa ditulis: halaman ini tidak akan menampilkannya lagi. PhoneBox hanya menghubungi ollama.com selama halaman aktif menampilkan kuota Ollama, dan tidak pernah mengirim kunci ke ponsel atau log.', 'Kunci API Ollama', 'Hapus kunci tersimpan'],
     th: ['Ollama (ปิดอยู่โดยค่าเริ่มต้น) ต้องใช้คีย์ API: สร้างได้ที่ ollama.com/settings/keys แล้ววางด้านล่าง หรือตั้งค่าตัวแปรสภาพแวดล้อม OLLAMA_API_KEY คีย์นี้เขียนได้อย่างเดียว: หน้านี้จะไม่แสดงอีก PhoneBox จะสอบถาม ollama.com เฉพาะเมื่อหน้าที่เปิดใช้งานแสดงโควตา Ollama เท่านั้น และไม่ส่งคีย์ไปยังโทรศัพท์หรือบันทึก', 'คีย์ API ของ Ollama', 'ลบคีย์ที่บันทึกไว้'],
     uk: ['Ollama (типово вимкнено) потребує API-ключа: створіть його на ollama.com/settings/keys і вставте нижче або задайте змінну середовища OLLAMA_API_KEY. Ключ лише для запису: ця сторінка більше його не покаже. PhoneBox звертається до ollama.com, лише поки активна сторінка показує ліміти Ollama, і ніколи не надсилає ключ на телефон чи в журнал.', 'API-ключ Ollama', 'Видалити збережений ключ'],
@@ -17777,7 +17893,7 @@
   };
   for (const [lang, [hint, key, removeKey]] of Object.entries(ollamaHint)) {
     STRINGS[lang] = Object.assign(STRINGS[lang] || {}, { 's.quotas.ollamaHint': hint, 's.quotas.ollamaKey': key, 's.quotas.ollamaRemoveKey': removeKey });
-    CATALOG[lang] = { ...CATALOG[lang], Ollama: 'Ollama' };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { Ollama: 'Ollama' });
   }
   // Z.ai quotas: the hint under Settings > AI quotas & CodexBar, and the provider name in the widget catalog
   // (a product name, the same in every language).
@@ -17798,7 +17914,7 @@
     vi: ['Z.ai (tắt theo mặc định) cần một khóa API: tạo khóa tại z.ai rồi dán vào bên dưới, hoặc đặt biến môi trường ZAI_API_KEY. Khóa chỉ ghi được: trang này sẽ không bao giờ hiển thị lại. PhoneBox chỉ hỏi api.z.ai khi một trang đang bật hiển thị hạn mức Z.ai, và không bao giờ gửi khóa sang điện thoại hay ghi vào nhật ký.', 'Khóa API Z.ai', 'Xóa khóa đã lưu'],
     zh: ['Z.ai（默认关闭）需要 API 密钥：在 z.ai 创建后粘贴到下方，或设置环境变量 ZAI_API_KEY。密钥只能写入：此页面不会再显示它。PhoneBox 只在已启用的页面显示 Z.ai 配额时才查询 api.z.ai，且从不把密钥发送到手机或写入日志。', 'Z.ai API 密钥', '删除已保存的密钥'],
     ja: ['Z.ai（既定ではオフ）には API キーが必要です。z.ai で作成して下に貼り付けるか、環境変数 ZAI_API_KEY を設定してください。キーは書き込み専用で、このページに再表示されることはありません。PhoneBox は有効なページが Z.ai のクォータを表示している間だけ api.z.ai に問い合わせ、キーをスマートフォンやログに送ることはありません。', 'Z.ai API キー', '保存したキーを削除'],
-    ko: ['Z.ai(기본값은 꺼짐)에는 API 키가 필요합니다. z.ai에서 만든 뒤 아래에 붙여 넣거나 환경 변수 ZAI_API_KEY를 설정하세요. 키는 쓰기 전용이라 이 페이지에 다시 표시되지 않습니다. PhoneBox는 활성화된 페이지에 Z.ai 할당량이 표시될 때만 api.z.ai에 요청하며, 키를 휴대폰이나 로그로 보내지 않습니다.', 'Z.ai API 키', '저장된 키 삭제'],
+    ko: ['Z.ai(기본값은 꺼짐)에는 API 키가 필요합니다. z.ai에서 만든 뒤 아래에 붙여 넣거나 환경 변수 ZAI_API_KEY를 설정하세요. 키는 쓰기 전용이라 이 페이지에 다시 표시되지 않습니다. PhoneBox는 활성화된 페이지에 Z.ai 할당량이 표시될 때만 api.z.ai에 요청하며, 키를 핸드폰이나 로그로 보내지 않습니다.', 'Z.ai API 키', '저장된 키 삭제'],
     id: ['Z.ai (nonaktif secara bawaan) memerlukan kunci API: buat di z.ai lalu tempel di bawah, atau atur variabel lingkungan ZAI_API_KEY. Kunci hanya bisa ditulis: halaman ini tidak akan menampilkannya lagi. PhoneBox hanya menghubungi api.z.ai selama halaman aktif menampilkan kuota Z.ai, dan tidak pernah mengirim kunci ke ponsel atau log.', 'Kunci API Z.ai', 'Hapus kunci tersimpan'],
     th: ['Z.ai (ปิดอยู่โดยค่าเริ่มต้น) ต้องใช้คีย์ API: สร้างได้ที่ z.ai แล้ววางด้านล่าง หรือตั้งค่าตัวแปรสภาพแวดล้อม ZAI_API_KEY คีย์นี้เขียนได้อย่างเดียว: หน้านี้จะไม่แสดงอีก PhoneBox จะสอบถาม api.z.ai เฉพาะเมื่อหน้าที่เปิดใช้งานแสดงโควตา Z.ai เท่านั้น และไม่ส่งคีย์ไปยังโทรศัพท์หรือบันทึก', 'คีย์ API ของ Z.ai', 'ลบคีย์ที่บันทึกไว้'],
     uk: ['Z.ai (типово вимкнено) потребує API-ключа: створіть його на z.ai і вставте нижче або задайте змінну середовища ZAI_API_KEY. Ключ лише для запису: ця сторінка більше його не покаже. PhoneBox звертається до api.z.ai, лише поки активна сторінка показує ліміти Z.ai, і ніколи не надсилає ключ на телефон чи в журнал.', 'API-ключ Z.ai', 'Видалити збережений ключ'],
@@ -17810,12 +17926,12 @@
 
   for (const [lang, [hint, key, removeKey]] of Object.entries(zaiHint)) {
     STRINGS[lang] = Object.assign(STRINGS[lang] || {}, { 's.quotas.zaiHint': hint, 's.quotas.zaiKey': key, 's.quotas.zaiRemoveKey': removeKey });
-    CATALOG[lang] = { ...CATALOG[lang], 'Z.ai': 'Z.ai' };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { 'Z.ai': 'Z.ai' });
   }
   // OpenCode in the widgets' Providers lists (#1613): a product name, the same in every language.
-  for (const lang of Object.keys(STRINGS)) CATALOG[lang] = { ...CATALOG[lang], OpenCode: 'OpenCode' };
+  for (const lang of Object.keys(STRINGS)) CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { OpenCode: 'OpenCode' });
   // Kilo in the widgets' Providers lists (#1964): a product name, the same in every language.
-  for (const lang of Object.keys(STRINGS)) CATALOG[lang] = { ...CATALOG[lang], Kilo: 'Kilo' };
+  for (const lang of Object.keys(STRINGS)) CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { Kilo: 'Kilo' });
 
   // MiniMax quotas: the hint under Settings > AI quotas & CodexBar, and the provider name in the widget catalog
   // (a product name, the same in every language).
@@ -17836,7 +17952,7 @@
     vi: ['MiniMax (tắt theo mặc định) cần một khóa API: tạo khóa tại platform.minimax.io (Token Plan) rồi dán vào bên dưới, hoặc đặt biến môi trường MINIMAX_API_KEY. Khóa chỉ ghi được: trang này sẽ không bao giờ hiển thị lại. PhoneBox chỉ hỏi minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) khi một trang đang bật hiển thị hạn mức MiniMax, và không bao giờ gửi khóa sang điện thoại hay ghi vào nhật ký.', 'Khóa API MiniMax', 'Xóa khóa đã lưu'],
     zh: ['MiniMax（默认关闭）需要 API 密钥：在 platform.minimax.io (Token Plan) 创建后粘贴到下方，或设置环境变量 MINIMAX_API_KEY。密钥只能写入：此页面不会再显示它。PhoneBox 只在已启用的页面显示 MiniMax 配额时才查询 minimax.io (MINIMAX_CN_API_KEY: minimaxi.com)，且从不把密钥发送到手机或写入日志。', 'MiniMax API 密钥', '删除已保存的密钥'],
     ja: ['MiniMax（既定ではオフ）には API キーが必要です。platform.minimax.io (Token Plan) で作成して下に貼り付けるか、環境変数 MINIMAX_API_KEY を設定してください。キーは書き込み専用で、このページに再表示されることはありません。PhoneBox は有効なページが MiniMax のクォータを表示している間だけ minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) に問い合わせ、キーをスマートフォンやログに送ることはありません。', 'MiniMax API キー', '保存したキーを削除'],
-    ko: ['MiniMax(기본값은 꺼짐)에는 API 키가 필요합니다. platform.minimax.io (Token Plan)에서 만든 뒤 아래에 붙여 넣거나 환경 변수 MINIMAX_API_KEY를 설정하세요. 키는 쓰기 전용이라 이 페이지에 다시 표시되지 않습니다. PhoneBox는 활성화된 페이지에 MiniMax 할당량이 표시될 때만 minimax.io (MINIMAX_CN_API_KEY: minimaxi.com)에 요청하며, 키를 휴대폰이나 로그로 보내지 않습니다.', 'MiniMax API 키', '저장된 키 삭제'],
+    ko: ['MiniMax(기본값은 꺼짐)에는 API 키가 필요합니다. platform.minimax.io (Token Plan)에서 만든 뒤 아래에 붙여 넣거나 환경 변수 MINIMAX_API_KEY를 설정하세요. 키는 쓰기 전용이라 이 페이지에 다시 표시되지 않습니다. PhoneBox는 활성화된 페이지에 MiniMax 할당량이 표시될 때만 minimax.io (MINIMAX_CN_API_KEY: minimaxi.com)에 요청하며, 키를 핸드폰이나 로그로 보내지 않습니다.', 'MiniMax API 키', '저장된 키 삭제'],
     id: ['MiniMax (nonaktif secara bawaan) memerlukan kunci API: buat di platform.minimax.io (Token Plan) lalu tempel di bawah, atau atur variabel lingkungan MINIMAX_API_KEY. Kunci hanya bisa ditulis: halaman ini tidak akan menampilkannya lagi. PhoneBox hanya menghubungi minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) selama halaman aktif menampilkan kuota MiniMax, dan tidak pernah mengirim kunci ke ponsel atau log.', 'Kunci API MiniMax', 'Hapus kunci tersimpan'],
     th: ['MiniMax (ปิดอยู่โดยค่าเริ่มต้น) ต้องใช้คีย์ API: สร้างได้ที่ platform.minimax.io (Token Plan) แล้ววางด้านล่าง หรือตั้งค่าตัวแปรสภาพแวดล้อม MINIMAX_API_KEY คีย์นี้เขียนได้อย่างเดียว: หน้านี้จะไม่แสดงอีก PhoneBox จะสอบถาม minimax.io (MINIMAX_CN_API_KEY: minimaxi.com) เฉพาะเมื่อหน้าที่เปิดใช้งานแสดงโควตา MiniMax เท่านั้น และไม่ส่งคีย์ไปยังโทรศัพท์หรือบันทึก', 'คีย์ API ของ MiniMax', 'ลบคีย์ที่บันทึกไว้'],
     uk: ['MiniMax (типово вимкнено) потребує API-ключа: створіть його на platform.minimax.io (Token Plan) і вставте нижче або задайте змінну середовища MINIMAX_API_KEY. Ключ лише для запису: ця сторінка більше його не покаже. PhoneBox звертається до minimax.io (MINIMAX_CN_API_KEY: minimaxi.com), лише поки активна сторінка показує ліміти MiniMax, і ніколи не надсилає ключ на телефон чи в журнал.', 'API-ключ MiniMax', 'Видалити збережений ключ'],
@@ -17849,12 +17965,12 @@
 
   for (const [lang, [hint, key, removeKey]] of Object.entries(minimaxHint)) {
     STRINGS[lang] = Object.assign(STRINGS[lang] || {}, { 's.quotas.minimaxHint': hint, 's.quotas.minimaxKey': key, 's.quotas.minimaxRemoveKey': removeKey });
-    CATALOG[lang] = { ...CATALOG[lang], MiniMax: 'MiniMax' };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { MiniMax: 'MiniMax' });
   }
 
   // Command Code quotas: the provider's name in the widget catalog (a product name, the same in every language).
   for (const lang of Object.keys(STRINGS)) {
-    CATALOG[lang] = { ...CATALOG[lang], 'Command Code': 'Command Code' };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { 'Command Code': 'Command Code' });
   }
   // The quota card's labels for Ollama's limits: a legacy plan's Session, and a current plan's Monthly credits
   // (Monthly is the label Grok's monthly credit window uses too), and a current plan's subtitle, the dollars left.
@@ -17869,7 +17985,7 @@
     ar: ['الجلسة', 'شهري', 'متبقٍ ${n}', 'تم الشراء ${n}'], fa: ['نشست', 'ماهانه', '${n} باقی‌مانده', '${n} خریداری‌شده'], 'zh-Hant': ['工作階段', '每月', '剩餘 ${n}', '已購買 ${n}'],
   };
   for (const [lang, [session, monthly, left, purchased]] of Object.entries(quotaLabels)) {
-    PANEL[lang] = { ...PANEL[lang], Session: session, Monthly: monthly, '${n} left': left, 'Purchased ${n}': purchased };
+    PANEL[lang] = Object.assign(PANEL[lang] || {}, { Session: session, Monthly: monthly, '${n} left': left, 'Purchased ${n}': purchased });
   }
 
   // Open on phone: the arrow that lists the connected phones, and the line under the list while none is ticked (#1320)
@@ -17890,7 +18006,7 @@
     vi: ['Chọn điện thoại', 'Nếu không chọn máy nào, trang sẽ mở trên mọi điện thoại đang kết nối.'],
     zh: ['选择手机', '未勾选任何手机时，将在所有已连接的手机上打开。'],
     ja: ['スマートフォンを選択', '何も選択しない場合は、接続中のすべてのスマートフォンで開きます。'],
-    ko: ['휴대폰 선택', '아무것도 선택하지 않으면 연결된 모든 휴대폰에서 열립니다.'],
+    ko: ['핸드폰 선택', '아무것도 선택하지 않으면 연결된 모든 핸드폰에서 열립니다.'],
     id: ['Pilih ponsel', 'Jika tidak ada yang dicentang, halaman dibuka di semua ponsel yang terhubung.'],
     th: ['เลือกโทรศัพท์', 'หากไม่ได้เลือกเครื่องใด จะเปิดบนโทรศัพท์ทุกเครื่องที่เชื่อมต่ออยู่'],
     uk: ['Вибрати телефони', 'Якщо нічого не позначено, сторінка відкриється на всіх під’єднаних телефонах.'],
@@ -18027,7 +18143,7 @@
     'zh-Hant': ['Kbps', 'Mbps', 'Gbps', 'bps'],
   };
   for (const [lang, [kilo, mega, giga, bit]] of Object.entries(networkBitUnits)) {
-    PANEL[lang] = { ...PANEL[lang], Kbps: kilo, Mbps: mega, Gbps: giga, bps: bit };
+    PANEL[lang] = Object.assign(PANEL[lang] || {}, { Kbps: kilo, Mbps: mega, Gbps: giga, bps: bit });
   }
 
   delete window.PhoneBoxLocaleData;
@@ -18079,7 +18195,36 @@
     active = resolveLang(pref);
     try { localStorage.setItem('pb-lang', pref); } catch (_) {}
     applyLanguageAttributes();
+    // its texts were given back (keepActiveOnly): the page starts again, in the language saved just above
+    if (active !== prev && trimmed && !STRINGS[active]) {
+      try { localStorage.removeItem('pb-texts'); } catch (_) {} // that start needs the packs
+      location.reload();
+    }
     return active !== prev;
+  }
+
+  // The panel runs for days in one language, and the other 23 take two thirds of its memory. It gives them back once it
+  // has settled; Settings keeps them all, for its list of translations.
+  let trimmed = false;
+  let startTexts = null; // the packs' own texts for the language of this start and English
+  function keepActiveOnly() {
+    trimmed = true;
+    keepForNextStart();
+    for (const dict of [STRINGS, CATALOG, PANEL]) {
+      for (const lang of Object.keys(dict)) if (lang !== active && lang !== 'en') delete dict[lang];
+    }
+  }
+
+  // The phone app's next start takes these instead of the packs (index.html), for as long as the key is the same
+  function keepForNextStart() {
+    const texts = startTexts;
+    startTexts = null;
+    if (!texts || texts.lang !== active || window.__pbTextsKept || window.__pbTextsFailed || typeof window.__pbTextsKey !== 'function') return;
+    const key = window.__pbTextsKey();
+    if (!key) return;
+    try { localStorage.setItem('pb-texts', key + '\n' + JSON.stringify(texts.packs)); } catch (_) {
+      try { localStorage.removeItem('pb-texts'); } catch (_) {} // full: the layout and the settings need the room more
+    }
   }
 
   function getLang() { return active; }
@@ -18219,7 +18364,7 @@
       's.basalt.title': s.title, 's.basalt.hint': s.hint, 's.basalt.key': s.key,
       's.basalt.url': url, 's.basalt.refresh': refresh, 's.basalt.keyRemove': keyRemove,
     });
-    CATALOG[lang] = { ...CATALOG[lang], Basalt: 'Basalt', [BASALT_DESC]: s.desc };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { Basalt: 'Basalt', [BASALT_DESC]: s.desc });
     // Four of this card's literals are shared with other widgets (In flight, CPU, Loading…, Active) and keep
     // the translation their first widget established; this card's own literals fill the gaps in place.
     if (lang !== 'en') {
@@ -18352,6 +18497,7 @@
 
   active = resolveLang(pref);
   applyLanguageAttributes();
+  startTexts = { lang: active, packs: { en: LOCALE_DATA.en, [active]: LOCALE_DATA[active] } };
 
   // Cline quotas: the hint under Settings > AI quotas & CodexBar, and the provider name in the widget catalog
   // (a product name, the same in every language).
@@ -18385,7 +18531,7 @@
 
   for (const [lang, hint] of Object.entries(clineHint)) {
     STRINGS[lang] = Object.assign(STRINGS[lang] || {}, { 's.quotas.clineHint': hint });
-    CATALOG[lang] = { ...CATALOG[lang], Cline: 'Cline' };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { Cline: 'Cline' });
   }
 
   window.PhoneBoxI18n = Object.freeze({
@@ -18407,5 +18553,6 @@
     overrideProblem,
     englishOf,
     deriveStrings,
+    keepActiveOnly,
   });
 })();

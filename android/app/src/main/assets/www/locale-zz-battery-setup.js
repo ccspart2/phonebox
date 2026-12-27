@@ -150,8 +150,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.idx.setup": "설정 필요",
       "s.battery.needsSetup": "배터리 관리가 아직 작동할 수 없습니다. 전원을 켜고 끌 방법이 없습니다. Home Assistant를 연결하고 스위치 엔티티를 입력하거나 단축키 두 개를 모두 선택하세요.",
       "s.idx.android": "Android에서 관리",
-      "s.battery.androidOnly": "Android가 이미 이 휴대폰의 충전을 제한하고 있습니다. 여기서 켤 항목은 없습니다.",
-      "s.battery.androidToo": "Android도 이 휴대폰의 충전을 제한하고 있습니다."
+      "s.battery.androidOnly": "Android가 이미 이 핸드폰의 충전을 제한하고 있습니다. 여기서 켤 항목은 없습니다.",
+      "s.battery.androidToo": "Android도 이 핸드폰의 충전을 제한하고 있습니다."
     }
   },
   "id": {

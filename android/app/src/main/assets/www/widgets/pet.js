@@ -8,6 +8,7 @@ import { babblePlan, playPlan, touchPlan } from './pet-voice.js';
 import { spritePet } from './pet-sprites.js';
 import { screenPet } from './pet-screen.js';
 import { fullScreen } from './pet-full.js';
+import { easing, petLoop, writer } from './pet-loop.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -213,6 +214,11 @@ W.pet = {
     const still = () => eInk || reducedMotion.matches;
     box.dataset.still = still() ? '1' : '0';
 
+    const put = writer();
+    // something quick goes on: a squish, a hop, a blink, a finger on it, a face that trembles, or one face turning into another
+    const lively = () => Math.abs(squish) + Math.abs(squishV) + Math.abs(hop) + Math.abs(hopV) > 0.02 || blink > 0 || nextBlink < 0.05
+      || cur.jitter > 0.02 || Date.now() < gazeUntil || easing(cur, face(mood), { mouthW: 10, mouthOpen: 10, smile: 10, browTilt: 5, browLift: 5 });
+
     const draw = (t, dt) => {
       const moving = !still();
       const target = face(mood);
@@ -243,11 +249,11 @@ W.pet = {
         if (y > 0) y *= 0.55; // a flat-ish bottom: it sits on the floor
         pts.push([cx + x, base - H * 0.55 * sy + y + lift]);
       }
-      blob.setAttribute('d', closedPath(pts));
+      put(blob, 'd', closedPath(pts));
       const dl = 6 + (moving ? Math.sin(t * 1.3) * 3 : 0) + squish * 6, dx = cx + R * 0.62 * sx, dy = base - 12 + lift;
-      drip.setAttribute('d', `M${(dx - 6).toFixed(1)},${(dy - 10).toFixed(1)} Q${(dx - 5).toFixed(1)},${(dy + dl).toFixed(1)} ${dx.toFixed(1)},${(dy + dl + 3).toFixed(1)} Q${(dx + 5).toFixed(1)},${(dy + dl).toFixed(1)} ${(dx + 6).toFixed(1)},${(dy - 10).toFixed(1)}Z`);
-      shadow.setAttribute('rx', (52 * sx * (1 + lift / 60)).toFixed(1));
-      shadow.setAttribute('cx', (100 + jitter).toFixed(1));
+      put(drip, 'd', `M${(dx - 6).toFixed(1)},${(dy - 10).toFixed(1)} Q${(dx - 5).toFixed(1)},${(dy + dl).toFixed(1)} ${dx.toFixed(1)},${(dy + dl + 3).toFixed(1)} Q${(dx + 5).toFixed(1)},${(dy + dl).toFixed(1)} ${(dx + 6).toFixed(1)},${(dy - 10).toFixed(1)}Z`);
+      put(shadow, 'rx', (52 * sx * (1 + lift / 60)).toFixed(1));
+      put(shadow, 'cx', (100 + jitter).toFixed(1));
 
       // gaze: a finger on the widget, else darting while an AI waits, else ahead with the face's own tilt
       let gx = 0, gy = cur.lookY;
@@ -258,59 +264,62 @@ W.pet = {
 
       const faceY = base - H * 0.62 * sy + lift, faceX = cx + lookX * 6;
       const shut = 1 - Math.sin(blink * Math.PI);
-      shine.setAttribute('cx', (faceX - 26).toFixed(1));
-      shine.setAttribute('cy', (faceY - 26).toFixed(1));
-      shine.setAttribute('transform', `rotate(-25 ${(faceX - 26).toFixed(1)} ${(faceY - 26).toFixed(1)})`);
+      put(shine, 'cx', (faceX - 26).toFixed(1));
+      put(shine, 'cy', (faceY - 26).toFixed(1));
+      put(shine, 'transform', `rotate(-25 ${(faceX - 26).toFixed(1)} ${(faceY - 26).toFixed(1)})`);
       eyes.forEach((e, i) => {
         const side = i ? 1 : -1, ex = faceX + side * 20 * sx, ey = faceY - 6 + lookY * 3;
         const eh = 11 * cur.eyeH * shut * (1 - cur.hearts);
-        e.white.setAttribute('cx', ex.toFixed(1)); e.white.setAttribute('cy', ey.toFixed(1));
-        e.white.setAttribute('ry', Math.max(0.6, eh).toFixed(2));
-        e.white.setAttribute('rx', (9 * (1 + (cur.browLift / 5) * 0.1)).toFixed(2));
-        e.white.setAttribute('opacity', cur.hearts > 0.95 ? '0' : '1');
+        put(e.white, 'cx', ex.toFixed(1)); put(e.white, 'cy', ey.toFixed(1));
+        put(e.white, 'ry', Math.max(0.6, eh).toFixed(2));
+        put(e.white, 'rx', (9 * (1 + (cur.browLift / 5) * 0.1)).toFixed(2));
+        put(e.white, 'opacity', cur.hearts > 0.95 ? '0' : '1');
         const pr = eh > 3 ? Math.min(5, eh * 0.6) * cur.pupil : 0;
         const px = ex + lookX * 3, py = ey + lookY * 3;
-        e.pupil.setAttribute('cx', px.toFixed(1)); e.pupil.setAttribute('cy', py.toFixed(1)); e.pupil.setAttribute('r', pr.toFixed(2));
-        e.glint.setAttribute('cx', (px + 1.8).toFixed(1)); e.glint.setAttribute('cy', (py - 2).toFixed(1)); e.glint.setAttribute('r', pr > 2 ? '1.6' : '0');
+        put(e.pupil, 'cx', px.toFixed(1)); put(e.pupil, 'cy', py.toFixed(1)); put(e.pupil, 'r', pr.toFixed(2));
+        put(e.glint, 'cx', (px + 1.8).toFixed(1)); put(e.glint, 'cy', (py - 2).toFixed(1)); put(e.glint, 'r', pr > 2 ? '1.6' : '0');
         const hs = cur.hearts * (1 + (moving ? Math.sin(t * 8) * 0.12 : 0));
-        e.heart.setAttribute('d', hs < 0.05 ? '' : `M${ex},${ey + 6 * hs} C${ex - 12 * hs},${ey - 2 * hs} ${ex - 6 * hs},${ey - 11 * hs} ${ex},${ey - 4 * hs} C${ex + 6 * hs},${ey - 11 * hs} ${ex + 12 * hs},${ey - 2 * hs} ${ex},${ey + 6 * hs}Z`);
+        put(e.heart, 'd', hs < 0.05 ? '' : `M${ex},${ey + 6 * hs} C${ex - 12 * hs},${ey - 2 * hs} ${ex - 6 * hs},${ey - 11 * hs} ${ex},${ey - 4 * hs} C${ex + 6 * hs},${ey - 11 * hs} ${ex + 12 * hs},${ey - 2 * hs} ${ex},${ey + 6 * hs}Z`);
         const by = ey - 15 - cur.browLift * 0.6, tilt = cur.browTilt * -side;
-        brows[i].setAttribute('d', `M${(ex - 7).toFixed(1)},${(by - tilt * 0.5).toFixed(1)} L${(ex + 7).toFixed(1)},${(by + tilt * 0.5).toFixed(1)}`);
-        brows[i].setAttribute('opacity', cur.brow.toFixed(2));
-        cheeks[i].setAttribute('cx', (ex + side * 7).toFixed(1)); cheeks[i].setAttribute('cy', (ey + 12).toFixed(1));
-        cheeks[i].setAttribute('opacity', (cur.cheek * 0.8).toFixed(2));
+        if (cur.brow >= 0.005) put(brows[i], 'd', `M${(ex - 7).toFixed(1)},${(by - tilt * 0.5).toFixed(1)} L${(ex + 7).toFixed(1)},${(by + tilt * 0.5).toFixed(1)}`);
+        put(brows[i], 'opacity', cur.brow.toFixed(2));
+        if (cur.cheek >= 0.005) { put(cheeks[i], 'cx', (ex + side * 7).toFixed(1)); put(cheeks[i], 'cy', (ey + 12).toFixed(1)); }
+        put(cheeks[i], 'opacity', (cur.cheek * 0.8).toFixed(2));
       });
 
       const mx = faceX, my = faceY + 16 + lookY * 2, w = cur.mouthW * sx, s = cur.smile;
       const pant = mood === 'hot' && moving ? 0.6 + Math.sin(t * 9) * 0.4 : sleepy && moving ? 0.6 + Math.sin(t * 1.2) * 0.4 : 1;
       const open = cur.mouthOpen * pant;
-      mouth.setAttribute('d', `M${(mx - w).toFixed(1)},${(my - s * 0.4).toFixed(1)} Q${mx.toFixed(1)},${(my + s * 0.6).toFixed(1)} ${(mx + w).toFixed(1)},${(my - s * 0.4).toFixed(1)} Q${mx.toFixed(1)},${(my + s * 0.6 + open * 1.6).toFixed(1)} ${(mx - w).toFixed(1)},${(my - s * 0.4).toFixed(1)}Z`);
+      put(mouth, 'd', `M${(mx - w).toFixed(1)},${(my - s * 0.4).toFixed(1)} Q${mx.toFixed(1)},${(my + s * 0.6).toFixed(1)} ${(mx + w).toFixed(1)},${(my - s * 0.4).toFixed(1)} Q${mx.toFixed(1)},${(my + s * 0.6 + open * 1.6).toFixed(1)} ${(mx - w).toFixed(1)},${(my - s * 0.4).toFixed(1)}Z`);
 
       // a tear running down from the left eye, sweat from the top of the head: each slides and starts again
       const drop = (el, x, y, fade, p) => {
-        el.setAttribute('opacity', (fade * (1 - p)).toFixed(2));
-        el.setAttribute('d', fade < 0.05 ? '' : `M${x.toFixed(1)},${(y - 4).toFixed(1)} Q${(x + 3.5).toFixed(1)},${(y + 2).toFixed(1)} ${x.toFixed(1)},${(y + 4).toFixed(1)} Q${(x - 3.5).toFixed(1)},${(y + 2).toFixed(1)} ${x.toFixed(1)},${(y - 4).toFixed(1)}Z`);
+        put(el, 'opacity', (fade * (1 - p)).toFixed(2));
+        put(el, 'd', fade < 0.05 ? '' : `M${x.toFixed(1)},${(y - 4).toFixed(1)} Q${(x + 3.5).toFixed(1)},${(y + 2).toFixed(1)} ${x.toFixed(1)},${(y + 4).toFixed(1)} Q${(x - 3.5).toFixed(1)},${(y + 2).toFixed(1)} ${x.toFixed(1)},${(y - 4).toFixed(1)}Z`);
       };
       const tp = moving ? (t * 0.7) % 1 : 0.3, sp = moving ? (t * 0.9) % 1 : 0.3;
       drop(tear, faceX - 26 * sx, faceY + 2 + tp * 20, cur.tear, tp);
       drop(sweat, faceX + 34 * sx, faceY - 34 + sp * 22, cur.sweat, sp);
 
       const zp = moving ? (t * 0.6) % 1 : 0.3;
-      zzz.setAttribute('x', (cx + 40 + zp * 14).toFixed(1));
-      zzz.setAttribute('y', (base - H * 1.1 - zp * 24 + lift).toFixed(1));
-      zzz.setAttribute('font-size', (10 + zp * 10).toFixed(1));
-      zzz.setAttribute('opacity', (cur.zzz * (1 - zp)).toFixed(2));
+      // text: moving it makes the browser lay out the page, so only while it can be seen
+      if (cur.zzz >= 0.005) {
+        put(zzz, 'x', (cx + 40 + zp * 14).toFixed(1));
+        put(zzz, 'y', (base - H * 1.1 - zp * 24 + lift).toFixed(1));
+        put(zzz, 'font-size', (10 + zp * 10).toFixed(1));
+      }
+      put(zzz, 'opacity', (cur.zzz * (1 - zp)).toFixed(2));
 
       // headphones: they slide down onto the head as they fade in, the band over the top, a cup on each side
       const hp = cur.phones;
-      phones.setAttribute('opacity', (hp < 0.02 ? 0 : Math.min(1, hp * 1.4)).toFixed(2));
+      put(phones, 'opacity', (hp < 0.02 ? 0 : Math.min(1, hp * 1.4)).toFixed(2));
       if (hp >= 0.02) {
         const slide = (1 - hp) * 22, top = base - H * 1.55 * sy + lift - slide, cy = faceY - 2 - slide;
         const lx = cx - (R - 3) * sx, rx = cx + (R - 3) * sx;
-        band.setAttribute('d', `M${lx.toFixed(1)},${(cy - 10).toFixed(1)} C${(lx + 4).toFixed(1)},${(top - 13).toFixed(1)} ${(rx - 4).toFixed(1)},${(top - 13).toFixed(1)} ${rx.toFixed(1)},${(cy - 10).toFixed(1)}`);
+        put(band, 'd', `M${lx.toFixed(1)},${(cy - 10).toFixed(1)} C${(lx + 4).toFixed(1)},${(top - 13).toFixed(1)} ${(rx - 4).toFixed(1)},${(top - 13).toFixed(1)} ${rx.toFixed(1)},${(cy - 10).toFixed(1)}`);
         [lx, rx].forEach((x, i) => {
-          cups[i].setAttribute('cx', x.toFixed(1)); cups[i].setAttribute('cy', cy.toFixed(1));
-          pads[i].setAttribute('cx', (x + (i ? -5 : 5)).toFixed(1)); pads[i].setAttribute('cy', cy.toFixed(1));
+          put(cups[i], 'cx', x.toFixed(1)); put(cups[i], 'cy', cy.toFixed(1));
+          put(pads[i], 'cx', (x + (i ? -5 : 5)).toFixed(1)); put(pads[i], 'cy', cy.toFixed(1));
         });
       }
     };
@@ -320,24 +329,7 @@ W.pet = {
     // full screen, it is on screen whichever page is current (pet-full.js)
     const shows = () => !idle() && !document.body.classList.contains('night') && box.isConnected
       && (full.on() || (pages[curPage] === page && !box.closest('.stack-item:not(.active)')));
-    let raf = 0, last = 0, lastDrawn = 0, avg = 16;
-    const step = (now) => {
-      raf = 0;
-      if (!shows() || still()) { last = 0; box.dataset.running = '0'; return; }
-      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
-      last = now;
-      if (dt) avg = avg * 0.9 + dt * 1000 * 0.1;
-      // a slow phone (frames over ~25 ms) draws at 30 fps rather than falling behind every frame
-      if (avg <= 25 || now - lastDrawn >= 33) { draw(now / 1000, lastDrawn ? Math.min(0.05, (now - lastDrawn) / 1000) : dt); lastDrawn = now; }
-      box.dataset.running = '1';
-      raf = requestAnimationFrame(step);
-    };
-    function kick(changed = false) {
-      box.dataset.still = still() ? '1' : '0';
-      if (!box.isConnected) return;
-      if (still()) { if (changed || box.dataset.running !== 'still') { draw(0, 0); box.dataset.running = 'still'; } return; }
-      if (!raf && shows()) { lastDrawn = 0; raf = requestAnimationFrame(step); }
-    }
+    const kick = petLoop({ box, shows, still, lively, draw });
     const watch = setInterval(() => { if (box.isConnected) kick(); else { clearInterval(watch); full.release(); } }, 1000);
 
     // ---- touch: a squish, a face, and the eyes follow the finger while it is down

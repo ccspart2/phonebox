@@ -13,7 +13,9 @@ internal sealed class ChangeWatch : IDisposable
     private readonly Func<Action<string>, Action, IDisposable?> _start;
     private readonly Action<string> _line;
     private readonly Action? _started, _settled, _ended;
+    private readonly Func<long>? _retryDelay;
     private readonly long _idleMs, _retryMs, _settleMs;
+    private readonly bool _settleOnLine;
     private readonly Func<long> _now;
     private readonly Lock _lock = new();
     private IDisposable? _watch;  // guarded by _lock
@@ -23,16 +25,20 @@ internal sealed class ChangeWatch : IDisposable
     private bool _disposed;       // guarded by _lock: nothing is started again while the agent stops
     private bool _isSettled;      // guarded by _lock
 
-    /// <param name="settleMs">how long after a start it does not count yet (pactl reports nothing until it has subscribed)</param>
+    /// <param name="settleMs">how long after a start it does not count yet (pactl reports nothing until it has subscribed);
+    /// with <paramref name="settleOnLine"/>, the longest it waits for the first line</param>
+    /// <param name="settleOnLine">the first line it writes shows it is ready, so it counts from then: a tool that writes
+    /// only once it has subscribed (pactl subscribe)</param>
     /// <param name="started">called just before each start, under the watch's lock (what happened unwatched is unknown)</param>
     /// <param name="settled">called, under the watch's lock, by the first ask once a start has settled (a tool that says
     /// nothing when it is ready may have missed a change until then)</param>
     /// <param name="ended">called once a running tool ended by itself</param>
     internal ChangeWatch(Func<Action<string>, Action, IDisposable?> start, Action<string> line, long idleMs, long retryMs,
-        long settleMs = 0, Action? started = null, Action? settled = null, Action? ended = null, Func<long>? now = null)
+        long settleMs = 0, Action? started = null, Action? settled = null, Action? ended = null, Func<long>? now = null,
+        Func<long>? retryDelay = null, bool settleOnLine = false)
     {
-        _start = start; _line = line; _idleMs = idleMs; _retryMs = retryMs; _settleMs = settleMs;
-        _started = started; _settled = settled; _ended = ended; _now = now ?? (() => Environment.TickCount64);
+        _start = start; _line = line; _idleMs = idleMs; _retryMs = retryMs; _settleMs = settleMs; _settleOnLine = settleOnLine;
+        _started = started; _settled = settled; _ended = ended; _now = now ?? (() => Environment.TickCount64); _retryDelay = retryDelay;
     }
 
     /// <summary>
@@ -48,8 +54,9 @@ internal sealed class ChangeWatch : IDisposable
             _lastAsked = now;
             if (_watch is not null)
             {
+                if (_isSettled) return true;
                 if (now - _startedAt < _settleMs) return false;
-                if (!_isSettled) { _isSettled = true; if (_settleMs > 0) _settled?.Invoke(); }
+                Settle();
                 return true;
             }
             if (now < _retryAt) return false;
@@ -57,7 +64,15 @@ internal sealed class ChangeWatch : IDisposable
             _started?.Invoke();
             // an end reported while this is still starting waits for _lock, so it finds _watch set
             // a line is handled under the lock, so a stale one cannot land after a stop or the next start's reset
-            _watch = _start(l => { lock (_lock) if (_gen == gen) _line(l); }, () => Ended(gen));
+            _watch = _start(l =>
+            {
+                lock (_lock)
+                {
+                    if (_gen != gen) return;
+                    if (_settleOnLine && !_isSettled) Settle();
+                    _line(l);
+                }
+            }, () => Ended(gen));
             if (_watch is null) { _retryAt = now + _retryMs; return false; }
             _sweep ??= new Timer(_ => Sweep(), null, _idleMs, _idleMs);
             _startedAt = now;
@@ -66,8 +81,15 @@ internal sealed class ChangeWatch : IDisposable
         }
     }
 
+    /// <summary>Under the lock: it counts from now, and its owner hears so when it had to wait.</summary>
+    private void Settle()
+    {
+        _isSettled = true;
+        if (_settleMs > 0) _settled?.Invoke();
+    }
+
     /// <summary>Whether the tool runs and reports changes now, without asking (it is not kept running by this).</summary>
-    public bool Reporting { get { lock (_lock) return _watch is not null && _now() - _startedAt >= _settleMs; } }
+    public bool Reporting { get { lock (_lock) return _watch is not null && (_isSettled || _now() - _startedAt >= _settleMs); } }
 
     /// <summary>Whether the tool runs now; without the lock, which a start holds for a few milliseconds.</summary>
     public bool Running => Volatile.Read(ref _watch) is not null;
@@ -79,7 +101,7 @@ internal sealed class ChangeWatch : IDisposable
             if (gen != _gen || _watch is null) return;
             _gen++;
             _watch.Dispose(); _watch = null;
-            _retryAt = _now() + _retryMs;
+            _retryAt = _now() + (_retryDelay?.Invoke() ?? _retryMs);
         }
         _ended?.Invoke();
     }

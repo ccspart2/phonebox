@@ -148,7 +148,7 @@ test('every language has all the sentence strings and the new labels', async ({ 
   await page.goto('/settings/');
   const result = await page.evaluate(async () => {
     const text = await (await fetch('/panel/locale-zz-rule-sentence.js')).text();
-    const data = JSON.parse(text.slice(text.indexOf('{', text.indexOf('{', text.indexOf('Object.assign')) + 1), text.lastIndexOf('}') + 1));
+    const data = JSON.parse(text.slice(text.indexOf('{', text.indexOf('{', text.indexOf('window.PhoneBoxLocaleData = ')) + 1), text.lastIndexOf('}') + 1));
     const keys = Object.keys(data.en.strings);
     const out = [];
     for (const [code, pack] of Object.entries(data)) {
@@ -191,7 +191,7 @@ test('Discord page rules expose Hold and While active and keep the existing trig
   await expect(hold).toHaveValue('30');
   await hold.fill('8');
   await expect(sentence(card)).toContainText('8 s');
-  const undo = card.locator('label.check input[type="checkbox"]').filter({ visible: true }).last();
+  const undo = card.locator(':scope > label.check input[type="checkbox"]'); // not the phones of the open options
   await expect(undo).toBeChecked();
   await undo.uncheck();
   await trigger.selectOption('discord-left');
@@ -207,4 +207,31 @@ test('temporary Discord pushes cannot be tested as permanent writes', async ({ p
   await expect(run).toHaveCount(0);
   await card.locator('label.check input[type="checkbox"]').filter({ visible: true }).last().uncheck();
   await expect(run).toBeVisible();
+});
+
+test('a rule for unread mail from a sender says who, and saves the senders as typed', async ({ page }) => {
+  const card = (await openRules(page, 'en', [{ id: 'mail', enabled: true, when: 'mail-unread', then: 'notify', text: 'Mail' }])).first();
+  await card.locator('select').first().selectOption('mail-from');
+  await card.getByPlaceholder(/^senders/).fill('ana@example.com|@example.org');
+  await expect(sentence(card)).toContainText('there is unread mail from a sender');
+  await expect(sentence(card)).toContainText('ana@example.com');
+  await page.locator('#save').click();
+  await expect.poll(async () => { const r = await savedRule(page); return [r.when, r.match]; }).toEqual(['mail-from', 'ana@example.com|@example.org']);
+});
+
+test('the night action can also turn the phone\'s screen off, off by default (#944)', async ({ page }) => {
+  const card = (await openRules(page, 'en', [{ id: 'n', name: 'Away', enabled: true, when: 'idle', value: 5, then: 'night' }])).first();
+  const box = card.getByLabel('Also turn the phone\'s screen off');
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await expect(sentence(card)).toContainText('show the night screen and turn the phone\'s screen off.');
+  await page.locator('#save').click();
+  await expect.poll(() => savedRule(page).then((r) => r.screenOff)).toBe(true);
+  await box.uncheck();
+  await expect(sentence(card)).toContainText('show the night screen.');
+  await page.locator('#save').click();
+  await expect.poll(() => savedRule(page).then((r) => r.screenOff)).toBeUndefined();
+  // another action has no such option
+  await card.locator('select').nth(1).selectOption('notify');
+  await expect(box).toHaveCount(0);
 });

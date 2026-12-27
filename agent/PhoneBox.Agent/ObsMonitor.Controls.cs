@@ -167,8 +167,15 @@ public sealed partial class ObsMonitor : IVirtualCamera
         return ex is IOException || !_snap.Connected || !ReferenceEquals(_ws, session) ? VirtualCameraStop.NotConnected : VirtualCameraStop.Failed;
     }
 
+    /// <summary>
+    /// Whether a widget on an enabled page may control OBS: an OBS widget with its control option, or a Custom HTML widget
+    /// with both "Receive OBS state" and "Control OBS" (#2177). One that shows a web page by address has no such options.
+    /// Nothing may once OBS is off in the settings, also before the connection loop notices.
+    /// </summary>
     private bool DeckControlAllowed() =>
-        config.Get().Widgets(enabledPagesOnly: true).Any(w => (w.Type == "obs" || w.Type.StartsWith("obs-")) && w.Bool("control") == true);
+        config.Get() is { Obs.Enabled: true } c && c.Widgets(enabledPagesOnly: true).Any(w =>
+            ((w.Type == "obs" || w.Type.StartsWith("obs-")) && w.Bool("control") == true)
+            || (w.Type == "html" && w.Bool("obs") == true && w.Bool("obsControl") == true && string.IsNullOrWhiteSpace(w.Str("url"))));
 
     public async Task<DeckResult> DeckAct(string action, string? id, int? value, bool? enabled, CancellationToken ct)
     {

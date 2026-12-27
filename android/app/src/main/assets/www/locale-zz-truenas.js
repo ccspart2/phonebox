@@ -1702,7 +1702,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "strings": {
       "s.truenas.title": "NAS 서버",
       "s.truenas.enable": "NAS 서버 읽기 (NAS 위젯용)",
-      "s.truenas.hint": "에이전트는 로컬 네트워크를 통해 각 서버의 상태만 읽으며, 위젯이 표시하는 동안에만 읽습니다. 서버에서 아무것도 바꾸지 않고 디스크 자체는 절대 읽지 않습니다. 유형을 고르고 IP 주소, 웹 인터페이스의 HTTPS 포트(바꾸지 않았다면 443), 읽기 전용 API 키(TrueNAS는 그 사용자도)를 입력한 다음 테스트를 눌러 서버 인증서를 고정하세요. 키는 절대 휴대폰에 전달되지 않습니다. docs/TRUENAS.md 를 참고하세요.",
+      "s.truenas.hint": "에이전트는 로컬 네트워크를 통해 각 서버의 상태만 읽으며, 위젯이 표시하는 동안에만 읽습니다. 서버에서 아무것도 바꾸지 않고 디스크 자체는 절대 읽지 않습니다. 유형을 고르고 IP 주소, 웹 인터페이스의 HTTPS 포트(바꾸지 않았다면 443), 읽기 전용 API 키(TrueNAS는 그 사용자도)를 입력한 다음 테스트를 눌러 서버 인증서를 고정하세요. 키는 절대 핸드폰에 전달되지 않습니다. docs/TRUENAS.md 를 참고하세요.",
       "s.truenas.unraidHint": "Unraid 7.2 이상: Use SSL/TLS를 Yes로 설정하고(Settings › Management Access) Viewer 역할의 API 키를 만드세요. 사용자는 필요 없습니다. Strict 모드(myunraid.net 주소)는 아직 지원되지 않습니다.",
       "s.truenas.synologyHint": "Synology DSM 7 이상: 전용 관리자 계정(기본 제공 admin 계정은 제한할 수 없습니다). 모든 DSM 애플리케이션을 거부 상태로 두어 로그인만 가능하게 하세요. 비밀번호는 웹 인터페이스 로그인처럼 사용됩니다.",
       "s.truenas.add": "＋ 서버 추가",

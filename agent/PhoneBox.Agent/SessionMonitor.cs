@@ -87,7 +87,9 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     }
     private volatile Published _pub = new([], new Dictionary<string, string>());
     // per sessions root: ~/.codex's and each extra Codex home's
-    private readonly ConcurrentDictionary<string, (long Next, string[] Files)> _codexDiscovery = new();
+    private readonly ConcurrentDictionary<string, CodexDiscovery> _codexDiscovery = new();
+    /// <summary>The rollout files of a Codex root found recently, and each file's size and last activity as of this scan.</summary>
+    private sealed record CodexDiscovery(long Next, string[] Files, Dictionary<string, (long Length, DateTime Active)> Seen);
     // per projects root: the Windows one and, with WSL watching on, each running distro's
     private readonly ConcurrentDictionary<string, (long Next, string[] Files)> _cursorDiscovery = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, string? Role)> _cursorRoles = new();
@@ -339,6 +341,9 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             {
                 ClearDshCache();
             }
+            // Only the sessions switch gates the scan; the conversation switch gates the on-demand transcript reads.
+            // Turning it off drops those cached transcripts too, without clearing the session rows.
+            if (config?.Get().Dsh.ShareConversation != true) DshTranscript.Clear();
             // Claude Code and Cursor inside WSL (Windows only; each off until its "Also watch … in WSL" is on)
             var cfg = config?.Get();
             // One `wsl.exe --list --running` query per round at most, asked only when a WSL read is due, and shared by
@@ -1388,6 +1393,10 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// </summary>
     internal static string? ReadClaudeTitle(string claudeDir, string cwd, string sessionId)
     {
+        if (string.IsNullOrEmpty(sessionId) || sessionId.Contains('/') || sessionId.Contains('\\')
+            || sessionId.Contains(':') || sessionId.Contains("..", StringComparison.Ordinal)
+            || sessionId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            return null;
         try
         {
             // Claude Code names the folder after the working directory with every other character turned into "-"
@@ -1487,19 +1496,39 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         return list;
     }
 
-    internal IEnumerable<AgentSession> ReadCodex(string? sessionsRoot = null)
+    internal IEnumerable<AgentSession> ReadCodex(string? sessionsRoot = null, bool rescan = false)
     {
         var root = sessionsRoot ?? Path.Combine(Home, ".codex", "sessions");
         if (!Directory.Exists(root)) yield break;
-        var cutoff = DateTime.UtcNow.AddHours(-3);
+        var now = DateTime.UtcNow;
+        var cutoff = now.AddHours(-3);
         // A resumed session appends to its original directory, even months later.
-        if (!_codexDiscovery.TryGetValue(root, out var discovered) || Environment.TickCount64 >= discovered.Next)
+        if (!_codexDiscovery.TryGetValue(root, out var discovered) || rescan || Environment.TickCount64 >= discovered.Next)
         {
-            var found = new DirectoryInfo(root).EnumerateFiles("rollout-*.jsonl", SearchOption.AllDirectories)
-                .Where(f => f.LastWriteTimeUtc > cutoff).Select(f => f.FullName).ToArray();
-            _codexDiscovery[root] = discovered = (Environment.TickCount64 + 30_000, found);
+            // Windows can delay the write time while a rollout stays open. Remember sizes even for old files
+            // so an append brings the session back without opening every historical rollout.
+            var before = discovered?.Seen;
+            var seen = new Dictionary<string, (long Length, DateTime Active)>();
+            foreach (var f in new DirectoryInfo(root).EnumerateFiles("rollout-*.jsonl", SearchOption.AllDirectories))
+            {
+                // On Windows the directory entry can lag behind an open writer in both size and
+                // write time. Query the file itself before recording or comparing its size.
+                if (OperatingSystem.IsWindows()) f.Refresh();
+                if (!f.Exists) continue;
+                var last = f.LastWriteTimeUtc;
+                if (before is not null && before.TryGetValue(f.FullName, out var was))
+                {
+                    if (f.Length > was.Length) last = now;
+                    else if (f.Length == was.Length && was.Active > last) last = was.Active;
+                }
+                seen[f.FullName] = (f.Length, last);
+            }
+            _codexDiscovery[root] = discovered = new CodexDiscovery(Environment.TickCount64 + 30_000,
+                seen.Where(e => e.Value.Active > cutoff).Select(e => e.Key).ToArray(), seen);
         }
-        var files = discovered.Files.Select(path => new FileInfo(path)).Where(f => f.Exists && f.LastWriteTimeUtc > cutoff).ToArray();
+        var files = discovered.Files.Select(path => new FileInfo(path))
+            .Where(f => f.Exists && (f.LastWriteTimeUtc > cutoff || discovered.Seen[f.FullName].Active > cutoff))
+            .ToArray();
         var active = files.Select(f => f.FullName).ToHashSet();
         // only this root's files: another root's are dropped when that root is read
         var mine = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
@@ -2041,6 +2070,7 @@ public static class WorkFeed
             progress = Progress(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir,
                 steps: workbuddy is { ProgressDetail: not WorkBuddyProgressDetail.Off }),
             changes = Changes(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir),
+            today = Today(rows, workbuddy?.Sessions == true && workbuddy?.ShowToday == true, homeDir),
         };
     }
 
@@ -2056,6 +2086,28 @@ public static class WorkFeed
             if (Directory.Exists(Path.Combine(home, edition.Folder)))
                 list.Add(edition.Id);
         return list;
+    }
+
+    /// <summary>
+    /// The day's totals for the "today" card: what WorkBuddy finished, touched and wrote since local midnight, plus
+    /// how many chats are working right now. The live count comes from the rows this frame already carries — the
+    /// snapshot is read once per frame, and a second read could count a chat this frame does not show. Read under the
+    /// same switch as the rest: a day's file counts say as much about someone's work as their task list does.
+    /// </summary>
+    internal static WorkBuddyTodayCard? Today(IReadOnlyList<AgentSession> rows, bool show, string? homeDir)
+    {
+        // null rather than zeroes: a card of four zeros reads as "you did nothing today", which is not what a
+        // switched-off feature means. The card is simply absent.
+        if (!show) return null;
+        var day = WorkBuddyDaily.Read(homeDir);
+        // the frame's rows carry Claude, Codex and the rest too — only WorkBuddy's own chats
+        // are what a WorkBuddy card counts. A chat running a command is working as much as one
+        // writing a reply, and the phone already paints the two the same colour; "waiting" is
+        // the opposite — it is a chat stopped on a question, not one making progress
+        var live = 0;
+        foreach (var row in rows)
+            if (row.Tool == "workbuddy" && row.Status is "busy" or "shell") live++;
+        return new WorkBuddyTodayCard(day.TasksDone, day.Files, day.Additions, day.Deletions, live, day.Capped);
     }
 
     /// <summary>
@@ -2135,3 +2187,12 @@ public static class WorkFeed
         return false;
     }
 }
+
+/// <summary>
+/// The "today" card's numbers. <paramref name="Live"/> is counted from the rows in the same frame rather than from
+/// a second snapshot, so it always agrees with the list drawn beneath it; the other four come from files and are
+/// therefore cached (see <see cref="WorkBuddyDaily"/>).
+/// </summary>
+/// <param name="Live">WorkBuddy chats working right now (busy or running a command).</param>
+/// <param name="Capped">True when one read pass hit its file limit, so the counts carry a "+" until the next pass.</param>
+public readonly record struct WorkBuddyTodayCard(int TasksDone, int Files, long Additions, long Deletions, int Live, bool Capped = false);

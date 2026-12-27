@@ -100,7 +100,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "ko": {
     "strings": {
       "s.phoneMic.bluetooth": "블루투스 이어폰의 마이크 사용",
-      "s.phoneMic.bluetoothHint": "마이크가 켜져 있고 음소거가 아닌 동안 휴대폰이 연결된 블루투스 이어폰과 통화 연결을 유지하며 이어폰 마이크로 녹음합니다. 그동안 이어폰에서 나오는 소리는 컴퓨터 오디오를 포함해 모두 통화 음질이 됩니다. 마이크를 음소거하면 음악 음질로 돌아옵니다."
+      "s.phoneMic.bluetoothHint": "마이크가 켜져 있고 음소거가 아닌 동안 핸드폰이 연결된 블루투스 이어폰과 통화 연결을 유지하며 이어폰 마이크로 녹음합니다. 그동안 이어폰에서 나오는 소리는 컴퓨터 오디오를 포함해 모두 통화 음질이 됩니다. 마이크를 음소거하면 음악 음질로 돌아옵니다."
     }
   },
   "id": {

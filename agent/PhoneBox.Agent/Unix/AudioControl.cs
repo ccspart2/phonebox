@@ -16,9 +16,12 @@ public sealed partial class AudioControl : IDisposable
     internal const int WatchedMaxAgeMs = 30_000;
     internal const long WatchIdleMs = 10_000;  // stopped once no panel has asked for this long
     internal const long WatchRetryMs = 30_000; // one that could not start, or ended, is tried again after this
-    // pactl reports nothing until it has connected and subscribed, and nothing once it has: until WatchSettleMs after a
-    // start the volume is still read every 900 ms, and once more then, so a change just before it subscribed is read too
-    internal const long WatchSettleMs = 2_000;
+    // pactl says nothing when it has subscribed, so a client is started beside it (pactl info), whose arrival it reports
+    // once it listens: until its first line the volume is still read every 900 ms, and once more then, so a change just
+    // before it subscribed is read too. A server that reports no clients counts after WatchSettleMs.
+    internal const long WatchSettleMs = 10_000;
+    internal const int ProbeTries = 20;
+    internal const int ProbeEveryMs = 250;
     private readonly ChangeWatch? _watch;
     private readonly Func<long> _now;
     private bool _changed;             // a change was reported since the last read started; guarded by _lock
@@ -61,7 +64,7 @@ public sealed partial class AudioControl : IDisposable
         _now = now ?? (() => Environment.TickCount64);
         if (listen is not null)
             _watch = new ChangeWatch(listen, line => { if (IsPactlChange(line)) lock (_lock) _changed = true; }, WatchIdleMs, WatchRetryMs,
-                WatchSettleMs, started: Missed, settled: Missed, now: _now);
+                WatchSettleMs, started: Missed, settled: Missed, now: _now, settleOnLine: true);
     }
 
     /// <summary>How long an empty reading is kept after this many empty readings in a row: 10 s, 20 s, 40 s ... up to 5 minutes.</summary>
@@ -149,13 +152,22 @@ public sealed partial class AudioControl : IDisposable
         {
             // the level the write reached: the request, unless the output could not get there (channels that cannot all go
             // as high), in which case it is what the output will report, not what was asked for
+            long landed;
+            lock (_lock) landed = _written;
             var reached = _set is not null ? _set(level) : SetOnThisSystem(level);
             // On success the new volume is what the next state shows: the old reading would make the slider snap back until
             // the background read (seconds, on a busy computer) catches up, which then looks like "nothing changed".
-            var before = KnownReading();
-            // a write that leaves mute alone with no earlier reading says nothing about mute: do not cache a guess, read it
-            if (reached is { } now && MutedAfterSet(_set is not null || ClearsMute(level), before) is { } muted) Remember(new AudioSnapshot(now, muted, true));
-            else Invalidate();
+            // The comparison and the publish are one hold of the lock, as in ToggleMute
+            lock (_lock)
+            {
+                var before = KnownReading();
+                // a reading that landed while the write ran may hold a newer change from elsewhere (or not even the write):
+                // it is not overwritten with the level written, the next frame reads again
+                // a write that leaves mute alone with no earlier reading says nothing about mute: do not cache a guess, read it
+                if (reached is { } now && _written == landed && MutedAfterSet(_set is not null || ClearsMute(level), before) is { } muted)
+                    Remember(new AudioSnapshot(now, muted, true));
+                else Invalidate();
+            }
             return reached is not null;
         }
     }
@@ -260,8 +272,44 @@ public sealed partial class AudioControl : IDisposable
     private static Func<Action<string>, Action, IDisposable?>? LinuxListen() =>
         OperatingSystem.IsLinux() && Sh.Which("pactl") is { } pactl
             // pactl translates its event lines ("Ereignis »change« auf Ziel #52"), as PulseDeckAudio's listings
-            ? (line, ended) => DesktopNotifications.WatchLines(pactl, ["subscribe"], line, ended, "PhoneBox volume watch", cLocale: true)
+            ? (line, ended) => WithProbe(heard => DesktopNotifications.WatchLines(pactl, ["subscribe"], l => { heard(); line(l); }, ended,
+                "PhoneBox volume watch", cLocale: true), () => Sh.RunWithTimeout(2000, pactl, "info"), ProbeTries, ProbeEveryMs)
             : null;
+
+    /// <summary>
+    /// Starts a watcher and, beside it, a client every <paramref name="everyMs"/> until the watcher writes its first line
+    /// (the new client, reported once it listens), at most <paramref name="tries"/> times or until it is stopped.
+    /// </summary>
+    internal static IDisposable? WithProbe(Func<Action, IDisposable?> start, Action probe, int tries, int everyMs)
+    {
+        var stop = new CancellationTokenSource();
+        var watch = start(() => { try { stop.Cancel(); } catch (ObjectDisposedException) { } });
+        if (watch is null) { stop.Dispose(); return null; }
+        var token = stop.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                for (var i = 0; i < tries && !token.IsCancellationRequested; i++)
+                {
+                    probe();
+                    await Task.Delay(everyMs, token);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception) { } // a probe that failed: the watcher still counts after WatchSettleMs
+        });
+        return new Probed(watch, stop);
+    }
+
+    private sealed class Probed(IDisposable watch, CancellationTokenSource stop) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { stop.Cancel(); } catch (ObjectDisposedException) { }
+            watch.Dispose();
+        }
+    }
 
     /// <summary>A line of <c>pactl subscribe</c> about an output or the server (its default output); not clients or streams.</summary>
     internal static bool IsPactlChange(string line) =>

@@ -335,7 +335,7 @@ public sealed partial class SpotifyControl : IDisposable
     /// </summary>
     internal static JsonObject? TrackOf(JsonNode? item)
     {
-        if (item is null) return null;
+        if (item is not JsonObject) return null;
         var artist = item["artists"] is JsonArray artists
             ? string.Join(", ", artists.Select(a => a?["name"]?.GetValue<string>() ?? "").Where(n => n.Length > 0))
             : item["show"]?["name"]?.GetValue<string>() ?? "";

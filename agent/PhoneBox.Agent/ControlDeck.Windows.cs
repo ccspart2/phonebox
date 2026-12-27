@@ -71,7 +71,8 @@ internal sealed partial class WindowsDeckNative
         if (!GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, out var count) || count is 0 or > 16) return default;
         var items = new PhysicalMonitor[count];
         if (!GetPhysicalMonitorsFromHMONITOR(monitor, count, items)) return default;
-        try { return use(items); }
+        // every DDC/CI read and write passes here: off for good once one took the computer down
+        try { return DdcGuard.Shared.Run(() => use(items), default(T)); }
         finally { DestroyPhysicalMonitors(count, items); }
     }
 
@@ -185,7 +186,11 @@ internal sealed partial class WindowsDeckNative
     /// </summary>
     internal static bool Focus(string process)
     {
-        var handle = Window(process); if (handle == 0) return false;
+        var handle = Window(process);
+        return handle != 0 && FocusWindow(handle);
+    }
+    internal static bool FocusWindow(nint handle)
+    {
         ShowWindow(handle, IsIconic(handle) ? 9 : 5); // SW_RESTORE when minimized, otherwise SW_SHOW
         if (SetForegroundWindow(handle) && Activated(handle)) return true;
         // Windows keeps a background process (the agent) from taking the foreground unless it received the last input.

@@ -148,7 +148,7 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
             if (browsers is not null && ownHosts is not null)
             {
                 // the browser panel: its files, its pairing claim and its cookie (never with an Authorization header)
-                var (verdict, status, _) = BrowserPanel.Decide(lan, browsers, ownHosts(), BrowserPanel.Request.From(ctx.Request),
+                var (verdict, status, _, viewOnly) = BrowserPanel.Decide(lan, browsers, ownHosts(), BrowserPanel.Request.From(ctx.Request),
                     DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 if (verdict != BrowserPanel.Verdict.NotBrowser)
                 {
@@ -160,6 +160,7 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
                     }
                     if (verdict == BrowserPanel.Verdict.Claim)
                         ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 1024;
+                    if (viewOnly) ctx.Items[BrowserPanel.ViewOnlyItem] = true;
                     // a browser is not the phone: whatever it sends, it registers no device, sets no app version and does
                     // not mark the phone as there (approval prompts still need the phone app)
                     await next();

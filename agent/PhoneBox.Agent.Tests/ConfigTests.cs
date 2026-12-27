@@ -240,7 +240,21 @@ public class ConfigTests
         var all = new JsonSerializerOptions(ConfigStore.WriteOpts) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never };
         var full = JsonSerializer.SerializeToElement(new CodexBarConfig(), all).EnumerateObject().Select(p => p.Name);
         var phone = JsonSerializer.SerializeToElement(new CodexBarConfig().ForPhone(), all).EnumerateObject().Select(p => p.Name);
-        Assert.Equal(full.Where(n => n != "extraCodexHomes").Order(), phone.Order());
+        Assert.Equal(full.Where(n => n is not "extraCodexHomes" and not "cliIntervalMinutes").Order(), phone.Order());
+        Assert.False(JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("codexBar").TryGetProperty("cliIntervalMinutes", out _));
+    }
+
+    [Fact]
+    public void CliQuotaIntervalDefaultsToThreeMinutesAndClampsToThreeThroughSixty()
+    {
+        var fresh = Load("{}");
+        Assert.Equal(3, fresh.CodexBar.CliIntervalMinutes);
+
+        var low = Load("""{"codexBar":{"cliIntervalMinutes":1}}""");
+        Assert.Equal(3, low.CodexBar.CliIntervalMinutes);
+
+        var high = Load("""{"codexBar":{"cliIntervalMinutes":99}}""");
+        Assert.Equal(60, high.CodexBar.CliIntervalMinutes);
     }
 
     [Fact(DisplayName = "A batteries section that is not an object reads as the defaults, and the rest still loads")]
@@ -468,6 +482,9 @@ public class ConfigTests
         Assert.Equal(1440, Load("""{ "display": { "pixelShift": true, "idleDimMin": 99999 } }""").Display.IdleDimMin);
         Assert.Equal(0, Load("""{ "display": { "idleDimMin": -5 } }""").Display.IdleDimMin);
         Assert.True(Load("""{ "display": { "pixelShift": true } }""").Display.PixelShift);
+        Assert.False(Load("{}").Display.LcdRetention);
+        Assert.True(Load("""{ "display": { "lcdRetention": true } }""").Display.LcdRetention);
+        Assert.False(Load("""{ "display": { "lcdRetention": "true" } }""").Display.LcdRetention);
     }
 
     [Fact]
@@ -747,6 +764,15 @@ public class ConfigTests
         var d = Load($$"""{ "display": { "finishTone": {{value}}, "approvalTone": {{value}}, "notifyTone": {{value}} } }""").Display;
         Assert.Equal((expected ?? "rising", expected ?? "beeps", expected ?? "beeps"), (d.FinishTone, d.ApprovalTone, d.NotifyTone));
     }
+
+    [Theory] // how a notification is announced (#1835)
+    [InlineData("show", "show")]
+    [InlineData(" Vibrate ", "vibrate")]
+    [InlineData("both", "both")]
+    [InlineData("loud", "both")]
+    [InlineData(null, "both")]
+    public void NotifyWithTakesOnlyItsThreeValues(string? given, string kept) =>
+        Assert.Equal(kept, ConfigStore.Normalize(new AgentConfig { Display = new() { NotifyWith = given! } }).Display.NotifyWith);
 
     [Fact]
     public void SavingAnUnknownToneKeepsTheDefaultAndPreservesOtherSettings()
@@ -1137,6 +1163,21 @@ public class ConfigTests
         Assert.Equal(12, p.Widgets!.Single(w => w.Type == "clock").W); // no media: the clock takes the row
     }
 
+    [Theory]
+    [InlineData(null, true)] // on unless it says otherwise
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    [InlineData("\"false\"", false)] // a hand-written value that isn't true or false counts as off
+    [InlineData("\"yes\"", false)]
+    [InlineData("0", false)]
+    [InlineData("null", false)]
+    public void EndingProcessesIsAllowedByTrueOrByNothingWrittenOnly(string? value, bool allowed)
+    {
+        var option = value is null ? "" : ", \"allowKill\": " + value;
+        var c = Load("{\"pages\":[{\"id\":\"p\",\"widgets\":[{\"id\":\"w\",\"type\":\"processes\",\"x\":0,\"y\":0,\"w\":6,\"h\":3,\"options\":{\"top\":5" + option + "}}]}]}");
+        Assert.Equal(allowed, c.AllowKill());
+    }
+
     [Fact]
     public void LegacyProcessPageKeepsTheKillSetting()
     {
@@ -1421,12 +1462,13 @@ public class ConfigTests
     [InlineData("""{"computerNotifications": {"enabled": false, "titleOnly": null}}""")]
     [InlineData("""{"computerNotifications": {"enabled": "yes", "titleOnly": 1}}""")]
     [InlineData("""{"computerNotifications": {"enabled": null, "titleOnly": "true"}}""")]
-    public void ComputerNotificationsMalformedSwitchesReadAsOff(string json)
+    public void ComputerNotificationsMalformedSwitchesReadAsTheirCarefulSide(string json)
     {
-        // a bad value must not make the whole file unreadable (which would keep an earlier, enabled configuration)
+        // a bad value must not make the whole file unreadable (which would keep an earlier, enabled configuration);
+        // it reads as the side that sends less: off for the switch, titles only (ConfigLoad.Careful)
         var config = Load(json);
         Assert.False(config.ComputerNotifications.Enabled);
-        Assert.False(config.ComputerNotifications.TitleOnly);
+        Assert.True(config.ComputerNotifications.TitleOnly);
     }
 
     [Fact]
@@ -2093,6 +2135,16 @@ public class DisplayThemeConfigTests
     [InlineData("{}", false)]
     public void EInkRequiresAnExplicitBooleanTrue(string input, bool expected) =>
         Assert.Equal(expected, SavedDisplay(input).EInk);
+
+    [Theory]
+    [InlineData("""{"display":{"eInk":true,"eInkContrast":true}}""", true)]
+    [InlineData("""{"display":{"eInk":true,"eInkContrast":false}}""", false)]
+    [InlineData("""{"display":{"eInk":true,"eInkContrast":"true"}}""", false)]
+    [InlineData("""{"display":{"eInk":true,"eInkContrast":null}}""", false)]
+    [InlineData("""{"display":{"eInk":true}}""", false)]
+    [InlineData("{}", false)]
+    public void EInkContrastRequiresAnExplicitBooleanTrue(string input, bool expected) =>
+        Assert.Equal(expected, SavedDisplay(input).EInkContrast);
 }
 
 /// <summary>The shared "Tracked AI services" list (#351) that widgets without their own Providers list follow.</summary>

@@ -65,7 +65,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "strings": {"w.appOutput":"アプリの出力先","w.appOutputUnknown":"不明な出力先","w.appRoutingRequested":"出力先の変更を要求しました","w.appRoutingFailed":"出力先の変更を要求できませんでした","w.appOutputClose":"閉じる"}
   },
   "ko": {
-    "catalog": {"Let the phone choose each app's output":"휴대전화에서 앱별 출력 장치 선택 허용"},
+    "catalog": {"Let the phone choose each app's output":"핸드폰에서 앱별 출력 장치 선택 허용"},
     "strings": {"w.appOutput":"앱 출력","w.appOutputUnknown":"알 수 없는 출력","w.appRoutingRequested":"출력 변경을 요청했습니다","w.appRoutingFailed":"출력 변경을 요청할 수 없습니다","w.appOutputClose":"닫기"}
   },
   "id": {

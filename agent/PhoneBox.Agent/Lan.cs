@@ -247,7 +247,17 @@ public static class Lan
         || path == "/api/websites"
         // the Task board widget: card titles, due dates, board, list and label names (read-only; never the key, the token or a
         // link), and opening a card on the PC by id, which the agent checks against the widget's own option and its own list
+        // Read-only tasks for a configured board. Microsoft sign-in stays local.
+        || path == "/api/todo"
         || path == "/api/trello" || path == "/api/trello/open"
+        // the Task board widget with GitHub as its source: the issues' numbers, titles and tasks for a widget of this phone
+        // (never the repositories asked for, the rest of the issue or the address behind a link), and ticking one of those
+        // tasks by its id, which the agent checks against the widget's own option (off by default) and its own list
+        || path == "/api/task-lists" || path == "/api/task-lists/tick"
+        // the Task board widget with Jira as its source: the issues' keys, summaries, status and priority names and due dates for
+        // a widget of this phone (never the site, the email or the token), and opening one of them on the PC by its key, which
+        // the agent checks against the widget's own option (off by default) and its own list
+        || path == "/api/jira" || path == "/api/jira/open"
         // the Gitea widget: the pull requests' repository, number, title, author and CI state (read-only; never the address
         // or the token)
         || path == "/api/gitea"
@@ -257,6 +267,15 @@ public static class Lan
         // the Jellyfin widget: titles, progress and who plays on what (read-only; never the address or the key), and a poster
         // by an id from that answer, so the phone never talks to the server itself; /api/jellyfin/test stays local
         || path == "/api/jellyfin" || path == "/api/jellyfin/poster"
+        // the Internet box widget: the connection, the devices' names and rates, the ports, the Wi-Fi, the box's temperatures and
+        // its history (read-only; never the token, a Wi-Fi key, a MAC address or a serial number; the public addresses and the
+        // names of nearby networks only with the widget's options). Connecting the box,
+        // /api/isp/freebox/pair, stays local
+        || path == "/api/isp"
+        // the Lights widget: the lights' ids, names and how they are set (never an address), and a change to one of them: its
+        // id and one checked value, sent only for a widget of this phone with its control option on (off by default) that
+        // shows that light. /api/lights/test, which asks a typed address, stays local
+        || path == "/api/lights" || path.StartsWithSegments("/api/lights/set")
         // the Computer time widget: the totals and the top apps' names that one widget shows (read-only; off unless switched
         // on in Settings). The list of all recorded apps and Clear, /api/computer-time/apps and /clear, stay local
         || path == "/api/computer-time"
@@ -282,7 +301,7 @@ public static class Lan
         // another paired computer polls to offer a switch (#2169). That one is read-only, never shows a card's text and does
         // not count as the phone being here (RequestGate)
         || path.StartsWithSegments("/api/approvals")
-        || path.StartsWithSegments("/api/widget") || path.StartsWithSegments("/api/calendar") || path.StartsWithSegments("/api/feeds") || path.StartsWithSegments("/api/photos") || path == "/api/camera"
+        || path.StartsWithSegments("/api/widget") || path.StartsWithSegments("/api/games/rtss") || path.StartsWithSegments("/api/calendar") || path.StartsWithSegments("/api/feeds") || path.StartsWithSegments("/api/photos") || path == "/api/camera"
         // the same widget enlarged: the screen as video, and how many displays its button goes through
         || path == "/api/camera/video" || path == "/api/camera/displays" || path == "/api/spectrum" || path.StartsWithSegments("/api/docker") || path.StartsWithSegments("/api/obs") || path.StartsWithSegments("/api/discord") || path == "/api/steam" || path == "/api/steam/avatar" || path == "/api/slack" || path == "/api/slack/refresh" || path.StartsWithSegments("/api/batteries") || path.StartsWithSegments("/api/clipboard") || path.StartsWithSegments("/api/ha/states") || path.StartsWithSegments("/api/ha/toggle") || path.StartsWithSegments("/api/rules/pause") || path.StartsWithSegments("/api/phone/battery") || path.StartsWithSegments("/api/stream") || path.StartsWithSegments("/api/trackpad") || path == "/api/pair/claim" || path == "/api/wake/macs" || path == "/api/bridge/clipboard" || path == "/api/bridge/stream" || path == "/api/bridge/notification" || IsWebhook(path);
 

@@ -1,27 +1,27 @@
-// The Synced lyrics widget's Lyric styles (Thread, Sing, Neon, Scroll) against the web demo's made-up song. A style needs a graphics
+// The Synced lyrics widget's Lyric styles (Thread, Sing, Poster, Flash, Neon, Vinyl, Scroll) against the web demo's made-up song. A style needs a graphics
 // chip and is never drawn with reduced motion, the e-ink theme or Graphics: Safe: those get the list, whatever the option says.
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 
-async function showLyrics(page, options, { display = {}, hw = '1', safe = false } = {}) {
+async function showLyrics(page, options, { display = {}, hw = '1', safe = false, size = { w: 12, h: 6 } } = {}) {
   await page.addInitScript(({ hw, safe }) => {
     try { localStorage.setItem('pb.hw', hw); } catch (_) { /* no storage */ }
     if (safe) document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('safe-gfx'));
   }, { hw, safe });
   await page.goto('/panel/');
-  await page.evaluate(({ options, display }) => {
+  await page.evaluate(({ options, display, size }) => {
     const cfg = JSON.parse(localStorage.getItem('pb-demo-config') || 'null') || {};
     localStorage.setItem('pb-demo-config', JSON.stringify({ ...cfg, night: { enabled: false }, display: { ...(cfg.display || {}), ...display },
-      pages: [{ id: 'test', title: 'Test', icon: '', enabled: true, widgets: [{ id: 'l', type: 'lyrics', x: 0, y: 0, w: 12, h: 6, options: { lookup: true, ...options } }] }] }));
-  }, { options, display });
+      pages: [{ id: 'test', title: 'Test', icon: '', enabled: true, widgets: [{ id: 'l', type: 'lyrics', x: 0, y: 0, w: size.w, h: size.h, options: { lookup: true, ...options } }] }] }));
+  }, { options, display, size });
   await page.reload();
   await expect(page.locator('.w-lyrics')).toHaveClass(/timed/);
 }
 
 const errorsOf = (page) => { const e = []; page.on('pageerror', (x) => e.push(String(x))); return e; };
 
-for (const look of ['thread', 'sing', 'neon', 'scroll']) {
+for (const look of ['thread', 'sing', 'poster', 'flash', 'neon', 'vinyl', 'scroll']) {
   test(`${look}: the sung line is drawn by the style, its words light one by one and LRCLIB stays credited`, async ({ page }) => {
     const errors = errorsOf(page);
     await showLyrics(page, { style: look });
@@ -43,7 +43,7 @@ test('the list is the default, and a style the panel does not know stays the lis
   await showLyrics(page, {});
   await expect(page.locator('.w-lyrics')).not.toHaveClass(/staged/);
   await expect(page.locator('.w-lyrics .ly-line')).toHaveCount(20);
-  await showLyrics(page, { style: 'poster' });
+  await showLyrics(page, { style: 'hologram' });
   await expect(page.locator('.w-lyrics')).not.toHaveClass(/staged/);
 });
 
@@ -88,6 +88,36 @@ test('Scroll lists the whole song with the sung line in focus', async ({ page })
   await expect(page.locator('.w-lyrics .sc-l.on')).toHaveCount(1);
 });
 
+test('Poster sets every row as large as the width allows, and the rows keep to the widget', async ({ page }) => {
+  await showLyrics(page, { style: 'poster' });
+  const rows = page.locator('.w-lyrics .po-rows.fit .po-row');
+  await expect(rows.first()).toBeVisible();
+  const sizes = await rows.evaluateAll((els) => els.map((e) => parseFloat(getComputedStyle(e).fontSize)));
+  expect(sizes.length).toBeGreaterThan(0);
+  for (const px of sizes) expect(px).not.toBe(60); // 60 is the size before the rows are fitted
+  const fits = await page.evaluate(() => {
+    const host = document.querySelector('.w-lyrics .st').getBoundingClientRect();
+    return [...document.querySelectorAll('.w-lyrics .po-row')].every((r) => r.getBoundingClientRect().right <= host.right + 1);
+  });
+  expect(fits).toBe(true);
+});
+
+test('Flash shows one word at a time', async ({ page }) => {
+  await showLyrics(page, { style: 'flash' });
+  const box = page.locator('.w-lyrics');
+  await expect(box.locator('.fl-word')).toHaveCount(1);
+  const first = await box.locator('.fl-word').innerText();
+  await expect(box.locator('.fl-word')).not.toHaveText(first, { timeout: 8000 }); // the next word replaces it
+  await expect(box.locator('.fl-word')).toHaveCount(1);
+});
+
+test('Vinyl turns while the song plays, and the label is the cover', async ({ page }) => {
+  await showLyrics(page, { style: 'vinyl' });
+  await expect(page.locator('.w-lyrics .vy-label')).toBeVisible();
+  const turning = await page.locator('.w-lyrics .vy-disc').evaluate((e) => getComputedStyle(e).animationPlayState);
+  expect(turning).toBe('running');
+});
+
 test('no look takes its size from container units alone: a pixel size comes first, the container one only inside @supports', () => {
   // Chromium before 105 takes in a `cqw` size that has var() in it and drops it when it is computed, so the type would be the
   // widget's own: every such size needs a plain one before it (as the clock has).
@@ -102,7 +132,10 @@ test('no look takes its size from container units alone: a pixel size comes firs
     while (j < css.length && depth) { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; }
     i = j;
   }
-  const bad = outside.split('\n').filter((l) => /\.w-lyrics\.staged/.test(l) && /[0-9]cq[a-z]+\b/.test(l) && /var\(/.test(l));
+  const bad = [];
+  for (const rule of outside.split('\n').filter((l) => /\.w-lyrics\.staged/.test(l))) {
+    for (const decl of rule.slice(rule.indexOf('{') + 1).split(';')) if (/[0-9]cq[a-z]+\b/.test(decl) && /var\(/.test(decl)) bad.push(decl.trim());
+  }
   expect(bad).toEqual([]);
 });
 
@@ -302,5 +335,26 @@ test('a fill that was frozen while the widget was out of sight goes on with the 
   await page.evaluate(() => window.onAppPause(false));
   // back inside the same word: its fill starts again where the song is now, not where it was frozen
   await expect.poll(async () => { const r = await read(); return !!r && r.word === first.word && r.el > first.el + 100; }, { timeout: 4000, intervals: [30] }).toBe(true);
+});
+
+test('Vinyl lights the word that is being sung as well as the ones before it, and the record stays round in a narrow widget', async ({ page }) => {
+  await showLyrics(page, { style: 'vinyl' }, { size: { w: 4, h: 6 } });
+  // the song stands still at a known word in the middle of the first line ("beneath": two words are sung, the rest to come)
+  await page.evaluate(() => fetch('/agent/api/media/pause', { method: 'POST' }));
+  await page.evaluate(() => fetch('/agent/api/media/seek?ms=9000', { method: 'POST' }));
+  await expect(page.locator('.w-lyrics .st .vw.now')).toHaveText('beneath', { timeout: 8000 });
+  const colours = await page.evaluate(() => {
+    const of = (s) => [...document.querySelectorAll('.w-lyrics .st ' + s)].map((e) => getComputedStyle(e).color);
+    return { now: of('.vw.now'), past: of('.vw.past'), next: of('.vw.next') };
+  }); // one read, so a line change cannot come between them
+  const white = 'rgb(255, 255, 255)';
+  expect(colours.now).toEqual([white]);
+  expect(colours.past.length).toBeGreaterThan(0);
+  expect(colours.past.every((c) => c === white)).toBe(true);
+  expect(colours.next.length).toBeGreaterThan(0);
+  expect(colours.next.every((c) => c !== white)).toBe(true);
+  await expect(page.locator('.w-lyrics .st')).toHaveClass(/\btall\b/); // the narrow widget stacks the record above the words
+  const rec = await page.locator('.w-lyrics .vy-rec').boundingBox();
+  expect(Math.abs(rec.width - rec.height)).toBeLessThan(1.5);
 });
 

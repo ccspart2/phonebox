@@ -354,6 +354,58 @@ public sealed class PhoneMicTests
         finally { PhoneDevices.Mic = before; }
     }
 
+    [Fact] // #1780
+    public void ThePowerKeySwitchesTheSavedSettingOnlyWhenTheMicIsSetUp()
+    {
+        using var t = new Temp("""
+            { "weather": { "city": "Riga" }, "phoneMic": { "enabled": false, "serverPath": "SERVER" }, "shortcuts": [
+              { "id": "p", "label": "Mic", "cmd": "builtin:phone-mic-power" },
+              { "id": "on", "label": "On", "cmd": "builtin:phone-mic-power", "args": " ON " },
+              { "id": "off", "label": "Off", "cmd": "builtin:phone-mic-power", "args": "off" },
+              { "id": "bad", "label": "Bad", "cmd": "builtin:phone-mic-power", "args": "mute" } ] }
+            """.Replace("SERVER", Path.Combine(Path.GetTempPath(), "pb-no-server-" + Guid.NewGuid().ToString("N")).Replace("\\", "/")));
+        var store = new ConfigStore(t.Path);
+        bool Saved() => new ConfigStore(t.Path).Get().PhoneMic.Enabled;
+        string? Run(string id) => Shortcuts.Run(store.Get(), id, NullLogger.Instance);
+        bool? Lit() => Shortcuts.State(store.Get().Shortcuts.Single(s => s.Id == "p"), null, null);
+        var before = PhoneDevices.Mic;
+        try
+        {
+            PhoneDevices.Mic = null;
+            Assert.NotNull(Run("on"));
+            Assert.Null(Lit());
+
+            PhoneDevices.Mic = new PhoneMic(store, null, NullLogger<PhoneMic>.Instance, null); // a system without it
+            Assert.Contains("Windows", Run("on"));
+            Assert.False(Saved());
+
+            PhoneDevices.Mic = new PhoneMic(store, null, NullLogger<PhoneMic>.Instance, (_, _, _) => new NoOutput());
+            Assert.Equal(PhoneMic.SetupHint, Run("p"));
+            Assert.Equal(PhoneMic.SetupHint, Program.HintOrGeneric(Run("p")!)); // the phone sees it too
+            Assert.False(Saved());
+
+            var server = store.Get().PhoneMic.ServerPath!;
+            File.WriteAllText(server, "");
+            try
+            {
+                Assert.Null(Run("p"));
+                Assert.True(Saved());
+                Assert.True(Lit());
+                Assert.Null(Run("on")); // it only sets it
+                Assert.True(Saved());
+                Assert.Contains("takes on, off", Run("bad"));
+                Assert.True(Saved());
+            }
+            finally { File.Delete(server); }
+            Assert.Null(Run("off")); // off needs nothing
+            Assert.False(Saved());
+            Assert.False(Lit());
+            Assert.Equal("Riga", store.Get().Weather.City);
+            Assert.False(Shortcuts.SwitchesBack(store.Get().Shortcuts[0])); // a rule runs it once and undoes nothing
+        }
+        finally { PhoneDevices.Mic = before; }
+    }
+
     [Fact]
     public void CommandsForWhatIsOffSayWhy()
     {

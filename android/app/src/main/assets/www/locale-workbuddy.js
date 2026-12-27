@@ -8,17 +8,12 @@
 // Merged deeply, like locale-zz-night.js: a plain top-level assign replaces each language's whole entry, which would
 // drop every panel string locale-existing.js filled in for that language.
 function pbWorkBuddyMerge(prev, extra) {
-  const next = { ...prev };
+  // into the dictionaries as they are: copying them for each of some 150 packs took most of the panel's start
   for (const [lang, pack] of Object.entries(extra)) {
-    const old = next[lang] || {};
-    next[lang] = {
-      ...old,
-      ...(pack.strings && { strings: { ...old.strings, ...pack.strings } }),
-      ...(pack.catalog && { catalog: { ...old.catalog, ...pack.catalog } }),
-      ...(pack.panel && { panel: { ...old.panel, ...pack.panel } }),
-    };
+    const into = prev[lang] || (prev[lang] = {});
+    for (const part of ['strings', 'catalog', 'panel']) if (pack[part]) into[part] = Object.assign(into[part] || {}, pack[part]);
   }
-  return next;
+  return prev;
 }
 window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocaleData || {}, {
   "en": {
@@ -31,6 +26,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Could not read or change the list of what is allowed always",
       "s.workbuddy.quickReplies": "Quick replies",
       "s.workbuddy.quickRepliesList": "Short answers offered on the phone beside the text field of a form that expects a typed answer, one per line. Up to six texts of at most 80 characters; an empty list turns them off. Forms with fixed choices are unchanged.",
+      "s.workbuddy.answerElicitations": "Answer WorkBuddy's forms on the phone",
+      "s.workbuddy.answerElicitationsHint": "Both switches must be on; the hook is added to settings.json by hand.",
       "s.workbuddy.quickRepliesNone": "No quick replies yet."
     }
   },
@@ -68,6 +65,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Her zaman izin verilenler listesi okunamadı veya değiştirilemedi",
       "s.workbuddy.quickReplies": "Hızlı yanıtlar",
       "s.workbuddy.quickRepliesList": "Yazılan yanıt bekleyen bir formda telefondaki metin alanının yanında sunulan kısa yanıtlar, satırda bir tane. En fazla 80 karakterlik altı metin; liste boşsa özellik kapanır. Sabit seçenekli formlar değişmez.",
+      "s.workbuddy.answerElicitations": "WorkBuddy formlarını telefonda yanıtla",
+      "s.workbuddy.answerElicitationsHint": "Her iki anahtar da açık olmalı; kanca settings.json dosyasına elle eklenir.",
       "s.workbuddy.quickRepliesNone": "Henüz hızlı yanıt yok."
     }
   },
@@ -105,6 +104,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Die Liste der immer erlaubten Anfragen konnte nicht gelesen oder geändert werden",
       "s.workbuddy.quickReplies": "Schnellantworten",
       "s.workbuddy.quickRepliesList": "Kurze Antworten, die auf dem Telefon neben dem Textfeld eines Formulars angeboten werden, das eine eingegebene Antwort erwartet, eine pro Zeile. Höchstens sechs Texte mit jeweils höchstens 80 Zeichen; eine leere Liste schaltet die Funktion aus. Formulare mit festen Auswahlmöglichkeiten bleiben unverändert.",
+      "s.workbuddy.answerElicitations": "WorkBuddy-Formulare auf dem Telefon beantworten",
+      "s.workbuddy.answerElicitationsHint": "Beide Schalter müssen eingeschaltet sein; der Hook wird von Hand zu settings.json hinzugefügt.",
       "s.workbuddy.quickRepliesNone": "Noch keine Schnellantworten."
     }
   },
@@ -142,6 +143,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Impossible de lire ou de modifier la liste des autorisations permanentes",
       "s.workbuddy.quickReplies": "Réponses rapides",
       "s.workbuddy.quickRepliesList": "Réponses courtes proposées sur le téléphone à côté du champ de texte d’un formulaire qui attend une réponse saisie, une par ligne. Jusqu’à six textes de 80 caractères maximum ; une liste vide désactive la fonction. Les formulaires à choix fixes ne changent pas.",
+      "s.workbuddy.answerElicitations": "Répondre aux formulaires WorkBuddy sur le téléphone",
+      "s.workbuddy.answerElicitationsHint": "Les deux interrupteurs doivent être activés ; le hook est ajouté à settings.json à la main.",
       "s.workbuddy.quickRepliesNone": "Aucune réponse rapide pour le moment."
     }
   },
@@ -179,6 +182,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "No se pudo leer ni cambiar la lista de lo permitido siempre",
       "s.workbuddy.quickReplies": "Respuestas rápidas",
       "s.workbuddy.quickRepliesList": "Respuestas cortas que se ofrecen en el teléfono junto al campo de texto de un formulario que espera una respuesta escrita, una por línea. Hasta seis textos de 80 caracteres como máximo; una lista vacía desactiva la función. Los formularios con opciones fijas no cambian.",
+      "s.workbuddy.answerElicitations": "Responder a los formularios de WorkBuddy en el teléfono",
+      "s.workbuddy.answerElicitationsHint": "Ambos interruptores deben estar activados; el hook se añade a settings.json manualmente.",
       "s.workbuddy.quickRepliesNone": "Todavía no hay respuestas rápidas."
     }
   },
@@ -216,6 +221,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Impossibile leggere o modificare l'elenco di ciò che è consentito sempre",
       "s.workbuddy.quickReplies": "Risposte rapide",
       "s.workbuddy.quickRepliesList": "Risposte brevi offerte sul telefono accanto al campo di testo di un modulo che attende una risposta digitata, una per riga. Fino a sei testi di al massimo 80 caratteri; un elenco vuoto disattiva la funzione. I moduli con scelte fisse non cambiano.",
+      "s.workbuddy.answerElicitations": "Rispondi ai moduli WorkBuddy sul telefono",
+      "s.workbuddy.answerElicitationsHint": "Entrambi gli interruttori devono essere attivi; l'hook viene aggiunto a settings.json manualmente.",
       "s.workbuddy.quickRepliesNone": "Non ci sono ancora risposte rapide."
     }
   },
@@ -253,6 +260,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Não foi possível ler ou alterar a lista do que é permitido sempre",
       "s.workbuddy.quickReplies": "Respostas rápidas",
       "s.workbuddy.quickRepliesList": "Respostas curtas oferecidas no telefone ao lado do campo de texto de um formulário que espera uma resposta digitada, uma por linha. Até seis textos com no máximo 80 caracteres; uma lista vazia desativa o recurso. Formulários com opções fixas não mudam.",
+      "s.workbuddy.answerElicitations": "Responder aos formulários do WorkBuddy no telemóvel",
+      "s.workbuddy.answerElicitationsHint": "Ambos os interruptores têm de estar ligados; o hook é adicionado ao settings.json manualmente.",
       "s.workbuddy.quickRepliesNone": "Ainda não há respostas rápidas."
     }
   },
@@ -290,6 +299,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Não foi possível ler ou alterar a lista do que é permitido sempre",
       "s.workbuddy.quickReplies": "Respostas rápidas",
       "s.workbuddy.quickRepliesList": "Respostas curtas oferecidas no telefone ao lado do campo de texto de um formulário que espera uma resposta digitada, uma por linha. Até seis textos com no máximo 80 caracteres; uma lista vazia desativa o recurso. Formulários com opções fixas não mudam.",
+      "s.workbuddy.answerElicitations": "Responder aos formulários do WorkBuddy no celular",
+      "s.workbuddy.answerElicitationsHint": "Ambos os interruptores devem estar ligados; o hook é adicionado ao settings.json manualmente.",
       "s.workbuddy.quickRepliesNone": "Ainda não há respostas rápidas."
     }
   },
@@ -327,6 +338,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Lista celor permise mereu nu a putut fi citită sau modificată",
       "s.workbuddy.quickReplies": "Răspunsuri rapide",
       "s.workbuddy.quickRepliesList": "Răspunsuri scurte oferite pe telefon lângă câmpul de text al unui formular care așteaptă un răspuns tastat, câte unul pe linie. Cel mult șase texte de maximum 80 de caractere; o listă goală dezactivează funcția. Formularele cu opțiuni fixe nu se schimbă.",
+      "s.workbuddy.answerElicitations": "Răspunde la formularele WorkBuddy pe telefon",
+      "s.workbuddy.answerElicitationsHint": "Ambele comutatoare trebuie să fie pornite; hook-ul se adaugă manual în settings.json.",
       "s.workbuddy.quickRepliesNone": "Încă nu există răspunsuri rapide."
     }
   },
@@ -364,6 +377,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "De lijst van wat altijd is toegestaan kon niet worden gelezen of gewijzigd",
       "s.workbuddy.quickReplies": "Snelle antwoorden",
       "s.workbuddy.quickRepliesList": "Korte antwoorden die op de telefoon naast het tekstveld worden aangeboden bij een formulier dat een getypt antwoord verwacht, één per regel. Maximaal zes teksten van hoogstens 80 tekens; een lege lijst zet de functie uit. Formulieren met vaste keuzes blijven ongewijzigd.",
+      "s.workbuddy.answerElicitations": "WorkBuddy-formulieren op de telefoon beantwoorden",
+      "s.workbuddy.answerElicitationsHint": "Beide schakelaars moeten aan staan; de hook wordt handmatig aan settings.json toegevoegd.",
       "s.workbuddy.quickRepliesNone": "Nog geen snelle antwoorden."
     }
   },
@@ -401,6 +416,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Nie udało się odczytać ani zmienić listy tego, co jest zawsze dozwolone",
       "s.workbuddy.quickReplies": "Szybkie odpowiedzi",
       "s.workbuddy.quickRepliesList": "Krótkie odpowiedzi oferowane na telefonie obok pola tekstowego formularza, który oczekuje wpisanej odpowiedzi, jedna na linię. Do sześciu tekstów o długości co najwyżej 80 znaków; pusta lista wyłącza funkcję. Formularze z ustalonymi opcjami pozostają bez zmian.",
+      "s.workbuddy.answerElicitations": "Odpowiadaj na formularze WorkBuddy na telefonie",
+      "s.workbuddy.answerElicitationsHint": "Oba przełączniki muszą być włączone; hook jest dodawany do settings.json ręcznie.",
       "s.workbuddy.quickRepliesNone": "Nie ma jeszcze szybkich odpowiedzi."
     }
   },
@@ -438,6 +455,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Не удалось прочитать или изменить список того, что разрешено всегда",
       "s.workbuddy.quickReplies": "Быстрые ответы",
       "s.workbuddy.quickRepliesList": "Короткие ответы, которые предлагаются на телефоне рядом с полем ввода формы, ожидающей введённый ответ, по одному на строку. Не более шести текстов длиной не более 80 символов; пустой список отключает функцию. Формы с фиксированным выбором не меняются.",
+      "s.workbuddy.answerElicitations": "Отвечать на формы WorkBuddy на телефоне",
+      "s.workbuddy.answerElicitationsHint": "Оба переключателя должны быть включены; хук добавляется в settings.json вручную.",
       "s.workbuddy.quickRepliesNone": "Быстрых ответов пока нет."
     }
   },
@@ -475,6 +494,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Δεν ήταν δυνατή η ανάγνωση ή η αλλαγή της λίστας όσων επιτρέπονται πάντα",
       "s.workbuddy.quickReplies": "Γρήγορες απαντήσεις",
       "s.workbuddy.quickRepliesList": "Σύντομες απαντήσεις που προσφέρονται στο τηλέφωνο δίπλα στο πεδίο κειμένου μιας φόρμας που περιμένει πληκτρολογημένη απάντηση, μία ανά γραμμή. Έως έξι κείμενα έως 80 χαρακτήρων το καθένα· μια κενή λίστα απενεργοποιεί τη λειτουργία. Οι φόρμες με σταθερές επιλογές δεν αλλάζουν.",
+      "s.workbuddy.answerElicitations": "Απάντηση στις φόρμες WorkBuddy στο τηλέφωνο",
+      "s.workbuddy.answerElicitationsHint": "Και οι δύο διακόπτες πρέπει να είναι ενεργοποιημένοι· το hook προστίθεται στο settings.json χειροκίνητα.",
       "s.workbuddy.quickRepliesNone": "Δεν υπάρχουν ακόμη γρήγορες απαντήσεις."
     }
   },
@@ -512,6 +533,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Không đọc hoặc thay đổi được danh sách những mục luôn cho phép",
       "s.workbuddy.quickReplies": "Câu trả lời nhanh",
       "s.workbuddy.quickRepliesList": "Các câu trả lời ngắn được đưa lên điện thoại bên cạnh ô văn bản của biểu mẫu cần câu trả lời gõ vào, mỗi dòng một câu. Tối đa sáu câu, mỗi câu không quá 80 ký tự; danh sách trống sẽ tắt tính năng. Biểu mẫu có sẵn lựa chọn không thay đổi.",
+      "s.workbuddy.answerElicitations": "Trả lời biểu mẫu WorkBuddy trên điện thoại",
+      "s.workbuddy.answerElicitationsHint": "Cả hai công tắc phải được bật; hook được thêm vào settings.json bằng tay.",
       "s.workbuddy.quickRepliesNone": "Chưa có câu trả lời nhanh."
     }
   },
@@ -549,6 +572,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "无法读取或更改始终允许的列表",
       "s.workbuddy.quickReplies": "快捷回复",
       "s.workbuddy.quickRepliesList": "在期待输入文字的表单中，手机上输入框旁提供的简短回答，每行一条。最多六条，每条最多 80 个字符；列表为空即关闭此功能。带固定选项的表单不受影响。",
+      "s.workbuddy.answerElicitations": "在手机上回答 WorkBuddy 的表单",
+      "s.workbuddy.answerElicitationsHint": "两个开关都必须打开；hook 需手动添加到 settings.json。",
       "s.workbuddy.quickRepliesNone": "暂无快捷回复。"
     }
   },
@@ -586,6 +611,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "常に許可の一覧を読み取りまたは変更できませんでした",
       "s.workbuddy.quickReplies": "クイック返信",
       "s.workbuddy.quickRepliesList": "入力欄に答えを求めるフォームで、電話の入力欄のそばに表示する短い回答。1 行に 1 件。80 文字以内の回答を最大 6 件まで登録でき、空のリストでは機能をオフになります。選択肢が固定されたフォームは変更されません。",
+      "s.workbuddy.answerElicitations": "電話で WorkBuddy のフォームに回答する",
+      "s.workbuddy.answerElicitationsHint": "両方のスイッチをオンにする必要があります。フックは settings.json に手動で追加します。",
       "s.workbuddy.quickRepliesNone": "クイック返信はまだありません。"
     }
   },
@@ -615,14 +642,16 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "호출 {n}회"
     },
     "strings": {
-      "s.workbuddy.alwaysAllow": "이 컴퓨터의 파일을 읽기만 하는 요청(읽기, 목록 보기, 검색)에 대해 휴대폰에 \"항상 허용\"을 표시합니다. 작업 공간과 도구는 이 컴퓨터에 기억되며, 이후 일치하는 요청은 카드 없이 허용됩니다.",
+      "s.workbuddy.alwaysAllow": "이 컴퓨터의 파일을 읽기만 하는 요청(읽기, 목록 보기, 검색)에 대해 핸드폰에 \"항상 허용\"을 표시합니다. 작업 공간과 도구는 이 컴퓨터에 기억되며, 이후 일치하는 요청은 카드 없이 허용됩니다.",
       "s.workbuddy.alwaysList": "항상 허용됨(작업 공간과 도구)",
       "s.workbuddy.alwaysNone": "기억된 항목이 없습니다.",
       "s.workbuddy.alwaysForget": "삭제",
       "s.workbuddy.alwaysForgetAll": "모두 삭제",
       "s.workbuddy.alwaysError": "항상 허용 목록을 읽거나 변경할 수 없습니다",
       "s.workbuddy.quickReplies": "빠른 답변",
-      "s.workbuddy.quickRepliesList": "입력해야 하는 양식에서 전화의 입력 창 옆에 표시되는 짧은 답변입니다. 한 줄에 하나씩. 80자 이하의 답변을 최대 6개까지 등록할 수 있으며, 목록이 비어 있으면 기능이 꺼집니다. 선택지가 고정된 양식은 변경되지 않습니다.",
+      "s.workbuddy.quickRepliesList": "직접 입력하는 양식에서 핸드폰 입력란 옆에 표시할 짧은 답변입니다. 한 줄에 하나씩, 각 80자 이내로 최대 6개까지 등록하세요. 목록을 비우면 기능이 꺼집니다. 선택지가 정해진 양식에는 영향을 주지 않습니다.",
+      "s.workbuddy.answerElicitations": "핸드폰에서 WorkBuddy 양식에 답변하기",
+      "s.workbuddy.answerElicitationsHint": "두 스위치가 모두 켜져 있어야 합니다. 훅은 settings.json에 수동으로 추가됩니다.",
       "s.workbuddy.quickRepliesNone": "아직 빠른 답변이 없습니다."
     }
   },
@@ -660,6 +689,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Tidak dapat membaca atau mengubah daftar yang selalu diizinkan",
       "s.workbuddy.quickReplies": "Balasan cepat",
       "s.workbuddy.quickRepliesList": "Jawaban singkat yang ditawarkan di ponsel di samping kolom teks pada formulir yang menunggu jawaban ketikan, satu per baris. Maksimal enam teks dengan panjang maksimal 80 karakter; daftar kosong mematikan fitur ini. Formulir dengan pilihan tetap tidak berubah.",
+      "s.workbuddy.answerElicitations": "Jawab formulir WorkBuddy di ponsel",
+      "s.workbuddy.answerElicitationsHint": "Kedua sakelar harus aktif; hook ditambahkan ke settings.json secara manual.",
       "s.workbuddy.quickRepliesNone": "Belum ada balasan cepat."
     }
   },
@@ -697,6 +728,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "ไม่สามารถอ่านหรือเปลี่ยนรายการที่อนุญาตเสมอได้",
       "s.workbuddy.quickReplies": "คำตอบด่วน",
       "s.workbuddy.quickRepliesList": "คำตอบสั้น ๆ ที่เสนอในโทรศัพท์ข้างช่องข้อความของฟอร์มที่ต้องการคำตอบที่พิมพ์ หนึ่งรายการต่อบรรทัด สูงสุดหกข้อความ โดยข้อความละไม่เกิน 80 อักขระ รายการที่ว่างเปล่าจะปิดใช้งานฟีเจอร์นี้ ฟอร์มที่มีตัวเลือกคงที่ไม่เปลี่ยนแปลง",
+      "s.workbuddy.answerElicitations": "ตอบแบบฟอร์ม WorkBuddy บนโทรศัพท์",
+      "s.workbuddy.answerElicitationsHint": "ต้องเปิดสวิตช์ทั้งสองตัว และคุณต้องเพิ่ม hook ลงใน settings.json เอง",
       "s.workbuddy.quickRepliesNone": "ยังไม่มีคำตอบด่วน"
     }
   },
@@ -734,6 +767,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Не вдалося прочитати або змінити список того, що дозволено завжди",
       "s.workbuddy.quickReplies": "Швидкі відповіді",
       "s.workbuddy.quickRepliesList": "Короткі відповіді, які пропонуються на телефоні поруч із полем введення форми, що очікує введену відповідь, по одній на рядок. Не більше шести текстів довжиною до 80 символів; порожній список вимикає функцію. Форми з фіксованим вибором не змінюються.",
+      "s.workbuddy.answerElicitations": "Відповідати на форми WorkBuddy на телефоні",
+      "s.workbuddy.answerElicitationsHint": "Обидва перемикачі мають бути ввімкнені; хук додається до settings.json вручну.",
       "s.workbuddy.quickRepliesNone": "Швидких відповідей ще немає."
     }
   },
@@ -771,6 +806,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "हमेशा अनुमत सूची पढ़ी या बदली नहीं जा सकी",
       "s.workbuddy.quickReplies": "त्वरित उत्तर",
       "s.workbuddy.quickRepliesList": "टाइप किया जाने वाला उत्तर मांगने वाले फ़ॉर्म में फ़ोन पर टेक्स्ट फ़ील्ड के पास दिए जाने वाले छोटे उत्तर, एक पंक्ति में एक। अधिकतम 80 अक्षरों के छह उत्तर; खाली सूची इस सुविधा को बंद कर देती है। निश्चित विकल्प वाले फ़ॉर्म अपरिवर्तित रहते हैं।",
+      "s.workbuddy.answerElicitations": "फ़ोन पर WorkBuddy के फ़ॉर्म का उत्तर दें",
+      "s.workbuddy.answerElicitationsHint": "दोनों स्विच चालू होने चाहिए; हुक settings.json में मैन्युअल रूप से जोड़ा जाता है।",
       "s.workbuddy.quickRepliesNone": "अभी कोई त्वरित उत्तर नहीं है।"
     }
   },
@@ -808,6 +845,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "Seznam vždy povoleného se nepodařilo přečíst ani změnit",
       "s.workbuddy.quickReplies": "Rychlé odpovědi",
       "s.workbuddy.quickRepliesList": "Krátké odpovědi nabízené v telefonu vedle textového pole formuláře, který očekává psanou odpověď, jedna na řádek. Až šest textů o maximálně 80 znacích; prázdný seznam funkci vypne. Formuláře s pevnými možnostmi se nemění.",
+      "s.workbuddy.answerElicitations": "Odpovídat na formuláře WorkBuddy v telefonu",
+      "s.workbuddy.answerElicitationsHint": "Oba přepínače musí být zapnuté; hook se do settings.json přidává ručně.",
       "s.workbuddy.quickRepliesNone": "Zatím žádné rychlé odpovědi."
     }
   },
@@ -845,6 +884,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "تعذّرت قراءة قائمة المسموح دائمًا أو تغييرها",
       "s.workbuddy.quickReplies": "الردود السريعة",
       "s.workbuddy.quickRepliesList": "ردود قصيرة تُعرض على الهاتف بجوار حقل النص في نموذج ينتظر إجابة مكتوبة، واحدة في كل سطر. حتى ستة نصوص بطول 80 حرفًا كحد أقصى لكل منها؛ القائمة الفارغة تُوقف الميزة. النماذج ذات الخيارات الثابتة لا تتغير.",
+      "s.workbuddy.answerElicitations": "الرد على نماذج WorkBuddy على الهاتف",
+      "s.workbuddy.answerElicitationsHint": "يجب تشغيل كلا المفتاحين؛ تتم إضافة الخطاف إلى settings.json يدويًا.",
       "s.workbuddy.quickRepliesNone": "لا توجد ردود سريعة بعد."
     }
   },
@@ -882,6 +923,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "無法讀取或變更始終允許的清單",
       "s.workbuddy.quickReplies": "快捷回覆",
       "s.workbuddy.quickRepliesList": "在期待輸入文字的表單中，手機上輸入框旁提供的簡短回答，每行一條。最多六條，每條最多 80 個字元；清單為空即關閉此功能。具固定選項的表單不受影響。",
+      "s.workbuddy.answerElicitations": "在手機上回答 WorkBuddy 的表單",
+      "s.workbuddy.answerElicitationsHint": "兩個開關都必須開啟；hook 需手動新增至 settings.json。",
       "s.workbuddy.quickRepliesNone": "尚無快捷回覆。"
     }
   },
@@ -895,6 +938,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "خواندن یا تغییر فهرست موارد همیشه مجاز ممکن نشد",
       "s.workbuddy.quickReplies": "پاسخ‌های سریع",
       "s.workbuddy.quickRepliesList": "پاسخ‌های کوتاهی که در تلفن کنار کادر متن فرمی که منتظر پاسخ تایپشده است ارائه میشوند، هر سطر یک مورد. حداکثر شش متن با حداکثر ۸۰ نویسه؛ فهرست خالی این قابلیت را خاموش میکند. فرمهای دارای گزینههای ثابت تغییری نمیکنند.",
+      "s.workbuddy.answerElicitations": "پاسخ‌دادن به فرم‌های WorkBuddy در تلفن",
+      "s.workbuddy.answerElicitationsHint": "هر دو کلید باید روشن باشند؛ هوک به‌صورت دستی به settings.json اضافه می‌شود.",
       "s.workbuddy.quickRepliesNone": "هنوز پاسخ سریعی وجود ندارد."
     },
     "panel": {

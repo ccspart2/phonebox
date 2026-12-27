@@ -607,7 +607,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "strings": {
       "s.jellyfin.title": "Jellyfin",
       "s.jellyfin.enable": "Jellyfin 서버 읽기(Jellyfin 위젯용)",
-      "s.jellyfin.hint": "읽기 전용입니다. Jellyfin › Dashboard › API Keys에서 API 키를 만드세요. 주소와 키는 이 컴퓨터에만 남고 휴대폰으로 전송되지 않으며, 이 페이지는 키를 다시 표시하지 않습니다. 켜진 페이지가 위젯을 표시하는 동안에만 서버에 요청합니다. https를 사용하세요. 로컬 네트워크의 서버라면 http도 됩니다. docs/JELLYFIN.md를 참고하세요.",
+      "s.jellyfin.hint": "읽기 전용입니다. Jellyfin › Dashboard › API Keys에서 API 키를 만드세요. 주소와 키는 이 컴퓨터에만 남고 핸드폰으로 전송되지 않으며, 이 페이지는 키를 다시 표시하지 않습니다. 켜진 페이지가 위젯을 표시하는 동안에만 서버에 요청합니다. https를 사용하세요. 로컬 네트워크의 서버라면 http도 됩니다. docs/JELLYFIN.md를 참고하세요.",
       "s.jellyfin.url": "서버 주소",
       "s.jellyfin.user": "이어서 보기와 최근 추가에 사용할 사용자",
       "s.jellyfin.connect": "연결하고 사용자 불러오기",

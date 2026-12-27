@@ -12,6 +12,8 @@ internal sealed class WindowsScreenNative : IScreenNative
             ? results.Select((ok, i) => ($"{s.DeviceName}#{i}", s.DeviceName, ok))
             : [(s.DeviceName, s.DeviceName, false)]).ToArray();
 
+    public bool DdcOff => !DdcGuard.Shared.Allowed;
+
     // a black window stands in for a monitor without DDC/CI, which stays lit but shows nothing
     public void Cover(IReadOnlyList<string> devices)
     {

@@ -420,6 +420,84 @@ public sealed class LlamaSwapMonitorTests : IDisposable
         Assert.True(cancelled, "the wait for the headers was not cancelled by the address change");
     }
 
+    [Fact(DisplayName = "With nothing reading it, the router is neither polled nor streamed")]
+    public async Task NothingReadsItNothingIsAsked()
+    {
+        await using var ls = new FakeLlamaSwap(quietEvents: true);
+        var mon = new LlamaSwapMonitor(new ConfigStore(Path.Combine(_dir, "unread-config.json")), NullLogger<LlamaSwapMonitor>.Instance)
+        { UrlOverride = ls.Url };
+        await mon.StartAsync(CancellationToken.None);
+        try
+        {
+            await Task.Delay(2500); // the poll, the stream and the watcher have all had their turn
+            Assert.Equal(0, Volatile.Read(ref ls.VersionRequests));
+            Assert.Equal(0, Volatile.Read(ref ls.EventsRequests));
+            Assert.Null(mon.Snapshot());
+
+            mon.NotePhoneAsk(); // a widget asks: both start at once, not at the next poll
+            await WaitUntil(() => mon.Snapshot() is not null && mon.Inflight.Count > 0);
+        }
+        finally
+        {
+            try { await mon.StopAsync(CancellationToken.None); }
+            catch (OperationCanceledException) { }
+        }
+    }
+
+    [Fact(DisplayName = "When the last reader goes, the snapshot, the in-flight rows and the stream go with it")]
+    public async Task TheLastReaderGoingDropsEverything()
+    {
+        await using var ls = new FakeLlamaSwap(quietEvents: true);
+        var now = DateTime.UtcNow;
+        var mon = new LlamaSwapMonitor(new ConfigStore(Path.Combine(_dir, "idle-config.json")), NullLogger<LlamaSwapMonitor>.Instance)
+        { UrlOverride = ls.Url, UtcNow = () => now };
+        mon.NotePhoneAsk();
+        await mon.StartAsync(CancellationToken.None);
+        try
+        {
+            await WaitUntil(() => mon.Snapshot() is not null && mon.Inflight.Count > 0);
+            now += LlamaSwapMonitor.IdleGap; // no ask for the whole gap
+            await WaitUntil(() => mon.Snapshot() is null && mon.Inflight.Count == 0); // the watcher drops them within a second
+            var asked = Volatile.Read(ref ls.VersionRequests);
+            var streams = Volatile.Read(ref ls.EventsRequests);
+            await Task.Delay(2500);
+            Assert.Equal(asked, Volatile.Read(ref ls.VersionRequests));
+            Assert.Equal(streams, Volatile.Read(ref ls.EventsRequests)); // the quiet stream was ended, not reopened
+            Assert.Null(mon.ReadForPhone().Snapshot);
+        }
+        finally
+        {
+            try { await mon.StopAsync(CancellationToken.None); }
+            catch (OperationCanceledException) { }
+        }
+    }
+
+    [Fact(DisplayName = "A stream that starts after the last reader went sends nothing")]
+    public async Task AStreamStartingAfterTheLastReaderWentSendsNothing()
+    {
+        await using var ls = new FakeLlamaSwap(quietEvents: true);
+        var mon = new LlamaSwapMonitor(new ConfigStore(Path.Combine(_dir, "gone-config.json")), NullLogger<LlamaSwapMonitor>.Instance)
+        { UrlOverride = ls.Url };
+        // the stream loop's own check passed, then GoIdle ran before the read was registered: nothing to cancel then
+        await mon.StreamOnceAsync(new Uri(ls.Url));
+        Assert.Equal(0, Volatile.Read(ref ls.EventsRequests));
+    }
+
+    [Fact(DisplayName = "A refresh that ends after the last reader went keeps nothing")]
+    public async Task ARefreshEndingAfterTheLastReaderWentKeepsNothing()
+    {
+        await using var ls = new FakeLlamaSwap(versionDelayMs: 500);
+        var now = DateTime.UtcNow;
+        var mon = new LlamaSwapMonitor(new ConfigStore(Path.Combine(_dir, "late-config.json")), NullLogger<LlamaSwapMonitor>.Instance)
+        { UrlOverride = ls.Url, UtcNow = () => now };
+        mon.NotePhoneAsk();
+        var refresh = mon.RefreshAsync();
+        await WaitUntil(() => Volatile.Read(ref ls.VersionRequests) >= 1);
+        now += LlamaSwapMonitor.IdleGap; // the reader goes while the router answers
+        await refresh;
+        Assert.Null(mon.Snapshot());
+    }
+
     [Fact(DisplayName = "An address change refreshes at once, not at the next poll")]
     public async Task AddressChangeStopsTheStreamWithoutARefresh()
     {
@@ -427,6 +505,7 @@ public sealed class LlamaSwapMonitorTests : IDisposable
         await using var other = new FakeLlamaSwap();
         var mon = new LlamaSwapMonitor(new ConfigStore(Path.Combine(_dir, "watch-config.json")), NullLogger<LlamaSwapMonitor>.Instance)
         { UrlOverride = ls.Url, Now = () => DateTime.Now, UtcNow = () => DateTime.UtcNow };
+        mon.NotePhoneAsk(); // a widget reads it: the router is asked
         await mon.StartAsync(CancellationToken.None); // the BackgroundService's own Start: PollLoop, StreamLoop and the watcher
         try
         {
@@ -493,6 +572,7 @@ public sealed class LlamaSwapMonitorTests : IDisposable
         // no address yet: the stream loop sits in its reconnect wait, here far longer than the test may take
         var mon = new LlamaSwapMonitor(new ConfigStore(Path.Combine(_dir, "wake-config.json")), NullLogger<LlamaSwapMonitor>.Instance)
         { UrlOverride = "", StreamRetryMin = TimeSpan.FromMinutes(10), StreamRetryMax = TimeSpan.FromMinutes(10) };
+        mon.NotePhoneAsk(); // a widget reads it: the router is asked
         await mon.StartAsync(CancellationToken.None);
         try
         {
@@ -657,6 +737,7 @@ public sealed class LlamaSwapMonitorTests : IDisposable
         await using var ls = new FakeLlamaSwap { EventsFail = true };
         var mon = new LlamaSwapMonitor(new ConfigStore(Path.Combine(_dir, "events-config.json")), NullLogger<LlamaSwapMonitor>.Instance)
         { UrlOverride = ls.Url };
+        mon.NotePhoneAsk(); // a widget reads it: the router is asked
         // the last stream ended without its remove event
         mon.ApplyInflightEvent("""{"operation":"upsert","request":{"id":"7","model":"M7","elapsed_ms":5}}""");
         await mon.StartAsync(CancellationToken.None);
@@ -678,6 +759,7 @@ public sealed class LlamaSwapMonitorTests : IDisposable
         var path = Path.Combine(_dir, "interval-config.json");
         File.WriteAllText(path, """{"llamaSwap":{"refreshSeconds":3600}}""");
         var mon = new LlamaSwapMonitor(new ConfigStore(path), NullLogger<LlamaSwapMonitor>.Instance) { UrlOverride = ls.Url };
+        mon.NotePhoneAsk(); // a widget reads it: the router is asked
         await mon.StartAsync(CancellationToken.None);
         try
         {

@@ -26,6 +26,12 @@ public static class AntigravityHook
         SessionMonitor sessions, CancellationToken aborted)
     {
         if (!cfg.Get().Antigravity.PhoneApprovals || ToPermissionRequest(input) is not { } request) return null;
+        // without an answer Antigravity may run it by a saved permission, so a request the phone cannot show whole is asked there
+        if (ClaudeHook.TooLongForPhone(request))
+        {
+            approvals.Skipped("Antigravity", "the request is too long for the phone's card; Antigravity asks");
+            return new { decision = "force_ask", reason = "PhoneBox: this request is too long to be shown whole on the phone." };
+        }
         var decision = await ClaudeHook.DecideAsync(request, cfg, approvals, sessions, aborted, "Antigravity", "antigravity:", allowQuestions: false);
         return Output(decision);
     }

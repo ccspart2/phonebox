@@ -311,7 +311,7 @@ already off, turn *Stay awake* back on in the phone's Developer options, or run
 | | Windows | Linux | macOS |
 |---|---|---|---|
 | CPU, RAM, network, disks, ping | ✓ | ✓ | ✓ |
-| CPU temperature | LibreHardwareMonitor, or MSI Afterburner while it runs | ✓ (hwmon) | — |
+| CPU temperature | LibreHardwareMonitor, or MSI Afterburner while it runs | ✓ (hwmon) | ✓ (Apple silicon, macOS 14 or later) |
 | CPU power | LibreHardwareMonitor, or MSI Afterburner while it runs | RAPL, where the agent may read it (most distributions allow only root) | — |
 | GPU load, VRAM, temperature | Any vendor (Windows GPU counters); NVIDIA adds power, fan and clocks (`nvidia-smi`), AMD / Intel add them with LibreHardwareMonitor | NVIDIA (`nvidia-smi`), AMD (`amdgpu` sysfs), Intel (`i915` / `xe`: load and clock) | Apple silicon (`ioreg`); a discrete AMD GPU or eGPU in an Intel Mac adds its memory, temperature and power |
 | Now playing + controls | ✓ (apps in Windows' media controls) | ✓ (MPRIS via `playerctl`) | System media, including browser video, with `nowplaying-cli`; Spotify and Music fallback |
@@ -421,6 +421,9 @@ uses.
 
 With several computers (each paired once over USB), the page overview on the phone lists them and switches between
 them over Wi-Fi. Hold one there to give it an icon and a colour; the phone keeps them with its paired computers.
+The phone also keeps each computer's last layout apart: switched to a computer that does not answer, it shows that
+computer's pages from the last time it answered (or the first-start page if it never has), never the pages of the
+computer it showed before.
 
 ## Updates
 
@@ -451,7 +454,12 @@ A phone with Android 11 or later can take app updates without the cable through 
 This is adb over Wi-Fi, separate from PhoneBox's own Wi-Fi pairing above (which needs no developer options):
 
 1. Put the phone on the same network as the computer and turn on *Developer options › Wireless debugging*.
-2. Tap *Pair device with pairing code*. In **Settings › Phone connection › Wi-Fi ADB**, enter the IP address and port
+2. The short way: in **Settings › Phone connection › Wi-Fi ADB** click **Pair with a QR code**, tap *Pair device with
+   QR code* on the phone and point its camera at the screen. PhoneBox pairs with the phone and connects to it; step
+   3 is needed only if the page says that it paired but did not find the connection port. To have the phone remembered,
+   tick **Remember this phone** next to that button first. The code works for two minutes, only while the page is open. The computer and the phone find each
+   other by mDNS, which some networks block (guest Wi-Fi, some VPNs); then type the code instead:
+   Tap *Pair device with pairing code*. In **Settings › Phone connection › Wi-Fi ADB**, enter the IP address and port
    the phone shows under the code (for example `192.168.1.20:37000`) and the six-digit code, and click **Pair**.
 3. Enter the IP address and port shown on the *Wireless debugging* screen itself (the same IP, another port) and
    click **Connect**. Pairing often connects by itself (by mDNS); then the phone is listed already.
@@ -564,6 +572,18 @@ this every few minutes, and fast charging can too. Turning Protect battery off m
 a charger of its own works without drops.
 </details>
 
+<details><summary><b>Windows stops with a blue screen (KERNEL_SECURITY_CHECK_FAILURE) a minute after the agent starts.</b></summary>
+
+With some monitors and graphics drivers, Windows' own DDC/CI read of a monitor's brightness stops the system
+(stop code `0x139`, in `win32kfull.sys`, `DdcciGetVCPFeature`). The agent reads it only while a **Display brightness**
+widget is on an enabled page. When the computer restarts in the middle of a DDC/CI call, the agent turns DDC/CI off at
+its next start and writes why in `agent.log`: the Display brightness widget then shows no level, and turning the screens
+off from the phone covers them with a black window instead. An ordinary shutdown or restart does not count. To try DDC/CI again, for example after a driver update,
+delete `ddc-off` in `%LOCALAPPDATA%\PhoneBox` and restart the agent. Removing the Display brightness widget stops the
+brightness reads only: a key that turns the screens off still writes DDC/CI, so keep `ddc-off` to avoid DDC/CI
+altogether.
+</details>
+
 <details><summary><b>Some widgets show "—" or "No data".</b></summary>
 
 GPU values come from Windows itself (the temperature, as in Task Manager, needs Windows 10 2004 or later and a WDDM 2.4 driver), `nvidia-smi` for NVIDIA cards, `amdgpu` sysfs on Linux, an Intel card's DRM usage counters on Linux, or IORegistry on Apple Silicon. An Intel card's load on Linux needs a kernel whose driver exposes busy counters in fdinfo (`i915` from kernel 5.19, `xe`); a card whose programs never report them shows no load. A program that starts using the GPU is picked up within about 30 seconds and counts from the reading after that, and programs of other users are counted only when Linux lets the agent read them (normally as root or with `CAP_SYS_PTRACE`). The GPU hot spot and an AMD or Intel card's watts, fan and clocks need LibreHardwareMonitor. Windows CPU temperature needs LibreHardwareMonitor's web server or a running MSI Afterburner,
@@ -622,7 +642,8 @@ saver); `adb logcat -b crash` tells which it is.
 
 <details><summary><b>I want the volume keys to change the phone's volume.</b></summary>
 
-Turn off **Settings › General › Display › The phone's volume keys switch pages**.
+Turn off **Settings › General › Display › The phone's volume keys switch pages**. If they turn the pages the wrong way round
+on your device, such as a smart display with its keys on the right, turn on **Reverse the volume keys** below it instead.
 </details>
 
 <details><summary><b>The update was not installed on the phone.</b></summary>

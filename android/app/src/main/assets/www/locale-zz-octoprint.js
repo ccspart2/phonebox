@@ -275,7 +275,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "strings": {
       "s.octoprint.title": "OctoPrint 프린터",
       "s.octoprint.enable": "OctoPrint 프린터 읽기(OctoPrint 프린터 위젯용)",
-      "s.octoprint.hint": "Raspberry Pi의 OctoPi처럼 OctoPrint로 운영하는 프린터용입니다. 에이전트는 로컬 네트워크를 통해 작업과 온도만, 위젯이 프린터를 표시하는 동안에만 읽습니다. 명령을 보내지 않으므로 출력을 시작, 중지 또는 변경할 수 없습니다. IP 주소(OctoPi는 포트 80, 수동 설치는 5000)와 OctoPrint › Settings › Application Keys에서 만든 API 키를 입력한 뒤 테스트를 누르세요. 키는 휴대폰으로 전송되지 않습니다. docs/OCTOPRINT.md를 참고하세요.",
+      "s.octoprint.hint": "Raspberry Pi의 OctoPi처럼 OctoPrint로 운영하는 프린터용입니다. 에이전트는 로컬 네트워크를 통해 작업과 온도만, 위젯이 프린터를 표시하는 동안에만 읽습니다. 명령을 보내지 않으므로 출력을 시작, 중지 또는 변경할 수 없습니다. IP 주소(OctoPi는 포트 80, 수동 설치는 5000)와 OctoPrint › Settings › Application Keys에서 만든 API 키를 입력한 뒤 테스트를 누르세요. 키는 핸드폰으로 전송되지 않습니다. docs/OCTOPRINT.md를 참고하세요.",
       "s.octoprint.key": "API 키",
       "s.octoprint.testOk": "연결됨: OctoPrint {version}, 프린터 {state}.",
       "w.octoprint.turnOn": "설정 › 일반에서 OctoPrint 프린터를 켜세요",

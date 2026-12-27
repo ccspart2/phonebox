@@ -31,6 +31,11 @@ public static class BrowserPanel
     /// <summary>Answers 200 with a valid session and 401 without one: the panel shows its pairing screen on 401.</summary>
     public const string SessionPath = "/api/browser/session";
 
+    /// <summary>What <see cref="SessionPath"/> answers: the session is valid (the gate already checked), and whether it is view
+    /// only, so the panel can say so when a tap is refused. The local port has no cookie and is never view only.</summary>
+    public static object SessionAnswer(BrowserSessions sessions, string? cookie, long nowMs) =>
+        new { ok = true, viewOnly = sessions.FindAccess(cookie, nowMs).ViewOnly };
+
     /// <summary>The cookie's lifetime from pairing, in days (the most browsers keep a cookie). Revoke ends it sooner.</summary>
     public const int CookieDays = 400;
 
@@ -151,29 +156,40 @@ public static class BrowserPanel
         Session,
     }
 
+    /// <summary>The <see cref="HttpContext.Items"/> key the gate sets on a request from a view-only browser, for the GET routes
+    /// that would otherwise start something (see <see cref="ForceAllowed"/>).</summary>
+    public const string ViewOnlyItem = "PhoneBox.ViewOnlyBrowser";
+
+    /// <summary>Whether a request's <c>force</c> may be honoured: not from a view-only browser, which may read the last
+    /// answer but not make the agent run something now (older phone apps send that run as a GET, so the method cannot tell).</summary>
+    public static bool ForceAllowed(HttpContext ctx, bool? force) => force == true && ctx.Items[ViewOnlyItem] is not true;
+
     /// <summary>
     /// Whether this Wi-Fi request belongs to the browser panel, and if so whether it may go on. A request that carries an
     /// Authorization header is the phone's or a webhook sender's (never a browser's), and stays with their checks.
     /// </summary>
-    public static (Verdict Verdict, int Status, string? Id) Decide(LanConfig lan, BrowserSessions sessions,
+    public static (Verdict Verdict, int Status, string? Id, bool ViewOnly) Decide(LanConfig lan, BrowserSessions sessions,
         IReadOnlySet<string> ownHosts, Request r, long nowMs)
     {
         var panel = IsPanelPath(r.Path);
         var claim = r.Path == ClaimPath;
         var browserPath = panel || claim || r.Path == SessionPath;
-        if (!browserPath && (r.HasAuthorization || string.IsNullOrEmpty(r.Cookie))) return (Verdict.NotBrowser, 0, null);
+        if (!browserPath && (r.HasAuthorization || string.IsNullOrEmpty(r.Cookie))) return (Verdict.NotBrowser, 0, null, false);
         // invisible while off: the page, the claim and every cookie request
-        if (!lan.Enabled || !lan.BrowserPanel) return (Verdict.Denied, StatusCodes.Status404NotFound, null);
+        if (!lan.Enabled || !lan.BrowserPanel) return (Verdict.Denied, StatusCodes.Status404NotFound, null, false);
         // DNS rebinding: a foreign name that resolves to this computer is not this computer's origin
-        if (string.IsNullOrEmpty(r.Host) || !ownHosts.Contains(r.Host)) return (Verdict.Denied, StatusCodes.Status403Forbidden, null);
+        if (string.IsNullOrEmpty(r.Host) || !ownHosts.Contains(r.Host)) return (Verdict.Denied, StatusCodes.Status403Forbidden, null, false);
         if (panel)
             return HttpMethods.IsGet(r.Method) || HttpMethods.IsHead(r.Method)
-                ? (Verdict.PanelFile, 0, null) : (Verdict.Denied, StatusCodes.Status405MethodNotAllowed, null);
-        if (!SameOrigin(r)) return (Verdict.Denied, StatusCodes.Status403Forbidden, null);
+                ? (Verdict.PanelFile, 0, null, false) : (Verdict.Denied, StatusCodes.Status405MethodNotAllowed, null, false);
+        if (!SameOrigin(r)) return (Verdict.Denied, StatusCodes.Status403Forbidden, null, false);
         if (claim)
-            return HttpMethods.IsPost(r.Method) ? (Verdict.Claim, 0, null) : (Verdict.Denied, StatusCodes.Status405MethodNotAllowed, null);
-        if (sessions.Find(r.Cookie, nowMs) is not { } id) return (Verdict.Denied, StatusCodes.Status401Unauthorized, null);
-        return AllowedForBrowser(r.Path, r.Method) ? (Verdict.Session, 0, id) : (Verdict.Denied, StatusCodes.Status403Forbidden, null);
+            return HttpMethods.IsPost(r.Method) ? (Verdict.Claim, 0, null, false) : (Verdict.Denied, StatusCodes.Status405MethodNotAllowed, null, false);
+        var (id, viewOnly) = sessions.FindAccess(r.Cookie, nowMs);
+        if (id is null) return (Verdict.Denied, StatusCodes.Status401Unauthorized, null, false);
+        // a view-only browser reads: everything that changes something on this computer is a write
+        if (viewOnly && !HttpMethods.IsGet(r.Method) && !HttpMethods.IsHead(r.Method)) return (Verdict.Denied, StatusCodes.Status403Forbidden, null, false);
+        return AllowedForBrowser(r.Path, r.Method) ? (Verdict.Session, 0, id, viewOnly) : (Verdict.Denied, StatusCodes.Status403Forbidden, null, false);
     }
 
     /// <summary>
@@ -207,9 +223,10 @@ public static class BrowserPanel
         var code = NormalizeCode(body?.Code);
         var lan = cfg.Get().Lan;
         var now = DateTimeOffset.UtcNow;
-        if (code is not { Length: > 0 and <= 64 } || !lan.Enabled || !lan.BrowserPanel || !codes.Claim(code, now.ToUnixTimeMilliseconds()))
+        var viewOnly = false;
+        if (code is not { Length: > 0 and <= 64 } || !lan.Enabled || !lan.BrowserPanel || !codes.Claim(code, now.ToUnixTimeMilliseconds(), out viewOnly))
             return Results.StatusCode(StatusCodes.Status403Forbidden);
-        var (id, key) = sessions.Add(body!.Name ?? "", now.ToUnixTimeMilliseconds());
+        var (id, key) = sessions.Add(body!.Name ?? "", now.ToUnixTimeMilliseconds(), viewOnly);
         SetCookie(res, key, now);
         log.LogInformation("browser panel: browser {Id} paired", id);
         return Results.Json(new { ok = true });
@@ -285,6 +302,9 @@ public sealed class BrowserSessions
         public string Name { get; set; } = "";
         public long Created { get; set; }
         public long LastSeen { get; set; }
+        /// <summary>A view-only browser shows the panel and reads from it, and is refused everything that is not a read.
+        /// Entries from before this existed have no value and keep the access they had: full.</summary>
+        public bool ViewOnly { get; set; }
         /// <summary>SHA-256 of the key, hex.</summary>
         public string KeyHash { get; set; } = "";
     }
@@ -305,6 +325,9 @@ public sealed class BrowserSessions
     private readonly ILogger? _log;
     private bool _saveBlocked;
     private bool _saveFailureLogged;
+    /// <summary>The file does not hold what is in memory: the last save failed, or saving is off for this run.</summary>
+    private bool _unsaved;
+    private readonly HashSet<string> _accessUnsaved = []; // browsers whose new access is not in the file yet
 
     /// <summary>
     /// Loads <paramref name="path"/>. A file that is empty, not JSON, not a list, too large or unreadable is treated as "no
@@ -416,7 +439,7 @@ public sealed class BrowserSessions
     internal static string Hash(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))).ToLowerInvariant();
 
     /// <summary>Adds a browser and returns its key (for the cookie only; the file keeps its hash).</summary>
-    public (string Id, string Key) Add(string name, long nowMs)
+    public (string Id, string Key) Add(string name, long nowMs, bool viewOnly = false)
     {
         var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
@@ -424,7 +447,7 @@ public sealed class BrowserSessions
         {
             while (_entries.Count >= MaxBrowsers)
                 _entries.Remove(_entries.OrderBy(e => e.LastSeen).First());
-            _entries.Add(new Entry { Id = id, Name = BrowserPanel.CleanName(name), Created = nowMs, LastSeen = nowMs, KeyHash = Hash(key) });
+            _entries.Add(new Entry { Id = id, Name = BrowserPanel.CleanName(name), Created = nowMs, LastSeen = nowMs, ViewOnly = viewOnly, KeyHash = Hash(key) });
             _savedSeen[id] = nowMs;
             Save();
         }
@@ -433,23 +456,47 @@ public sealed class BrowserSessions
 
     /// <summary>The id of the browser whose key this is, or null; a match also marks it seen. Every entry is compared, in
     /// constant time, so the time taken says nothing about the key.</summary>
-    public string? Find(string? key, long nowMs)
+    public string? Find(string? key, long nowMs) => Lookup(key, nowMs).Id;
+
+    /// <summary>As <see cref="Find"/>, with the browser's access, read under the same lock as the match: a browser revoked
+    /// a moment later cannot turn up as an id with full control. Null (an unmatched key) is <c>(null, false)</c>.</summary>
+    public (string? Id, bool ViewOnly) FindAccess(string? key, long nowMs) => Lookup(key, nowMs);
+
+    private (string? Id, bool ViewOnly) Lookup(string? key, long nowMs)
     {
-        if (string.IsNullOrEmpty(key) || key.Length > 128) return null;
+        if (string.IsNullOrEmpty(key) || key.Length > 128) return (null, false);
         var hash = Encoding.ASCII.GetBytes(Hash(key));
         lock (_lock)
         {
             Entry? found = null;
             foreach (var e in _entries)
                 if (CryptographicOperations.FixedTimeEquals(hash, Encoding.ASCII.GetBytes(e.KeyHash))) found = e;
-            if (found is null) return null;
+            if (found is null) return (null, false);
             found.LastSeen = Math.Max(found.LastSeen, nowMs);
             if (!_savedSeen.TryGetValue(found.Id, out var saved) || nowMs - saved >= SaveSeenEveryMs)
             {
                 _savedSeen[found.Id] = nowMs;
                 Save();
             }
-            return found.Id;
+            return (found.Id, found.ViewOnly);
+        }
+    }
+
+    public enum AccessChange { NoSuchBrowser, Saved, NotSaved }
+
+    /// <summary>Changes what a paired browser may do, without pairing it again. The change holds in this run even when the
+    /// file cannot be written, but then a restart would bring the old access back: that is <see cref="AccessChange.NotSaved"/>,
+    /// and asking again writes the file again although the access is already the one asked for.</summary>
+    public AccessChange SetViewOnly(string id, bool viewOnly)
+    {
+        lock (_lock)
+        {
+            var entry = _entries.FirstOrDefault(e => e.Id == id);
+            if (entry is null) return AccessChange.NoSuchBrowser;
+            if (entry.ViewOnly != viewOnly || _unsaved) { entry.ViewOnly = viewOnly; Save(); }
+            if (!_unsaved) return AccessChange.Saved;
+            _accessUnsaved.Add(id);
+            return AccessChange.NotSaved;
         }
     }
 
@@ -461,6 +508,7 @@ public sealed class BrowserSessions
         {
             removed = _entries.RemoveAll(e => e.Id == id) > 0;
             _savedSeen.Remove(id);
+            _accessUnsaved.Remove(id);
             if (removed) Save();
         }
         // after the lock is released: every open stream re-checks its own access (StillAuthorized) and the revoked
@@ -469,24 +517,28 @@ public sealed class BrowserSessions
         return removed;
     }
 
-    /// <summary>The paired browsers for Settings: id, name, created and last seen (never the hash).</summary>
+    /// <summary>The paired browsers for Settings: id, name, created, last seen and access (never the hash).</summary>
     public IReadOnlyList<object> List()
     {
         lock (_lock)
             return _entries.OrderByDescending(e => e.LastSeen)
-                .Select(e => (object)new { id = e.Id, name = e.Name, created = e.Created, lastSeen = e.LastSeen }).ToList();
+                .Select(e => (object)new { id = e.Id, name = e.Name, created = e.Created, lastSeen = e.LastSeen, viewOnly = e.ViewOnly, accessUnsaved = _accessUnsaved.Contains(e.Id) }).ToList();
     }
 
     public int Count { get { lock (_lock) return _entries.Count; } }
 
     private void Save()
     {
-        if (_path is not { } path || _saveBlocked) return;
+        if (_path is not { } path) return;
+        _unsaved = true;
+        if (_saveBlocked) return;
         try
         {
             var tmp = path + ".tmp";
             AppPaths.WriteAllTextPrivate(tmp, JsonSerializer.Serialize(_entries, Json));
             File.Move(tmp, path, overwrite: true);
+            _unsaved = false;
+            _accessUnsaved.Clear();
             _saveFailureLogged = false;
         }
         catch (Exception e) when (e is not OutOfMemoryException)

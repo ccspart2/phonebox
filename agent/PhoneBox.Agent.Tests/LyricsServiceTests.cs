@@ -412,6 +412,116 @@ public sealed class LyricsServiceTests : IDisposable
         Assert.Equal(2, calls);
     }
 
+    [Theory]
+    [InlineData("", "https://lrclib.net")]
+    [InlineData(null, "https://lrclib.net")]
+    [InlineData(" https://lyrics.example.com/ ", "https://lyrics.example.com")]
+    [InlineData("https://lyrics.example.com:8443/lrc/", "https://lyrics.example.com:8443/lrc")]
+    [InlineData("https://lyrics.example.com/api/", "https://lyrics.example.com")]
+    [InlineData("http://lyrics.example.com", null)]
+    [InlineData("http://192.168.1.5:3300", null)]
+    [InlineData("https://me:secret@lyrics.example.com", null)]
+    [InlineData("https://lyrics.example.com/?key=1", null)]
+    [InlineData("https://lyrics.example.com/#x", null)]
+    [InlineData("lyrics.example.com", null)]
+    [InlineData("file:///C:/lyrics", null)]
+    public void OnlyAnHttpsAddressIsAServer(string? setting, string? server) => Assert.Equal(server, LyricsService.ServerOf(setting));
+
+    /// <summary>A config with the lookup on and <paramref name="server"/> as the user's own server, saved again on change.</summary>
+    private ConfigStore WithServer(string server)
+    {
+        var config = Config("lyrics");
+        SetServer(config, server);
+        return config;
+    }
+
+    private static void SetServer(ConfigStore config, string server) => Assert.Null(config.Save($$$"""
+        {"lyrics":{"server":"{{{server}}}"},"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"lyrics","x":0,"y":0,"w":6,"h":4,"options":{"lookup":true}}]}]}
+        """));
+
+    [Fact]
+    public async Task TheUsersOwnServerIsAskedInsteadOfLrclib()
+    {
+        var asked = new List<string>();
+        var handler = new Lrclib(req =>
+        {
+            asked.Add(req.RequestUri!.GetLeftPart(UriPartial.Path));
+            return req.RequestUri.AbsolutePath.EndsWith("/api/get") ? Json("{}", HttpStatusCode.NotFound)
+                : Json("""[{"trackName":"Song","artistName":"Artist","duration":200,"syncedLyrics":"[00:01.00] a","plainLyrics":"a"}]""");
+        });
+        using var lyrics = new LyricsService(WithServer("https://lyrics.example.com/lrc/"), NullLogger<LyricsService>.Instance, handler);
+        var result = await Ask(lyrics, Track("Song", "Artist", "Album"));
+        Assert.Equal("ok", result.Status);
+        Assert.Equal("server", result.Source);
+        Assert.Equal(["https://lyrics.example.com/lrc/api/get", "https://lyrics.example.com/lrc/api/search"], asked);
+    }
+
+    [Fact]
+    public async Task AnAddressThatCannotBeUsedAsksNobody()
+    {
+        var lrclib = new Lrclib(_ => Json("[]"));
+        using var lyrics = new LyricsService(WithServer("http://lyrics.example.com"), NullLogger<LyricsService>.Instance, lrclib);
+        Assert.Equal("error", (await Ask(lyrics, Track("Song", "Artist"))).Status);
+        Assert.Empty(lrclib.Asked);
+    }
+
+    [Fact]
+    public async Task AnotherServerStartsWithoutTheAnswersAndThePauseOfTheOneBefore()
+    {
+        var hosts = new List<string>();
+        var handler = new Lrclib(req =>
+        {
+            hosts.Add(req.RequestUri!.Host);
+            return req.RequestUri.Host == "lrclib.net" ? Json("oops", HttpStatusCode.InternalServerError) : Json("[]");
+        });
+        var config = WithServer("");
+        using var lyrics = new LyricsService(config, NullLogger<LyricsService>.Instance, handler, () => 0);
+        Assert.Equal("error", (await Ask(lyrics, Track("Song", "Artist"))).Status);
+        SetServer(config, "https://lyrics.example.com");
+        Assert.Equal("notfound", (await Ask(lyrics, Track("Song", "Artist"))).Status);
+        Assert.Equal(["lrclib.net", "lyrics.example.com"], hosts);
+        SetServer(config, ""); // and its pause still stands when it is chosen again
+        Assert.Equal("error", (await Ask(lyrics, Track("Another", "Artist"))).Status);
+        Assert.Equal(2, hosts.Count);
+    }
+
+    [Fact]
+    public async Task ServersThatDifferInTheCaseOfTheirPathKeepTheirAnswersApart()
+    {
+        var lrclib = new Lrclib(_ => Json("[]"));
+        var config = WithServer("https://lyrics.example.com/A");
+        using var lyrics = new LyricsService(config, NullLogger<LyricsService>.Instance, lrclib);
+        await Ask(lyrics, Track("Song", "Artist"));
+        SetServer(config, "https://lyrics.example.com/a");
+        await Ask(lyrics, Track("Song", "Artist"));
+        Assert.Equal(["/A/api/search", "/a/api/search"], lrclib.Asked.Select(a => a.Split('?')[0]));
+    }
+
+    [Fact]
+    public async Task AnAddressThatIsTooLongIsNotCutIntoAUsableOne()
+    {
+        var lrclib = new Lrclib(_ => Json("[]"));
+        using var lyrics = new LyricsService(WithServer("https://lyrics.example.com/".PadRight(300, 'a') + "?x=1"), NullLogger<LyricsService>.Instance, lrclib);
+        Assert.Equal("error", (await Ask(lyrics, Track("Song", "Artist"))).Status);
+        Assert.Empty(lrclib.Asked);
+    }
+
+    [Fact]
+    public async Task AServerChangedDuringALookupGetsNoFurtherRequest()
+    {
+        var hosts = new List<string>();
+        ConfigStore config = WithServer("https://old.example.com");
+        var handler = new Lrclib(req =>
+        {
+            hosts.Add(req.RequestUri!.Host);
+            SetServer(config, "https://new.example.com");
+            return Json("{}", HttpStatusCode.NotFound); // the exact lookup: a search would follow
+        });
+        using var lyrics = new LyricsService(config, NullLogger<LyricsService>.Instance, handler);
+        await Ask(lyrics, Track("Song", "Artist", "Album"));
+        Assert.Equal(["old.example.com"], hosts);
+    }
+
     [Fact]
     public void InstrumentalTracksCountAsFound()
     {

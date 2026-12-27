@@ -21,6 +21,11 @@ public sealed class ControlDeckCommandTests
             Writes.Add($"route:{application}:{deviceId}");
             return 1;
         }
+        public int? RouteStreams(IReadOnlyCollection<(string Id, int Pid)> streams, string deviceId, CancellationToken ct)
+        {
+            Writes.Add($"streams:{string.Join(',', streams.Select(s => $"{s.Id}/{s.Pid}"))}:{deviceId}");
+            return streams.Count;
+        }
         public bool Device(string id,int? volume,bool? muted,int? channel=null)
         {
             Writes.Add("device:"+id);
@@ -125,7 +130,22 @@ public sealed class ControlDeckCommandTests
         Assert.False((await Route("phone-a", null)).Ok);
         Assert.Empty(f.Native.Writes);
         Assert.True((await Route("phone-a", "audio/mixer")).Ok);
-        Assert.Equal(["route:browser-bin:headset"], f.Native.Writes);
+        Assert.Equal(["streams:stream/42:headset"], f.Native.Writes); // the row's own stream, not every one named browser-bin
+    }
+
+    [Fact]
+    public async Task AMixerRowMovesItsOwnStreams_NotAnotherAppWithTheSameProcessName()
+    {
+        using var f = new Fixture(configFields: """
+            ,"pages":[{"id":"audio","enabled":true,"widgets":[
+              {"id":"mixer","type":"audio-mixer","options":{"routeOutput":true}}]}]
+            """);
+        f.Native.Sessions = [
+            new("desk", "Mixing desk", 20, "speaker", 40, false, 0, "python3"),
+            new("desk-2", "Mixing desk", 22, "speaker", 40, false, 0, "python3", Active: false),
+            new("game", "Game server", 21, "speaker", 40, false, 0, "python3")];
+        Assert.True((await f.Deck.Act("route-application", "application:mixing desk", null, null, null, null, default, "headset", "audio/mixer")).Ok);
+        Assert.Equal(["streams:desk/20,desk-2/22:headset"], f.Native.Writes);
     }
 
     [Fact]
@@ -166,9 +186,11 @@ public sealed class ControlDeckCommandTests
         Assert.False((await Route("application:browser", "mic")).Ok);
         Assert.False((await Route("application:browser", "unplugged")).Ok);
         Assert.False((await Route("application:browser", null)).Ok);
-        f.Native.Sessions[0] = f.Native.Sessions[0] with { ProcessName = new string('x', 257) };
-        Assert.False((await Route("application:browser", "headset")).Ok);
         Assert.Empty(f.Native.Writes);
+        // the row goes by its streams' ids and processes, never by a name: a process name of any length is not passed on
+        f.Native.Sessions[0] = f.Native.Sessions[0] with { ProcessName = new string('x', 257) };
+        Assert.True((await Route("application:browser", "headset")).Ok);
+        Assert.Equal(["streams:stream/42:headset"], f.Native.Writes);
     }
 
     private static AgentConfig Pages(string widgets, bool enabled = true) => System.Text.Json.JsonSerializer.Deserialize<AgentConfig>(

@@ -19,6 +19,22 @@ public sealed record MediaSnapshot(string App, string Title, string Artist, stri
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool PosKnown { get; init; }
 
+    /// <summary>The player is only shown: the buttons of Now playing do not reach it (Kodi, #1278). Left out of the answer otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ReadOnly { get; init; }
+
+    /// <summary>Known to be a film, an episode or a channel: its title is never looked up as a song's. Not sent to the phone.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool NotMusic { get; init; }
+
+    /// <summary><see cref="Album"/> is the radio station's name, shown in its place. Not sent to the phone.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AlbumIsStation { get; init; }
+
+    /// <summary>What may be looked up as a song: null for what is none, and never a station's name.</summary>
+    internal static MediaSnapshot? AsSong(MediaSnapshot? shown) =>
+        shown is null or { App: "Internet Radio" } or { NotMusic: true } ? null : shown.AlbumIsStation ? shown with { Album = "" } : shown;
+
     /// <summary>How many players have a media session now, and which of them this is (Now playing swipes between them).</summary>
     public int Players { get; init; }
     public int PlayerIndex { get; init; }

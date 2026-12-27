@@ -12,13 +12,18 @@ public sealed record PushItem(JsonElement Data, long At, long? ExpiresAt)
 /// <param name="Kind">notify | goto | back | refresh | reload | approval | approval-done | push</param>
 public sealed record PanelEvent(long Seq, string Kind, JsonElement? Data, long At)
 {
+    /// <summary>The device ids a rule's "Run on" names (#1800), whatever the event's kind; null = every phone. Kept beside
+    /// the data and never sent: a webhook's notification is free-form JSON, and nothing in it may choose the phones.</summary>
+    internal IReadOnlyList<string>? Phones { get; init; }
+
     /// <summary>
     /// Whether the phone that sent <paramref name="device"/> (X-PhoneBox-Device) gets this event. A page switch can name
     /// the phones it is for (Open on phone in the settings, #1320); every other event, and a switch without that list,
-    /// goes to every phone.
+    /// goes to every phone. <see cref="Phones"/> narrows any event of a rule.
     /// </summary>
     public bool Reaches(string? device)
     {
+        if (Phones is { } only && (string.IsNullOrEmpty(device) || !only.Contains(device, StringComparer.Ordinal))) return false;
         if (Kind != "goto" || Data is not { ValueKind: JsonValueKind.Object } d
             || !d.TryGetProperty("devices", out var ids) || ids.ValueKind != JsonValueKind.Array) return true;
         if (string.IsNullOrEmpty(device)) return false;
@@ -228,18 +233,19 @@ public sealed partial class PushStore : IDisposable
     /// <summary>Raised after an event is queued, so live streams can deliver it right away.</summary>
     public event Action? Emitted;
 
-    public PanelEvent Emit(string kind, JsonElement? data = null)
+    /// <param name="phones">Only for these device ids (a rule's "Run on"); null = every phone.</param>
+    public PanelEvent Emit(string kind, JsonElement? data = null, IReadOnlyList<string>? phones = null)
     {
-        var e = Enqueue(kind, data);
+        var e = Enqueue(kind, data, phones);
         Emitted?.Invoke();
         return e;
     }
 
-    private PanelEvent Enqueue(string kind, JsonElement? data = null)
+    private PanelEvent Enqueue(string kind, JsonElement? data = null, IReadOnlyList<string>? phones = null)
     {
         lock (_evLock)
         {
-            var e = new PanelEvent(++_seq, kind, data?.Clone(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            var e = new PanelEvent(++_seq, kind, data?.Clone(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) { Phones = phones };
             _events.AddLast(e);
             while (_events.Count > MaxEvents)
             {

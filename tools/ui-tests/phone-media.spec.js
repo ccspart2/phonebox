@@ -87,6 +87,29 @@ test('a song playing on the computer wins over the phone\'s', async ({ page }) =
   await expect(page.locator('.m-title').first()).toHaveText('Mac song');
 });
 
+test('a player that is only shown (Kodi) has its buttons off, and they come back with the next one', async ({ page }) => {
+  await open(page);
+  await frame(page, mac({ app: 'Kodi', title: 'Film', artist: '', album: '2019', canSeek: false, readOnly: true }));
+  await expect(page.locator('.m-title').first()).toHaveText('Film');
+  await expect(page.locator('.m-artist').first()).toHaveText('2019');
+  for (const name of ['prev', 'playpause', 'next']) await expect(page.locator(`[data-media="${name}"]`).first()).toBeDisabled();
+  await frame(page, mac());
+  for (const name of ['prev', 'playpause', 'next']) await expect(page.locator(`[data-media="${name}"]`).first()).toBeEnabled();
+});
+
+test('a player elsewhere has no volume here: the row that follows the player is off for it', async ({ page }) => {
+  await open(page, null, [{ ...PAGES[0], widgets: [{ ...PAGES[0].widgets[0], options: { volume: true } }] }]);
+  const send = (media) => page.evaluate(async (m) => {
+    const main = await import('/panel/main.js');
+    main.applyState({ ts: Date.now() + 1e12 + (window.__n = (window.__n || 0) + 1), evSeq: 0, media: m, audio: { volume: 30, muted: false, canControl: true } });
+  }, media);
+  await send(mac({ app: 'Kodi', title: 'Film', readOnly: true }));
+  await expect(page.locator('.volr').first()).toBeDisabled();
+  await expect(page.locator('.mute').first()).toBeDisabled();
+  await send(mac());
+  await expect(page.locator('.volr').first()).toBeEnabled();
+});
+
 test('a paused song on the computer gives way to the phone\'s playing one, and when the phone pauses too the phone stays shown', async ({ page }) => {
   await open(page, song());
   await frame(page, mac({ playing: false }));
@@ -363,6 +386,20 @@ test('offline with nothing on the phone the media card still says the computer i
   await open(page, null);
   await page.evaluate(async () => { (await import('/panel/main.js')).setOnline(false); });
   await expect(page.locator('.offline-msg').first()).toBeVisible();
+});
+
+test('the message has a button that opens the connection screen, in the app only (#988)', async ({ page }) => {
+  await computerOff(page);
+  await open(page, null);
+  await page.evaluate(async () => { (await import('/panel/main.js')).setOnline(false); });
+  await expect(page.locator('.offline-msg [data-wifi]')).toHaveCount(0); // this app version has no such screen
+  await page.addInitScript(() => { window.__conn = 0; Object.assign(window.Android, { connectionSettings: () => { window.__conn++; } }); });
+  await page.reload();
+  await page.evaluate(async () => { (await import('/panel/main.js')).setOnline(false); });
+  await expect(page.locator('.offline-msg [data-wifi]').first()).toBeVisible();
+  await expect(page.locator('.offline-msg [data-wifi]').first()).toHaveText('Wi-Fi');
+  await page.locator('.offline-msg [data-wifi]').first().dispatchEvent('click'); // the clock stands still here, so a real click never finds it at rest
+  expect(await page.evaluate(() => window.__conn)).toBe(1);
 });
 
 test('the phone\'s volume is read from the bridge at most every few seconds, and again after the panel changes it', async ({ page }) => {

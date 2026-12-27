@@ -169,13 +169,19 @@ test('HA voice keeps a long 1x1 response inside the card', async ({ page }) => {
   await stubConversation(page, { reply: 'A very long Home Assistant response. '.repeat(20) });
 
   await page.locator('.dc-mic').click();
-  await expect(page.locator('.w.ha-voice .dc-text')).not.toBeEmpty();
-  await expect(page.locator('.w.ha-voice .dc-text')).toBeVisible(); // measured once it is laid out, not while it swaps in
-
-  const box = await page.locator('.w.ha-voice').boundingBox();
-  const text = await page.locator('.w.ha-voice .dc-text').boundingBox();
-  expect(box).not.toBeNull();
-  expect(text).not.toBeNull();
+  // Both boxes in one step, while the answer is shown: the widget clears it 6 s after it came, and a slow runner can
+  // get past that between two separate reads (the text is then display: none and has no box).
+  const handle = await page.waitForFunction(() => {
+    const card = document.querySelector('.w.ha-voice');
+    const said = card?.querySelector('.dc-text');
+    // shown as toBeVisible means it: text, a box with a size, and not hidden by style
+    if (!said || !said.textContent || !said.getClientRects().length || getComputedStyle(said).visibility !== 'visible') return null;
+    const rect = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+    const text = rect(said);
+    if (!(text.width > 0 && text.height > 0)) return null;
+    return { box: rect(card), text };
+  });
+  const { box, text } = await handle.jsonValue();
   expect(text.x).toBeGreaterThanOrEqual(box.x);
   expect(text.y).toBeGreaterThanOrEqual(box.y);
   expect(text.x + text.width).toBeLessThanOrEqual(box.x + box.width);

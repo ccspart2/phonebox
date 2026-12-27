@@ -99,18 +99,18 @@ test("a page's photo background keeps its size on an engine without inset", asyn
 
 test('the corner badges keep their mirrored place in a right-to-left language', async ({ page }) => {
   await show(page, { pages: [{ id: 'p', title: 'P', enabled: true, widgets: [{ id: 'm', type: 'media', x: 0, y: 0, w: 8, h: 6, options: {} }] }] });
-  await page.evaluate(() => { document.documentElement.dir = 'rtl'; });
   const swap = page.locator('.m-swap').first();
-  await swap.evaluate((el) => { el.hidden = false; });
-  const side = async () => swap.evaluate((el) => {
+  // in one step: the widget hides the switch again when it draws, once a second
+  const side = (dir) => swap.evaluate((el, dir) => {
+    document.documentElement.dir = dir;
+    el.hidden = false;
     const w = el.closest('.w').getBoundingClientRect(), b = el.getBoundingClientRect();
     return { fromLeft: Math.round(b.left - w.left), fromRight: Math.round(w.right - b.right), direction: getComputedStyle(el).direction };
-  });
-  const rtl = await side();
+  }, dir);
+  const rtl = await side('rtl');
   expect(rtl.direction).toBe('rtl');
   expect(rtl.fromLeft).toBeLessThan(rtl.fromRight);
-  await page.evaluate(() => { document.documentElement.dir = 'ltr'; });
-  const ltr = await side();
+  const ltr = await side('ltr');
   expect(ltr.fromRight).toBeLessThan(ltr.fromLeft);
   // the dots of the Discord call buttons and bar are placed the same way
   const dots = await page.evaluate(() => {

@@ -85,7 +85,14 @@ public sealed record DeckAudio(bool Available, string? Error, IReadOnlyList<Deck
     [System.Text.Json.Serialization.JsonIgnore] public bool Complete { get; init; } = true;
 }
 public sealed record DeckMedia(string Id, string Name, string Title, bool Playing, long Position, long Duration,
-    bool CanSeek, bool CanShuffle, bool CanRepeat, bool Shuffle, string Repeat);
+    bool CanSeek, bool CanShuffle, bool CanRepeat, bool Shuffle, string Repeat)
+{
+    /// <summary>
+    /// The app counts for Now playing (Settings › Now playing, #1826). A Media remote with no player chosen follows only
+    /// the ones that do; one chosen by name is used whatever this says.
+    /// </summary>
+    public bool Counts { get; init; } = true;
+}
 public sealed record DeckMonitor(string Id, string Name, int? Brightness, int Width, int Height, int Hz);
 /// <summary>A control's answer. <see cref="Mics"/> and <see cref="Camera"/> are set only by "mics-camera-off" (and
 /// <see cref="Mics"/> by "mics-on"), so the phone can say in its own language what happened to each.</summary>
@@ -114,6 +121,8 @@ internal interface IDeckNative : IDisposable
     /// <summary>Moves an application's streams to an output: how many streams it has (0 when it plays nothing), or null
     /// when the output is unknown, a move failed or the request was cancelled before the next move.</summary>
     int? RouteApplication(string application, string deviceId, CancellationToken ct = default) => null;
+    /// <summary>Moves exactly these streams (an Application mixer row's) to an output; as <see cref="RouteApplication"/>.</summary>
+    int? RouteStreams(IReadOnlyCollection<(string Id, int Pid)> streams, string deviceId, CancellationToken ct = default) => null;
     /// <summary>A phone is about to show the audio: a backend that meters on demand (parec on Linux) starts its meters
     /// for a few seconds. Windows reads the levels from Core Audio on every listing.</summary>
     void WantLevels() { }
@@ -159,6 +168,41 @@ internal interface IDeckNative : IDisposable
     Task<string?> ListenUnavailableReasonAsync(CancellationToken ct) => Task.FromResult(ListenUnavailableReason());
     /// <summary>Clears any cached default-output probe after the default sink is switched (e.g. Linux silence sink).</summary>
     void InvalidateListenTarget() { }
+}
+
+/// <summary>
+/// The loop of a Listen capture: hands on what the capture queued, and a packet without data every half second of silence
+/// so the phone knows the stream is alive. It ends when the capture stopped by itself (its output was unplugged or
+/// disabled) or the output it captures is no longer the one asked for (the default output changed): a stream that went
+/// on would send only silence, for ever. The phone then shows Listen stopped, and a tap starts it on the output of now.
+/// </summary>
+internal static class ListenPump
+{
+    public static async IAsyncEnumerable<DeckAudioPacket> Run(System.Threading.Channels.ChannelReader<DeckAudioPacket> queue,
+        DeckAudioPacket alive, Task stopped, Func<bool> outputMoved,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct, int checkMs = 1000)
+    {
+        var last = Environment.TickCount64;
+        var checkedAt = last;
+        while (!ct.IsCancellationRequested)
+        {
+            while (queue.TryRead(out var packet)) { last = Environment.TickCount64; yield return packet; }
+            if (stopped.IsCompleted)
+            {
+                // what it captured before it stopped is sent first, the last packet too: it may have come after the read above
+                while (queue.TryRead(out var packet)) yield return packet;
+                yield break;
+            }
+            var now = Environment.TickCount64;
+            if (now - checkedAt >= checkMs)
+            {
+                checkedAt = now;
+                if (outputMoved()) yield break;
+            }
+            if (now - last > 500) { last = now; yield return alive; }
+            await Task.Delay(30, ct);
+        }
+    }
 }
 
 internal static class ListenStartup

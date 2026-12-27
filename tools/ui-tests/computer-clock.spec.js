@@ -7,7 +7,7 @@ async function open(page, { skew = 0, offset = -420, zone = false, night = { ena
   await page.clock.install({ time: new Date(at) });
   await page.addInitScript(({ skew, offset, zone, night }) => {
     window.__demoClockSkew = skew;
-    if (offset !== null) window.__demoUtcOffset = offset;
+    window.__demoUtcOffset = offset;
     localStorage.setItem('pb-demo-config', JSON.stringify({
       display: { computerTimeZone: zone, showSeconds: false, idleReturnSec: 0 }, night, rules: [], shortcuts: [],
       pages: [{ id: 'p', title: 'P', widgets: [

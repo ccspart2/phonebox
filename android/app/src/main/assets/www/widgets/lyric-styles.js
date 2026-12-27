@@ -6,7 +6,19 @@
 // Copyright (c) 2026 VedSoni-dev. Rebuilt for this panel: plain DOM instead of React, container units instead of the
 // viewport's, colours as r, g, b triplets (so no colour-mix()) and system fonts only.
 
-export const LOOKS = ['thread', 'sing', 'neon', 'scroll'];
+export const LOOKS = ['thread', 'sing', 'poster', 'flash', 'neon', 'vinyl', 'scroll'];
+
+/** A small seeded random, so a line's tilts and colours stay put whenever it is drawn. */
+function rnd(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const hashStr = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return x >>> 0; };
 
 const hexRgb = (hex) => { const n = parseInt(String(hex).slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const lum = (hex) => { const [r, g, b] = hexRgb(hex); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
@@ -44,6 +56,10 @@ export function createStage(look, env) {
   const stOf = (g) => (sung - 1 > g.last ? 'past' : sung - 1 >= g.first ? 'now' : 'next');
   /** The word being sung fills with light over the time it is sung: a CSS animation started part-way in. */
   const markNow = (el) => { if (fill) { el.style.setProperty('--dur', fill.dur + 'ms'); el.style.setProperty('--el', fill.el + 'ms'); } };
+  const introGroups = () => { const t = env.title(); return t ? t.split(/\s+/).map((w, k) => ({ text: w, first: k, last: k })) : []; };
+  const nowGroup = (gs) => { let k = -1; gs.forEach((g, i) => { if (sung - 1 >= g.first) k = i; }); return k; };
+  const joinWords = (gs) => gs.map((g, i) => g.text + (i < gs.length - 1 && !g.glue ? ' ' : '')).join('');
+  const setVars = (el, vars) => { for (const k in vars) el.style.setProperty(k, vars[k]); };
   /** The words of a line as spans with their state: sung, being sung, still to come. */
   const words = (gs, cls) => {
     const frag = document.createDocumentFragment();
@@ -115,6 +131,78 @@ export function createStage(look, env) {
       if (lines[index].text) cur.append(words(groupsOf(index), 'sw')); else cur.append(dots());
       return h('div', 'sg', h('p', 'sg-prev', prev ? prev.text : ''), cur, h('p', 'sg-next', next ? next.text : ''));
     },
+    // ---- Poster: the line set in big condensed type, every row filling the width, words inking in
+    poster() {
+      const intro = index < 0;
+      const gs = intro ? introGroups() : groupsOf(index);
+      const total = gs.reduce((a, g) => a + g.text.length + 1, 0);
+      const n = Math.min(6, Math.max(1, Math.round(total / 9))), target = total / n;
+      const rows = []; let row = [], len = 0;
+      for (const g of gs) {
+        if (row.length && len + g.text.length > target * 1.3 && rows.length < 5) { rows.push(row); row = []; len = 0; }
+        row.push(g); len += g.text.length + 1;
+      }
+      if (row.length) rows.push(row);
+      const c = env.colours();
+      const measure = h('div', 'po-measure', ...rows.map((r) => h('span', '', joinWords(r))));
+      measure.setAttribute('aria-hidden', 'true');
+      const box = h('div', 'po', measure, h('div', 'po-tag', h('span', '', env.artist()), h('span', '', env.title())));
+      const holder = h('div', 'po-rows');
+      if (!intro && lines[index] && !lines[index].text) {
+        const gap = h('p', 'po-row gap', '\u266a'); gap.style.fontSize = '160px'; holder.append(gap);
+      } else rows.forEach((r, ri) => {
+        const ink = ri % 2 ? c[(ri >> 1) % c.length] || '#fff' : '#fff';
+        const p = h('p', 'po-row');
+        setVars(p, { '--ink': ink, '--ink-rgb': hexRgb(ink).join(', ') });
+        p.style.fontSize = '60px';
+        if (intro) p.append(h('span', 'pw past', joinWords(r))); else p.append(words(r, 'pw'));
+        holder.append(p);
+      });
+      box.append(holder);
+      // sized once it is on screen: every row as large as the width allows
+      extra = () => {
+        const host = root.getBoundingClientRect();
+        if (!host.width) return;
+        const tag = box.querySelector('.po-tag').offsetHeight || 20;
+        const W = Math.min(host.width * 0.92, 1100), H = (host.height - tag) * 0.86;
+        const ms = [...measure.children].map((s) => s.getBoundingClientRect().width || 1);
+        let fs = ms.map((w) => (100 * W) / w);
+        const lh = root.classList.contains('cx') ? 1.42 : 0.9; // the row height as a share of its type size (looser for scripts with marks)
+        const sum = fs.reduce((a, f) => a + f * lh, 0);
+        if (sum > H) fs = fs.map((f) => (f * H) / sum);
+        [...holder.children].forEach((p, i) => { if (fs[i]) p.style.fontSize = Math.min(fs[i], H * 0.62) + 'px'; });
+        holder.classList.add('fit');
+      };
+      return box;
+    },
+    // ---- Flash: one word at a time, filling the box
+    flash() {
+      const gs = groupsOf(index);
+      const k = nowGroup(gs);
+      const cur = index >= 0 ? lines[index] : null;
+      const word = index < 0 ? env.title() : !cur || !cur.text ? '' : k >= 0 ? gs[k].text : '';
+      let prev = '';
+      if (k > 0) prev = gs[k - 1].text;
+      else { const pl = textLine(index - 1, -1); if (pl) { const pg = env.wordsOf(lines.indexOf(pl)); prev = pg.length ? pg[pg.length - 1].text : ''; } }
+      const seed = hashStr(`${index}:${k}`), r = rnd(seed), c = env.colours();
+      const color = ['#fff', c[0], '#fff', c[1] || c[0], c[2] || '#fff'][seed % 5];
+      const box = h('div', 'fl');
+      if (prev) {
+        const g = h('span', 'fl-ghost', prev);
+        g.style.setProperty('--len', String(Math.max(3, Array.from(prev).length)));
+        box.append(g);
+      }
+      if (word) {
+        const w = h('span', 'fl-word', h('span', '', word));
+        setVars(w, { '--len': String(Math.max(3, Array.from(word).length)), '--rot': (r() * 8 - 4).toFixed(1) + 'deg', '--fc-rgb': hexRgb(color).join(', ') });
+        w.style.color = color;
+        box.append(w);
+      } else box.append(dots());
+      const line = h('p', 'fl-line');
+      if (index < 0) line.append(env.artist()); else if (cur && cur.text) line.append(words(gs, 'fw'));
+      box.append(line);
+      return box;
+    },
     // ---- Neon: the line as glass tubes that buzz on word by word
     neon() {
       const c = env.colours();
@@ -129,6 +217,38 @@ export function createStage(look, env) {
       box.style.setProperty('--nc-rgb', hexRgb(nc).join(', '));
       box.style.setProperty('--nc-lit', 'rgb(' + mix(nc, '#ffffff', 0.22) + ')');
       return box;
+    },
+    // ---- Vinyl: the record turning, its label the cover, the words beside it
+    vinyl() {
+      if (!shell.vinyl) {
+        const ring = `${env.title()} \u00b7 ${env.artist()} \u00b7 `.toLocaleUpperCase(document.documentElement.lang || undefined);
+        const art = env.art();
+        const NS = 'http://www.w3.org/2000/svg', XLINK = 'http://www.w3.org/1999/xlink';
+        const svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('class', 'vy-ring'); svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('aria-hidden', 'true');
+        const defs = document.createElementNS(NS, 'defs');
+        const path = document.createElementNS(NS, 'path');
+        path.setAttribute('id', 'vy-path'); path.setAttribute('d', 'M50,50 m-21.5,0 a21.5,21.5 0 1,1 43,0 a21.5,21.5 0 1,1 -43,0');
+        defs.append(path);
+        const text = document.createElementNS(NS, 'text');
+        const tp = document.createElementNS(NS, 'textPath');
+        tp.setAttribute('href', '#vy-path'); tp.setAttributeNS(XLINK, 'xlink:href', '#vy-path'); // the second for an older web view
+        tp.setAttribute('textLength', '134'); tp.setAttribute('lengthAdjust', 'spacing');
+        tp.textContent = ring.repeat(Math.max(1, Math.round(60 / ring.length)));
+        text.append(tp); svg.append(defs, text);
+        const label = h('div', 'vy-label', h('i'));
+        if (art) label.style.backgroundImage = `url("${art}")`;
+        const rec = h('div', 'vy-rec', h('div', 'vy-disc', svg, label), h('div', 'vy-sheen'), h('div', 'vy-arm', h('i')));
+        const wordsEl = h('div', 'vy-words');
+        shell.vinyl = { rec, wordsEl, root: h('div', 'vy', rec, wordsEl) };
+      }
+      const V = shell.vinyl;
+      const cur = index >= 0 ? lines[index] : null;
+      const prev = textLine(index - 1, -1), next = textLine(index + 1, 1);
+      const cw = h('p', 'vy-cur');
+      if (index < 0) cw.append(h('span', 'vw past', env.title())); else if (cur && cur.text) cw.append(words(groupsOf(index), 'vw')); else cw.append(dots());
+      V.wordsEl.replaceChildren(h('p', 'vy-prev', prev ? prev.text : ''), cw, h('p', 'vy-next', index < 0 ? env.artist() : next ? next.text : ''));
+      return V.root;
     },
     // ---- Scroll: the whole song, gliding so the line being sung sits in focus
     scroll() {
@@ -189,6 +309,7 @@ export function createStage(look, env) {
     setSung(n, f, again) {
       if (n === sung && !again) return;
       sung = n; fill = f || null;
+      if (look === 'flash') { this.build(index, n, f); return; } // one word at a time: a new word is a new drawing
       for (const s of spans) {
         const st = stOf(s.g);
         if (st === 'now') markNow(s.el); // the vars first, then the class that starts the animation
@@ -202,7 +323,7 @@ export function createStage(look, env) {
       seekable = on;
       markSeekable();
     },
-    /** The box changed size: Scroll finds its line again. */
+    /** The box changed size: Poster sets its rows again, Scroll finds its line again. */
     resize() { if (extra) extra(); },
   };
 }

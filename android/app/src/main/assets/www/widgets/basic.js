@@ -1,10 +1,11 @@
-import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, loadConfig, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic, wallNow, clockNow } from '../main.js';
+import { $, dayReady, dayTime, dayToday, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, providerLogo, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, linkGitHubPullRequest, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushIsOn, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, loadConfig, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic, wallNow, clockNow, noteColour, noteTellers, notesChanged, markNotesRead, nightOn, dimmed, setText, boxOf } from '../main.js';
 import { W } from '../registry.js';
+import { weatherCity } from '../main.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers } from './controls.js';
 import { lyricAt, lyricKeyOf, createLyricFetcher } from './lyrics.js';
 import { parseWidgets } from './stack.js';
-import { every, emptyHider } from './helpers.js';
+import { every, emptyHider, wholeTitle } from './helpers.js';
 import { accountChip, accountSummary, accountTitle, filterAccounts, markAccount } from './accounts.js';
 import { fitQuotaCards, quotaBars, watchQuotaCards } from './quota-bars.js';
 import { fitSessionTiles, watchSessionTiles } from './sessions-fill.js';
@@ -20,7 +21,7 @@ function bindProcessLink(box, sortTarget) {
   });
 }
 
-function bindCpuDetails(box) {
+export function bindCpuDetails(box) {
   box.style.cursor = 'zoom-in';
   box.title = tp('Double-click for CPU hardware details');
   box.addEventListener('dblclick', (event) => {
@@ -156,6 +157,9 @@ function fitClockStatus(status) {
   }
 }
 
+/** A text in its own direction (a <bdi>), replaced only when it is another one. */
+const setBdi = (el, text) => { if (el.firstChild?.nodeName !== 'BDI') el.replaceChildren(h('bdi', null, text)); else setText(el.firstChild, text); };
+
 W.clock = {
   bare: true, needs: ['tick', 'state', 'weather', 'quotas', 'work'],
   create(box, { o }) {
@@ -184,7 +188,7 @@ W.clock = {
     let statusWidth = 0;
     const refit = () => {
       fit();
-      if (status && box.clientWidth !== statusWidth) { statusWidth = box.clientWidth; renderStatus(status, o); }
+      if (status && box.clientWidth !== statusWidth) { statusWidth = box.clientWidth; status.pbStatusMark = null; renderStatus(status, o); }
     };
     const watch = (date || wx || status) && typeof ResizeObserver === 'function' ? new ResizeObserver(() => refit()) : null;
     // the parts too: a font that arrives late, the sizes filled in for a WebView without container units (cq-units.js), a
@@ -198,8 +202,8 @@ W.clock = {
         if (kind === 'tick') {
           const now = wallNow();
           const H = now.getHours(), h12 = hour12();
-          hh.textContent = h12 ? String(H % 12 || 12) : pad(H);
-          ap.textContent = h12 ? clockPeriod(now) : '';
+          setText(hh, h12 ? String(H % 12 || 12) : pad(H));
+          setText(ap, h12 ? clockPeriod(now) : '');
           mm.textContent = pad(now.getMinutes());
           ss.textContent = cfg.display?.showSeconds === false ? '' : pad(now.getSeconds());
           // the colon blinks once a second from here, not from a CSS animation: a running animation makes the browser draw a frame
@@ -239,7 +243,7 @@ W.forecast = {
       update() {
         const w = D.weather;
         if (!w?.hourly || !w?.daily) { row.replaceChildren(h('div', 'empty', D.weather === null ? t('w.loading') : t('w.weatherUnavailable'))); return; }
-        box.querySelector('.w-sub').textContent = cfg.weather?.city || '';
+        box.querySelector('.w-sub').textContent = weatherCity();
         const vertical = box.clientHeight > box.clientWidth * 0.9;
         const room = vertical ? box.clientHeight - 30 : box.clientWidth - 16;
         const n = Math.max(3, Math.min(daily ? 7 : 12, Math.floor(room / (vertical ? 30 : 50))));
@@ -326,11 +330,23 @@ function holdDrag(el, { start, move, end, cancel, instant = false }) {
 
 W.media = {
   needs: ['state', 'fast', 'media'], // 'media': the agent reads the players every second while this is on screen
-  create(box, { o, page, w }) {
+  create(box, { o, page, w, attention }) {
+    // In a Smart Stack, marked "only while something plays": ask to be shown, and stay a minute after it stops, so a pause
+    // or the gap between two songs doesn't take the card (and its play button) away.
+    let asking = false, letGo = 0;
+    const askWhile = attention ? (plays) => {
+      if (plays) { clearTimeout(letGo); letGo = 0; if (!asking) attention(asking = true); }
+      else if (asking && !letGo) letGo = setTimeout(() => { letGo = 0; attention(asking = false); }, 60_000);
+    } : () => {};
     box.innerHTML = mediaHtml();
+    for (const [part, text] of [['[data-media=prev]', tp('Previous track')], ['[data-media=playpause]', tp('Play or pause')], ['[data-media=next]', tp('Next track')], ['.mute', t('w.a.mute')], ['.volr', tp('Volume')]])
+      box.querySelector(part).setAttribute('aria-label', text);
+    const wifi = box.querySelector('[data-wifi]');
+    if (wifi) wifi.textContent = t('status.wiFi');
     for (const name of ['aria-label', 'title']) box.querySelector('.m-swap').setAttribute(name, t('w.mediaSwitch'));
     box.classList.toggle('media-centered', o.align === 'center');
     box.classList.toggle('media-artwork-fit', o.artworkFit === 'fit');
+    for (const size of ['large', 'xlarge', 'none']) box.classList.toggle('media-btn-' + size, o.buttonSize === size);
     box.classList.toggle('media-no-volume', o.showVolume === false); // the volume row and its mute button stay out
     const q = (s) => box.querySelector(s);
     const perApp = o.volume === true; // the app's own volume only when this widget opts in (off by default: master volume)
@@ -340,6 +356,7 @@ W.media = {
     const resolved = () => resolveMedia(source, widgetKey);
     const current = () => resolved().media;
     const img = q('.art'), vol = q('.volr');
+    const showTitle = wholeTitle(q('.m-title'), box);
     const sourceIcon = q('.m-source-icon');
     const sourceIcons = {
       YouTube: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="5" fill="#ff0033"/><path d="m10 8 6 4-6 4z" fill="#fff"/></svg>',
@@ -355,7 +372,8 @@ W.media = {
     img.addEventListener('error', () => { img.classList.remove('on'); if (artKey) setArtColor(null); });
     const onPhoneSide = (sw = resolved(), m = sw.media) => !!m?.phone || source === 'phone' || sw.swapPhone;
     const usePhoneVolume = (sw = resolved(), m = sw.media) => onPhoneSide(sw, m) || isSilencingSpeakers();
-    box.querySelectorAll('[data-media]').forEach((btn) => btn.addEventListener('click', async () => {
+    const mediaBtns = [...box.querySelectorAll('[data-media]')];
+    mediaBtns.forEach((btn) => btn.addEventListener('click', async () => {
       haptic();
       const action = btn.dataset.media;
       const sw = resolved(), m = sw.media;
@@ -817,6 +835,7 @@ W.media = {
         const gen = stateGen;
         const a = await api(perApp ? '/media/volume?op=mute' : '/volume?op=mute', 'POST');
         if (stateGen !== gen) return; // a newer state replaced the player this mute was for: its reply is not this widget's
+        if (!a || typeof a !== 'object') return; // done, but the computer could not read it back: the next state frame says
         if (!perApp) D.state.audio = a; // a master mute says nothing about the app's own volume
         else if (a.perApp) D.state.mediaAudio = a;
         else { D.state.mediaAudio = null; D.state.audio = a; } // the app had no session: the endpoint used master
@@ -833,22 +852,26 @@ W.media = {
           if (!m || scrub) return; // while the bar is held it shows the chosen time, not the song's
           if (m.durMs > 0) {
             const pos = mediaPosMs(m);
-            q('.fill').style.width = (pos / m.durMs) * 100 + '%';
-            q('.m-pos').textContent = fmtTime(pos);
+            // to the next whole pixel: four times a second a hair's breadth would lay the page out for nothing to see
+            const px = boxOf(q('.bar'))[0], at = pos / m.durMs, width = +((px ? Math.round(at * px) / px : at) * 100).toFixed(2) + '%';
+            if (q('.fill').style.width !== width) q('.fill').style.width = width;
+            setText(q('.m-pos'), fmtTime(pos));
             if (Math.floor(pos / 1000) !== ariaSec) { ariaSec = Math.floor(pos / 1000); paintAria(pos); } // once a second, not every 250 ms
             paintLyric(m);
           } else if (m.app === 'Internet Radio') {
             const pos = mediaPosMs(m);
             q('.fill').style.width = m.playing ? '100%' : '0';
-            q('.m-pos').textContent = fmtTime(pos);
+            setText(q('.m-pos'), fmtTime(pos));
           }
           return;
         }
+        askWhile(!!m && m.playing === true && !m.idle && (!!m.phone || online !== false));
         if (kind === 'state') stateGen++;
         if (listenParts) deckState().then((data) => listenParts.render(data)).catch(() => {});
         if (lyricEl) { fetchLyrics(m); paintLyric(m); }
         const usePhoneAudio = usePhoneVolume(sw, m);
-        const a = usePhoneAudio ? phoneAudio() : (perApp ? (D.state?.mediaAudio || D.state?.audio) : D.state?.audio); // the row follows the song shown: the app's own volume only when opted in
+        // a player elsewhere (Kodi) has no volume here: the row that follows the player is off, the computer's own row stays
+        const a = usePhoneAudio ? phoneAudio() : perApp && m?.readOnly ? null : (perApp ? (D.state?.mediaAudio || D.state?.audio) : D.state?.audio); // the row follows the song shown: the app's own volume only when opted in
         vol.disabled = (!a || a.canControl === false);
         box.classList.toggle('volume-unavailable', (!a || a.canControl === false));
         q('.mute').disabled = (!a || a.canControl === false);
@@ -858,6 +881,7 @@ W.media = {
           if (!volDragging) { vol.value = a.volume; paintVol(a.volume); }
         } else q('.vol-val').textContent = 'n/a';
         box.classList.toggle('idle', !m || !!m.idle);
+        for (const b of mediaBtns) b.disabled = m?.readOnly === true; // shown only (Kodi): the agent takes no command for it
         // a player that gives no length (Firefox's own MPRIS player on Linux, #932): an empty bar and no times, not a
         // "0:00 / 0:00" that reads as the start of the video; a radio stream keeps its LIVE
         box.classList.toggle('no-length', !!m && !(m.durMs > 0) && m.app !== 'Internet Radio');
@@ -875,7 +899,7 @@ W.media = {
           counter.hidden = true;
           top.style.touchAction = '';
           sourceIcon.replaceChildren();
-          q('.m-title').textContent = t('w.nothingPlaying');
+          showTitle(t('w.nothingPlaying'));
           q('.m-artist').textContent = t('w.pressToResume');
           q('.fill').style.width = '0';
           q('.m-pos').textContent = q('.m-dur').textContent = '0:00';
@@ -890,7 +914,7 @@ W.media = {
         counter.hidden = !canSwitch;
         top.style.touchAction = canSwitch ? 'pan-y' : '';
         sourceIcon.innerHTML = sourceIcons[m.app] || '';
-        q('.m-title').textContent = m.idle ? t('w.nothingPlaying') : (m.title || tp('Unknown track'));
+        showTitle(m.idle ? t('w.nothingPlaying') : (m.title || tp('Unknown track')));
         q('.m-artist').textContent = m.idle ? t('w.pressToResume') : ([m.artist, m.album].filter(Boolean).join(' · ') || '—');
         if (m.app === 'Internet Radio' && !(m.durMs > 0)) {
           q('.fill').style.width = m.playing ? '100%' : '0';
@@ -925,7 +949,7 @@ W.media = {
           else { img.classList.remove('on'); setArtColor(null); }
         }
       },
-      destroy() { artKey = ''; releaseArt(img); dropBar(); dropVol(); endScrub(false); cancelVolumeDrag(); cancelPlayerDrag(false); listenParts?.destroy(); lyricFetcher?.invalidate(); },
+      destroy() { clearTimeout(letGo); artKey = ''; showTitle.stop(); releaseArt(img); dropBar(); dropVol(); endScrub(false); cancelVolumeDrag(); cancelPlayerDrag(false); listenParts?.destroy(); lyricFetcher?.invalidate(); },
     };
   },
 };
@@ -970,28 +994,29 @@ W.stat = {
         if (!s) return;
         const load = m.pct?.(s);
         const [v, u] = ram ? [load == null ? '—' : String(Math.round(load)), tp('%')] : metricText(m, s);
-        val.textContent = v;
-        unit.textContent = u;
-        if (o.metric === 'swap') lbl.textContent = load == null ? tp(m.label) : `${tp(m.label)} (${Math.round(load)}%)`;
-        else if (o.metric === 'disk') { const name = m.title(s); lbl.textContent = name ? `${tp(m.label)} · ${name}` : tp(m.label); }
+        setText(val, v);
+        setText(unit, u);
+        if (o.metric === 'swap') setText(lbl, load == null ? tp(m.label) : `${tp(m.label)} (${Math.round(load)}%)`);
+        else if (['disk', 'diskread', 'diskwrite', 'disktemp'].includes(o.metric)) { const name = m.title(s); setText(lbl, name ? `${tp(m.label)} · ${name}` : tp(m.label)); }
+        else if (o.metric === 'sensor') setText(lbl, m.title(s) || tp(m.label)); // the sensor's own name says it all
         let line = m.sub?.(s);
         if (cpuTile) {
           const name = cpuModel(s.pc?.cpuName);
-          lbl.textContent = name ? `${tp(m.label)} · ${name}` : tp(m.label);
+          setText(lbl, name ? `${tp(m.label)} · ${name}` : tp(m.label));
           line = cpuSensors(s.pc); // without sensors the line stays empty: the name is in the label already
         } else if (gpuTile) {
           const g = s.pc?.gpu;
           const name = g?.name ? shortGpu(g.name).replace(/^GeForce\s+/i, '') : '';
-          lbl.textContent = name ? `${tp(m.label)} · ${name}` : tp(m.label);
+          setText(lbl, name ? `${tp(m.label)} · ${name}` : tp(m.label));
           const sensors = [g?.temp != null ? degText(g.temp) : null, gpuPower(g), gpuFan(g)].filter(Boolean);
           if (g && sensors.length) line = sensors.join(' · ');
           // without any sensor the first line keeps METRICS' fallback, which already names the memory (Apple GPUs)
           const mem = sensors.length ? gpuMem(g) : null;
           const more = [mem ? `${r1(mem.used)}/${Math.round(mem.total)} ${tp('GB')}` : null,
             g?.clock != null ? `${Math.round(g.clock)} MHz` : null].filter(Boolean);
-          sub2.replaceChildren(h('bdi', null, more.join(' · ') || ' '));
+          setBdi(sub2, more.join(' · ') || ' ');
         }
-        sub.replaceChildren(h('bdi', null, line || ' '));
+        setBdi(sub, line || ' ');
         chart(canvas, [{ data: hist[m.hist || o.metric] || (m.hist ? [] : hist.cpu), color: c, max: Math.max(floor, m.max(s)) }]);
       },
     };
@@ -1027,9 +1052,10 @@ W.gauge = {
           ring = next;
         }
         const [v, u] = metricText(m, s);
-        pct.replaceChildren(v, h('small', null, u));
-        if (o.metric === 'disk') { const name = m.title(s); lbl.textContent = name ? `${tp(m.label)} · ${name}` : tp(m.label); }
-        sub.replaceChildren(h('bdi', null, m.sub?.(s) || ''));
+        if (pct.pbText !== v + '|' + u) { pct.pbText = v + '|' + u; pct.replaceChildren(v, h('small', null, u)); if (o.metric === 'sensor') pct.classList.toggle('g-long', (v + u).length > 5); }
+        if (o.metric === 'disk' || o.metric === 'disktemp') { const name = m.title(s); setText(lbl, name ? `${tp(m.label)} · ${name}` : tp(m.label)); }
+        else if (o.metric === 'sensor') setText(lbl, m.title(s) || tp(m.label));
+        setBdi(sub, m.sub?.(s) || '');
       },
     };
   },
@@ -1047,12 +1073,14 @@ W.chart = {
     const single = keys.length === 1 ? metrics[keys[0]] : null;
     const isNet = keys.every((k) => k === 'down' || k === 'up');
     const floor = networkScaleFloor(o.netMinKBps);
+    const hideTitle = o.hideTitle === true;
     const label = single ? metricLabel(single, 'name') : isNet ? tp('Network') : keys.map((k) => metricLabel(metrics[k], 'name')).join(' · ');
     box.style.setProperty('--c', color((single || metrics[keys[0]]).color));
-    const head = h('div', 's-head', h('span', 's-label', label), h('span', 's-name', ''));
+    const head = hideTitle ? null : h('div', 's-head', h('span', 's-label', label), h('span', 's-name', ''));
     const main = h('div', 's-main');
     const canvas = h('canvas');
-    box.append(head, main, canvas);
+    if (head) box.append(head, main, canvas);
+    else box.append(main, canvas);
     if (missing) {
       const message = t('w.chartUnknownMetrics', { metrics: missing });
       const note = h('div', 'chart-missing', message);
@@ -1069,13 +1097,13 @@ W.chart = {
         if (single) {
           const [v, u] = metricText(single, s);
           main.replaceChildren(h('b', null, v), h('small', null, u), h('span', 'chips', single.sub?.(s) ? h('span', 'chip', h('bdi', null, single.sub(s))) : ''));
-          head.lastChild.textContent = single.title?.(s) || '';
+          if (head) head.lastChild.textContent = single.title?.(s) || '';
         } else {
           const white = document.body.dataset.theme === 'white';
           main.replaceChildren(...keys.map((k, i) => {
             const mm = metrics[k];
             const [v, u] = metricText(mm, s);
-            const e = h('span', 'multi', (k === 'down' ? '↓ ' : k === 'up' ? '↑ ' : metricLabel(mm) + ' '), h('b', null, v + ' ' + u));
+            const e = h('span', 'multi', (k === 'down' ? '↓ ' : k === 'up' ? '↑ ' : (k === 'sensor' && mm.title(s) || metricLabel(mm)) + ' '), h('b', null, v + ' ' + u));
             if (white) {
               const dash = whiteChartDash(i);
               const ns = 'http://www.w3.org/2000/svg';
@@ -1095,8 +1123,10 @@ W.chart = {
             }
             return e;
           }));
-          head.lastChild.textContent = isNet && s.ping ? tpv('Ping {ms} · loss {loss}%', { ms: s.ping.ms != null ? Math.round(s.ping.ms) + ' ' + tp('ms') : '—', loss: s.ping.lossPct })
-            : metrics.pcbattery?.sub(s) || '';
+          if (head) {
+            head.lastChild.textContent = isNet && s.ping ? tpv('Ping {ms} · loss {loss}%', { ms: s.ping.ms != null ? Math.round(s.ping.ms) + ' ' + tp('ms') : '—', loss: s.ping.lossPct })
+              : metrics.pcbattery?.sub(s) || '';
+          }
         }
         chart(canvas, keys.map((k) => {
           const m = metrics[k];
@@ -1133,10 +1163,11 @@ W.meters = {
       if (c) e.style.setProperty('--c', c);
       return e;
     };
+    let drawn = '';
     const render = (pc) => {
         if (!pc) return;
         const s = pc.uptimeSec, d = Math.floor(s / 86400), hr = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-        up.textContent = tp('Up ') + (d ? t('time.dH', { d, h: hr }) : hr ? t('time.hMin', { h: hr, m }) : t('time.min', { m }));
+        setText(up, tp('Up ') + (d ? t('time.dH', { d, h: hr }) : hr ? t('time.hMin', { h: hr, m }) : t('time.min', { m })));
         const rows = [meter(tp('RAM'), `${r1(pc.ramUsedGb)} / ${Math.round(pc.ramTotalGb)} ${tp('GB')}`, (pc.ramUsedGb / pc.ramTotalGb) * 100)];
         if (pc.swapTotalGb) rows.push(meter(tp('SWAP'), `${swapGb(pc.swapUsedGb)} / ${swapGb(pc.swapTotalGb)} ${tp('GB')}`, (pc.swapUsedGb / pc.swapTotalGb) * 100, cssVar('--swap')));
         const gpus = gpusOf(D.state);
@@ -1163,7 +1194,8 @@ W.meters = {
         if (gpuMemory) rows.push(meter(`${gpuMemory.label === 'VRAM' ? 'VRAM' : 'GPU'} · ${shortGpu(selected.name)}`,
           `${r1(gpuMemory.used)} / ${Math.round(gpuMemory.total)} ${tp('GB')}`, (gpuMemory.used / gpuMemory.total) * 100, cssVar('--gpu')));
         const disks = h('div', 'disks', ...(pc.disks || []).map((dk) => meter(dk.name === '/' ? tp('DISK') : dk.name, Math.round((dk.usedGb / dk.totalGb) * 100) + '%', (dk.usedGb / dk.totalGb) * 100, '#94a3b8')));
-        list.replaceChildren(...rows, disks);
+        const next = [...rows, disks], mark = next.map((e) => e.outerHTML).join('');
+        if (mark !== drawn) { drawn = mark; list.replaceChildren(...next); }
     };
     return {
       theme() { box.style.setProperty('--c', cssVar('--ram')); },
@@ -1176,6 +1208,7 @@ W.meters = {
 
 // A token count, short: 1.2M, 3.4k.
 const quotaTokens = (n) => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
+const baseProviderId = (id) => String(id || '').split('@')[0];
 
 // The agent's fixed Copilot errors (QuotaMonitor.Copilot.cs); other providers' errors are shown as they come.
 const COPILOT_ERRORS = new Set([
@@ -1194,12 +1227,25 @@ function visibleQuotaLimits(p, hidden) {
   return { ...p, limits, allLimitsHidden: !limits.length };
 }
 
+// A 2×2 card has room for one short name under each ring: 5h, 7d, or the model a window belongs to.
+function shortQuotaLabel(label) {
+  const s = String(label || '');
+  const scoped = /^(.*?) · (.+)$/.exec(s) || /^(.*) \((.+)\)$/.exec(s);
+  if (scoped && /hour|day|weekly|session/i.test(scoped[1])) return scoped[2];
+  const hours = /^(\d+(?:\.\d+)?)[- ]hour(?: session)?$/i.exec(s);
+  if (hours) return hours[1] + 'h';
+  if (/^weekly$/i.test(s)) return '7d';
+  const days = /^(\d+(?:\.\d+)?)-day$/i.exec(s);
+  if (days) return days[1] + 'd';
+  return quotaText(s);
+}
+
 // The card of one provider, shared by the quotas and CodexBar widgets in both layouts: the layout only changes how the
 // cards are placed, not what a card looks like.
-function quotaCard(p, { flex, sessionDetails, showRemaining = false }) {
+function quotaCard(p, { flex, sessionDetails, showRemaining = false, shortLabels = false }) {
   const limits = Array.isArray(p.limits) ? p.limits : [];
-  const st = Q_STYLE[String(p.id || '').split('@')[0]] || { color: '#94a3b8', logo: '●' };
-  const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : ''));
+  const st = Q_STYLE[baseProviderId(p.id)] || { color: '#94a3b8', logo: '●' };
+  const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : '') + (shortLabels ? ' q-short' : ''));
   card.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);
   if (flex) card.style.flex = flex;
   if (p.allLimitsHidden) {
@@ -1207,7 +1253,7 @@ function quotaCard(p, { flex, sessionDetails, showRemaining = false }) {
       h('div', 'q-hidden-note', t('w.quotas.allHidden')));
     return card;
   }
-  card.appendChild(h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),
+  card.appendChild(h('div', 'q-head', h('span', 'q-logo', providerLogo(st)), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),
     p.updatedAt ? h('span', 'q-upd', fmtDur(clockNow() - p.updatedAt) + ' ago') : null));
   const compact = limits.length >= 4;
   const rings = h('div', 'q-rings' + (compact ? ' q-rings-grid' : ''));
@@ -1222,7 +1268,10 @@ function quotaCard(p, { flex, sessionDetails, showRemaining = false }) {
     else if (l.percent >= 80 || l.severity === 'warning') dial.style.setProperty('--qc', 'var(--warn)');
     dial.innerHTML = ringSvg(shownPct, pacePos); // numbers only
     dial.appendChild(h('div', 'q-pct', String(Math.round(shownPct)), h('small', null, '%')));
-    rings.appendChild(h('div', 'q-ring', dial, h('div', 'q-meta', h('div', 'q-label', quotaText(l.label)), p.id === 'codex' || showRemaining ? h('div', 'q-left', tpv('{n}% left', { n: Math.round(remPct) })) : null, h('div', 'q-reset', fmtReset(l.resetsAt, p.id === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || ''),
+    const fullLabel = quotaText(l.label);
+    const label = h('div', 'q-label', shortLabels ? shortQuotaLabel(l.label) : fullLabel);
+    if (shortLabels) { label.setAttribute('role', 'img'); label.setAttribute('aria-label', fullLabel); } // a plain div takes no name
+    rings.appendChild(h('div', 'q-ring', dial, h('div', 'q-meta', label, p.id === 'codex' || showRemaining ? h('div', 'q-left', tpv('{n}% left', { n: Math.round(remPct) })) : null, h('div', 'q-reset', fmtReset(l.resetsAt, baseProviderId(p.id) === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || ''),
       pace ? h('div', 'q-pace ' + pace.cls, pace.text) : null)));
   }
   if (!limits.length) rings.appendChild(h('div', 'q-reset', tp('No data')));
@@ -1237,7 +1286,8 @@ function quotaCard(p, { flex, sessionDetails, showRemaining = false }) {
     if (c.lastInput != null && c.contextWindow) details.append(h('div', 'q-detail q-breakdown', tpv('Last input {n} / {max} context window', { n: quotaTokens(c.lastInput), max: quotaTokens(c.contextWindow) })));
     if (details.childNodes.length) card.append(details);
   }
-  card.append(h('div', 'q-foot', h('span', p.extra?.startsWith('Limit reached') ? 'q-alert' : null, quotaText(p.extra) || ''), p.error ? h('span', 'q-err', p.id === 'copilot' && COPILOT_ERRORS.has(p.error) ? tp(p.error) : p.error) : h('span')));
+  card.append(h('div', 'q-foot', h('span', p.extra?.startsWith('Limit reached') ? 'q-alert' : null, quotaText(p.extra) || ''), p.error ? h('span', 'q-err', baseProviderId(p.id) === 'copilot' && COPILOT_ERRORS.has(p.error) ? tp(p.error) : p.error) : h('span')));
+  if (p.error) card.classList.add('q-card-error');
   return card;
 }
 
@@ -1246,9 +1296,11 @@ W.quotas = {
   /**
    * Creates the AI Quotas widget instance: a grid of rotating cards, or (layout: list) one scrolling list of every card.
    */
-  create(box, { o }) {
+  create(box, { o, w, at }) {
     // "list" puts every card in one scrolling list instead of the rotating grid of cards
     const isList = o.layout === 'list';
+    // A 2×2 tile cannot hold the usual two cards. One card at a time still fits, and a tap turns the page.
+    const compactTile = () => !isList && (at?.w ?? w?.w) <= 2 && (at?.h ?? w?.h) <= 2;
     const grid = h('div', isList ? 'q-list' : 'q-grid', h('div', 'empty', tp('Quota data arrives once the computer is connected.')));
     box.append(grid);
     let last = 0;
@@ -1262,6 +1314,7 @@ W.quotas = {
     };
 
     const getPageSize = () => {
+      if (compactTile()) return 1;
       if (o.pageSize !== undefined && o.pageSize !== null && o.pageSize !== '') {
         const n = Number(o.pageSize);
         return Number.isFinite(n) ? Math.max(0, Math.min(6, Math.floor(n))) : 2;
@@ -1371,7 +1424,7 @@ W.quotas = {
       }
 
       const ps = getPageSize();
-      const needsPaging = isRotateEnabled() && ps > 0 && list.length > ps;
+      const needsPaging = (compactTile() || isRotateEnabled()) && ps > 0 && list.length > ps;
       if (offset >= list.length) offset = 0;
 
       let visible = list;
@@ -1387,12 +1440,19 @@ W.quotas = {
           grid.appendChild(renderOverviewCard(p.overview, needsPaging && ps === 2 ? '1 1 0' : '1.5'));
           continue;
         }
-        grid.appendChild(quotaCard(p, { flex: needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, (p.limits || []).length) + 0.3), sessionDetails: isSessionDetailsEnabled(), showRemaining: isShowRemaining() }));
+        const card = quotaCard(p, { flex: needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, (p.limits || []).length) + 0.3), sessionDetails: isSessionDetailsEnabled(), showRemaining: isShowRemaining(), shortLabels: compactTile() });
+        if (needsPaging && compactTile()) { // the one card lies under the dots
+          card.classList.add('q-paged');
+          card.style.setProperty('--q-dots', String(Math.min(3, list.length)));
+        }
+        grid.appendChild(card);
       }
 
       if (needsPaging) {
         const dots = h('div', 'q-dots');
-        for (let i = 0; i < list.length; i++) {
+        // more than three dots would take the name's place on the smallest tile: a tap there still shows the next one
+        if (compactTile() && list.length > 3) dots.append(h('span', 'q-place', `${offset + 1}/${list.length}`));
+        else for (let i = 0; i < list.length; i++) {
           const dot = h('span', 'q-dot' + (i === offset ? ' active' : ''));
           dot.onclick = (e) => {
             e.stopPropagation();
@@ -1501,7 +1561,16 @@ W.sessions = {
     const sum = h('span', 'w-sum');
     const head = h('div', 'w-head', h('span', 's-label', t('w.sessions')), accountTitle(o), light, sum);
     // Grid (the default): as many sessions side by side as fit; List: one per row, with room for the whole title (#1147)
-    const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : '') + (o.fill ? ' s-fill' : ''), h('div', 'empty', t('sess.waitingData')));
+    // Summary (#1580): how many run, are finished and need input; then by name only the last two
+    const summary = o.layout === 'summary';
+    const list = h('div', 's-list' + (o.layout === 'list' || summary ? ' s-rows' : '') + (o.fill ? ' s-fill' : ''), h('div', 'empty', t('sess.waitingData')));
+    const countCell = (kind, label) => {
+      const n = h('b', null, '–');
+      const cell = h('div', 's-count ' + kind, n, h('span', null, label));
+      return { cell, set: (v) => { n.textContent = String(v); cell.classList.toggle('zero', !v); } };
+    };
+    const counters = summary ? { running: countCell('busy', tp('Running')), finished: countCell('completed', tp('Finished')), waiting: countCell('waiting', tp('Needs input')) } : null;
+    if (summary) box.classList.add('sess-summary');
     // Edition filter, between the headline and the list (Step 3). The agent names the editions
     // it runs in D.work.workbuddy.editions; the bar shows only on a machine with both
     // (a single-edition user sees no new UI, per #1979), judged per frame in update().
@@ -1526,7 +1595,21 @@ W.sessions = {
       for (const b of wbFilter.children) b.setAttribute('aria-pressed', String(b.dataset.edition === edition));
     };
     paintEditions();
-    box.append(head, wbFilter, list);
+    const todayCard = h('div', 'wb-today');
+    // Screen readers get a named region; the card is a status summary, not an interactive control, so no
+    // role=button or tabindex is added (TalkBack reads its text directly). aria-live is left out because
+    // the card is redrawn with every stream frame and TalkBack would keep announcing it.
+    todayCard.setAttribute('role', 'region');
+    todayCard.setAttribute('aria-label', tp('WorkBuddy activity today'));
+    // Thousands are rounded, not spelled out: the agent's real figure is 11334 lines, and five digits in a widget is
+    // a number nobody reads at a glance. A count of lines is never exact in this card's purpose, so 11.3k is the whole
+    // of what it needs to say — unlike the token counts, which use the same shape for the same reason.
+    const shortNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
+    // One figure under its label. The value can be a node (the two line counts share a cell), so it is appended rather
+    // than stringified — a caller passing both additions and deletions is not a caller passing a class name.
+    const todayStat = (label, ...values) => h('div', 'wb-t-item',
+      h('strong', null, ...values), h('span', null, label));
+    box.append(head, wbFilter, todayCard, ...(counters ? [h('div', 's-counts', ...Object.values(counters).map((c) => c.cell))] : []), list);
     watchSessionTiles(list);
     box.style.setProperty('--c', '#d97757');
     // WorkBuddy history fold-out: the time the user was away. Lives on its own path, keeps its own store,
@@ -1699,13 +1782,13 @@ W.sessions = {
     const tokens = (n) => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
     const statusText = (s) => s.status === 'busy' ? t('sess.working') : s.status === 'waiting' ? t('sess.waiting') : s.status === 'shell' ? t('sess.shell') : s.status === 'completed' ? t('sess.completed') : s.status === 'failed' ? t('sess.failed') : s.status === 'stopped' ? t('sess.stopped') : s.status === 'unknown' ? tp('unknown') : s.outcome === 'completed' ? t('sess.completed') : s.outcome === 'failed' ? t('sess.failed') : s.outcome === 'aborted' ? t('sess.aborted') : t('sess.idle');
     // The tool each session comes from: one glyph in the list, a glyph and a name in the details panel.
-    const toolIcon = (tool) => tool === 'copilot' ? '✦' : tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : tool === 'zcode' ? '⬡' : tool === 'minimax-code' ? '✻' : tool === 'commandcode' ? '⌘' : tool === 'hermes' ? '☿' : tool === 'cline' ? '⌬' : tool === 'kiro' ? Q_STYLE.kiro.logo : tool === 'dsh' ? '✦' : '◎';
+    const toolIcon = (tool) => tool === 'copilot' ? '✦' : tool === 'claude' || tool === 'codex' ? providerLogo(Q_STYLE[tool]) : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : tool === 'zcode' ? '⬡' : tool === 'minimax-code' ? '✻' : tool === 'commandcode' ? '⌘' : tool === 'hermes' ? '☿' : tool === 'cline' ? '⌬' : tool === 'kiro' ? Q_STYLE.kiro.logo : tool === 'dsh' ? '✦' : '◎';
     const ageText = (since) => clockNow() - since < 60_000 ? 'just now' : shortDur(clockNow() - since) + ' ago';
     // A session's title is the main label and the project folder goes under it: Claude Code sends it only while
     // Settings › Claude Code › "Show session titles on the phone" is on, OpenCode only while "Show OpenCode session
     // titles" is on, Antigravity only while "Show Antigravity chat titles on the phone" is on, and Hermes only while
     // "Show Hermes session titles" is on; without a title the folder is the label, as before.
-    const titleOf = (s) => s.title || s.project || s.name;
+    const titleOf = (s) => s.title || (s.tool === 'dsh' ? s.name : s.project) || s.name;
     const folderOf = (s) => (s.title ? s.project : '');
     // A Claude Code or Kiro chat's recent steps, last exchange and message list. The agent sends them only when "Show the
     // conversation on the phone" is on (Settings › Claude Code, or Settings › Kiro sessions). Returns the function that
@@ -1719,8 +1802,10 @@ W.sessions = {
       const refreshLabels = () => { for (const [el, st] of labels) el.textContent = stepAge(st); };
       const toolName = (n) => n.startsWith('mcp__') ? n.slice(5).replace(/__/g, ' › ') : n;
       const clip = (text, n) => text.length > n ? text.slice(0, n) + '…' : text;
-      const assistantLabel = () => s.tool === 'kiro' ? 'Kiro' : s.tool === 'opencode' ? 'OpenCode' : 'Claude';
-      const offNote = () => s.tool === 'kiro'
+      const assistantLabel = () => s.tool === 'dsh' ? toolTitle(s.tool) : s.tool === 'kiro' ? 'Kiro' : s.tool === 'opencode' ? 'OpenCode' : 'Claude';
+      const offNote = () => s.tool === 'dsh'
+        ? tp('The conversation is off. Turn on Show DSH sessions and Show the conversation on the phone in Settings › General › DeepSeek Harness.')
+        : s.tool === 'kiro'
         ? tp('The conversation is off. Turn it on in Settings › General › Kiro sessions › Show the conversation on the phone.')
         : s.tool === 'opencode'
           ? tp('The conversation is off. Turn it on in Settings › General › OpenCode › Show the conversation on the phone.')
@@ -1929,7 +2014,7 @@ W.sessions = {
       const dismiss = () => { stopConversation(); stopUsage(); backdrop.remove(); document.removeEventListener('keydown', onKey); if (openDetail && openDetail.dismiss === dismiss) openDetail = null; };
       close.addEventListener('click', dismiss);
       backdrop.addEventListener('click', (e) => { if (e.target === backdrop) dismiss(); });
-      panel.append(h('div', 'session-panel-head', h('span', null, toolIcon(s.tool) + ' ' + toolTitle(s.tool)), close), title);
+      panel.append(h('div', 'session-panel-head', h('span', null, toolIcon(s.tool), ' ', toolTitle(s.tool)), close), title);
       const rows = [
         ['Folder', folderOf(s) || null],
         ['Account', s.account || null],
@@ -1977,7 +2062,7 @@ W.sessions = {
         panel.append(list);
       }
       if (s.tool === 'kiro' && s.credits != null) panel.append(h('p', 'session-note', tp('Credits are for this session; the plan\'s usage is on the AI quotas widget.')));
-      if (s.tool === 'claude' || s.tool === 'kiro' || s.tool === 'opencode') stopConversation = conversationSection(panel, s);
+      if (s.tool === 'claude' || s.tool === 'kiro' || s.tool === 'opencode' || s.tool === 'dsh') stopConversation = conversationSection(panel, s);
       // The OpenCode chat field lives in this panel, only while the switch is on, and always targets THIS
       // session's id (no fallback). The native bridge only; the reply appears in the conversation above on
       // its own poll, so nothing here needs to refresh it.
@@ -2113,6 +2198,31 @@ W.sessions = {
             light.setAttribute('aria-label', tp(verdict === 'red' ? 'Needs attention' : verdict === 'amber' ? 'Work in progress' : 'All clear'));
           }
         }
+        // The day's totals, or nothing at all: null is the agent saying the feature is off, so the card is not drawn
+        // rather than drawn with zeroes (see SessionMonitor.Today). Four figures and the live count, never a fifth for
+        // failures — a WorkBuddy task file has only pending | in_progress | completed, so a failure count would be a
+        // number nothing on disk supports. No name, no folder, no task subject: the agent sends none of those on
+        // purpose, and this card is the one place that would put someone's work on a screen without being asked.
+        const today = D.work?.today || null;
+        if (!today) { if (todayCard.childElementCount) todayCard.replaceChildren(); }
+        else {
+          // the agent reads a bounded number of files per pass; when a pass had more than that,
+          // the "+" says the day kept going — real numbers otherwise, no rounding of its own
+          const cap = (n, more) => more ? n + '+' : String(n);
+          const t0 = today.tasksDone | 0, files = today.files | 0;
+          todayCard.replaceChildren(
+            h('div', 'wb-t-head', h('span', 'wb-t-label', 'WorkBuddy · ' + tp('Today')),
+              // the live count is the one figure that moves with the list under it, so it sits in the head next to the
+              // word "working" rather than in the grid: it is a state, not a total of what the day produced
+              today.live > 0 ? h('span', 'wb-t-live', tpv('{n} working', { n: today.live | 0 })) : null),
+            h('div', 'wb-t-grid',
+              todayStat(tp('Tasks'), cap(t0, today.capped)),
+              todayStat(tp('Files'), cap(files, today.capped)),
+              // added and removed are their own cells, not one "Lines" cell holding two figures: side by side each
+              // keeps its own label and neither can be clipped away to make room for the other on a narrow card
+              todayStat(tp('Added'), h('b', 'add', '+' + shortNum(today.additions))),
+              todayStat(tp('Removed'), h('b', 'del', '−' + shortNum(today.deletions)))));
+        }
         const counts = { waiting: 0, busy: 0, shell: 0, idle: 0 };
         sessions.forEach((s) => (counts[s.status] = (counts[s.status] || 0) + 1));
         // the statuses that mean a turn is over count together as finished; unknown gets its own
@@ -2142,8 +2252,29 @@ W.sessions = {
         const editionOf = (s) => !bothEditions ? 'all'
           : String(s.id || '').startsWith('workbuddy-ai:') ? 'global'
           : s.tool === 'workbuddy' ? 'cn' : 'all';
-        const shown = edition === 'all' ? sorted
+        const inEdition = edition === 'all' ? sorted
           : sorted.filter((s) => editionOf(s) === edition);
+        let shown = inEdition;
+        let emptyText = counters && inEdition.length ? tp('Nothing needs you') : t('w.noAiSessions');
+        if (counters) {
+          // idle is a turn that is over in a session still open (Claude Code, Codex): for its user that is finished
+          // A WorkBuddy or OpenCode session still reads busy while its prompt waits on the phone. A finished turn's card
+          // that only offers a reply is no prompt.
+          // (Codex rows are named after their file, rollout-<time>-<session>.jsonl.)
+          const isOf = (s, a) => !!a.session && (String(s.id).endsWith(':' + a.session) || (s.tool === 'codex' && String(s.id).endsWith('-' + a.session + '.jsonl')));
+          const asks = (s) => approvals.some((a) => a.reply !== true && isOf(s, a));
+          const all = inEdition.map((s) => (s.status !== 'waiting' && asks(s) ? { ...s, status: 'waiting' } : s));
+          // WorkBuddy's question cards name no session: counted, without a row
+          const unnamed = edition === 'all' ? approvals.filter(isWorkBuddyApproval).filter((a) => !sessions.some((s) => isOf(s, a))).length : 0;
+          const waiting = all.filter((s) => s.status === 'waiting').sort((a, b) => b.since - a.since);
+          const finished = all.filter((s) => ['completed', 'failed', 'stopped', 'idle'].includes(s.status)).sort((a, b) => b.since - a.since);
+          counters.running.set(all.filter((s) => s.status === 'busy' || s.status === 'shell').length);
+          counters.finished.set(finished.length);
+          counters.waiting.set(waiting.length + unnamed);
+          // a session whose feed went quiet is in no count, but it is not calm either: it stays in sight, last
+          shown = [...waiting, ...finished, ...all.filter((s) => s.status === 'unknown')];
+          if (unnamed) emptyText = tp('Needs input');
+        }
         const rows = shown.length ? shown.map((s) => {
           // a stale row is one the agent itself judged not recent (WorkBuddy's flag, judged on the
           // computer's clock — the phone never compares its own clock to the computer's): it dims
@@ -2192,7 +2323,7 @@ W.sessions = {
           row.type = 'button';
           row.addEventListener('click', () => openDetails(s));
           return row;
-        }) : [h('div', 'empty', t('w.noAiSessions'))];
+        }) : [h('div', 'empty', emptyText)];
         list.replaceChildren(...rows);
         fitSessionTiles(list);
         // keep an open details dialog's heading in sync with the latest frame: a title that was shared and is now
@@ -2351,9 +2482,10 @@ W.github = {
     const noteReason = { assign: 'assign', author: 'author', comment: 'comment', ci_activity: 'ci', invitation: 'invitation',
       manual: 'manual', mention: 'mention', team_mention: 'teamMention', review_requested: 'review', approval_requested: 'approval',
       security_alert: 'security', state_change: 'stateChange', subscribed: 'subscribed' };
-    const noteRow = (n) => {
+    const noteRow = (n, multi) => {
+      const prefix = multi && n.host ? `${n.host} · ` : '';
       const row = h('div', 'gh-pr', h('span', 'ci none', noteIcon[n.type] || '•'),
-        h('span', 'rp', (n.repo.split('/')[1] || n.repo) + (n.number > 0 ? '#' + n.number : '')), h('span', 'tt', n.title));
+        h('span', 'rp', prefix + (n.repo.split('/')[1] || n.repo) + (n.number > 0 ? '#' + n.number : '')), h('span', 'tt', n.title));
       if (noteReason[n.reason]) row.appendChild(h('span', 'rv', t('w.gh.reason.' + noteReason[n.reason])));
       if (n.updated > 0) { // when it last changed; nothing without a valid time
         const at = new Date(n.updated);
@@ -2361,10 +2493,7 @@ W.github = {
         time.dateTime = at.toISOString();
         row.appendChild(time);
       }
-      if (n.type === 'PullRequest' && n.number > 0 && bridge?.openGitHubPullRequest && !PREVIEW) {
-        row.classList.add('link');
-        row.addEventListener('click', () => { haptic(); bridge.openGitHubPullRequest(n.repo, n.number); });
-      }
+      if (n.type === 'PullRequest') linkGitHubPullRequest(row, n);
       return row;
     };
     // Counter row elements
@@ -2391,6 +2520,9 @@ W.github = {
       update() {
         const g = D.work?.github;
         if (!g) return;
+        const multi = (g.hosts?.length || 0) > 1;
+        err.replaceChildren(!g.errors?.length && g.error ? 'GitHub: ' + tp(g.error) : '',
+          ...(g.errors || []).map(({ host, error }) => h('div', null, `${host}: ${tp(error)}`)));
         // the list is the widget's own option (off by default); the agent sends no titles while no widget asks for them
         const items = o?.notifications === true ? g.notificationItems || [] : [];
         
@@ -2409,24 +2541,26 @@ W.github = {
         // When the counter row is shown (any layout that also shows the lists), its height comes off the lists
         const counterRowHeight = counterRow.offsetHeight || 25;
         const countersShownAboveLists = hasCounters && effectiveLayout !== 'counters';
-        const listAvailableHeight = countersShownAboveLists ? box.clientHeight - counterRowHeight - 40 : null;
+        const availableHeight = box.clientHeight - err.offsetHeight;
+        const listAvailableHeight = countersShownAboveLists ? availableHeight - counterRowHeight - 40 : null;
         
-        const withNotes = listAvailableHeight !== null ? Math.floor(listAvailableHeight / 25) : Math.floor((box.clientHeight - 118) / 25);
+        const withNotes = listAvailableHeight !== null ? Math.floor(listAvailableHeight / 25) : Math.floor((availableHeight - 118) / 25);
         const nNotes = items.length ? Math.max(0, Math.min(items.length, Math.floor(withNotes / 2), withNotes - 2)) : 0;
         noteSec.style.display = notes.style.display = nNotes ? '' : 'none';
         const rows = listAvailableHeight !== null 
           ? (nNotes ? withNotes - nNotes : Math.max(1, Math.floor((listAvailableHeight - 20) / 25)))
-          : (nNotes ? withNotes - nNotes : Math.max(1, Math.floor((box.clientHeight - 90) / 25)));
+          : (nNotes ? withNotes - nNotes : Math.max(1, Math.floor((availableHeight - 90) / 25)));
         nc.textContent = g.notifications >= 50 ? '50+' : g.notifications;
-        notes.replaceChildren(...items.slice(0, nNotes).map(noteRow));
-        user.textContent = g.user ? '@' + g.user : '';
+        notes.replaceChildren(...items.slice(0, nNotes).map((n) => noteRow(n, multi)));
+        user.textContent = multi
+          ? g.hosts.map(({ host, user }) => user ? `${host} @${user}` : host).join(' · ')
+          : g.user ? '@' + g.user : '';
         bell.replaceChildren(rich(`🔔 ${g.notifications >= 50 ? '50+' : g.notifications}`));
         rc.textContent = g.reviewRequests.length;
         mc.textContent = g.myPrs.length;
         const nRev = Math.min(g.reviewRequests.length || 1, Math.max(1, Math.floor(rows / 2)));
-        rev.replaceChildren(...(g.reviewRequests.length ? g.reviewRequests.slice(0, nRev).map((p) => prRow(p, false)) : [h('div', 'gh-pr', t('w.noReviews'))]));
-        mine.replaceChildren(...(g.myPrs.length ? g.myPrs.slice(0, Math.max(1, rows - nRev)).map((p) => prRow(p, true)) : [h('div', 'gh-pr', t('w.noPrs'))]));
-        err.textContent = g.error ? 'GitHub: ' + g.error : '';
+        rev.replaceChildren(...(g.reviewRequests.length ? g.reviewRequests.slice(0, nRev).map((p) => prRow(p, false, multi)) : [h('div', 'gh-pr', t('w.noReviews'))]));
+        mine.replaceChildren(...(g.myPrs.length ? g.myPrs.slice(0, Math.max(1, rows - nRev)).map((p) => prRow(p, true, multi)) : [h('div', 'gh-pr', t('w.noPrs'))]));
 
         // Handle counters
         if (hasCounters) {
@@ -2529,7 +2663,7 @@ W.github = {
 W.processes = {
   needs: ['procs', 'state'],
   create(box, { o }) {
-    const canKill = o.allowKill !== false;
+    const canKill = o.allowKill === undefined || o.allowKill === true; // like the agent: a value that isn't true or false is off
     const byApp = o.groupByApp === true; // one row per app; the sheet lists its processes (#1659)
     let sort = currentProcessesSort();
     const sum = h('span', 'p-sum');
@@ -2795,7 +2929,7 @@ const FOCUS_KEY = 'focus-history';
 const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** The last seven days, oldest first, today last (at noon, so a daylight-saving change can't skip or repeat a day). */
 function lastWeek() {
-  const noon = new Date(); noon.setHours(12, 0, 0, 0);
+  const noon = dayTime(); noon.setHours(12, 0, 0, 0);
   return Array.from({ length: 7 }, (_, i) => { const d = new Date(noon); d.setDate(noon.getDate() - 6 + i); return d; });
 }
 /** A Focus history widget the panel shows: on a page that is on, on its own or as a card of a Smart Stack that is on. */
@@ -2803,18 +2937,18 @@ function focusHistoryShown() {
   return (cfg.pages || []).some((p) => p.enabled !== false && (p.widgets || []).some((w) => w.type === 'focushistory'
     || (w.type === 'stack' && parseWidgets(w.options?.widgets).some((c) => c.type === 'focushistory'))));
 }
-/** The stored minutes of the last seven days only; days before them are dropped from storage too. */
+/** The stored minutes of the last seven days only; days before them are dropped from storage too, once today is known. */
 function focusWeek() {
-  const keep = new Set(lastWeek().map(dayKey)), old = store.get(FOCUS_KEY, null), hist = {};
+  const keep = new Set(lastWeek().map(dayKey)), all = !dayReady(), old = store.get(FOCUS_KEY, null), hist = {};
   if (!old || typeof old !== 'object') return hist;
-  for (const [k, v] of Object.entries(old)) if (keep.has(k)) hist[k] = +v || 0;
+  for (const [k, v] of Object.entries(old)) if (all || keep.has(k)) hist[k] = +v || 0;
   if (Object.keys(hist).length !== Object.keys(old).length) store.set(FOCUS_KEY, hist);
   return hist;
 }
-/** Adds a finished focus step to the day it ended, by the phone's clock. */
+/** Adds a finished focus step to the day it ended, by the computer's clock. */
 function addFocusMinutes(endedAt, minutes) {
-  const hist = focusWeek(), k = dayKey(new Date(endedAt));
-  if (!new Set(lastWeek().map(dayKey)).has(k)) return;
+  const hist = focusWeek(), k = dayKey(dayTime(endedAt));
+  if (dayReady() && !new Set(lastWeek().map(dayKey)).has(k)) return;
   hist[k] = (hist[k] || 0) + minutes;
   store.set(FOCUS_KEY, hist);
 }
@@ -2861,7 +2995,7 @@ W.pomodoro = {
     // a timer that waits for a tap is not shared with one that doesn't; without the option the key stays as before
     const sig = plan.map((s) => `${s.kind[0]}${s.ms / 60_000}`).join(' ') + `/${rounds}` + (tap ? '/tap' : '');
     const focusTotal = plan.filter((s) => s.kind === 'focus').length;
-    const today = new Date().toDateString();
+    const today = dayToday();
     let st = store.get(key, null);
     if (!st || typeof st !== 'object') st = { phase: 'focus', endsAt: null, left: plan[0].ms, count: 0, day: today };
     if (st.sig === undefined) {
@@ -2875,7 +3009,7 @@ W.pomodoro = {
       Object.assign(st, { step: 0, round: 0, endsAt: null, left: plan[0].ms, sig, saved: 0 });
     }
     if (!(st.step >= 0 && st.step < plan.length)) st.step = 0;
-    if (st.day !== today) { st.count = 0; st.day = today; }
+    if (today && st.day !== today) { if (st.day) st.count = 0; st.day = today; }
     // one timer per sequence: the first widget brings its state; after a reload the state saved last wins
     let shared = POMO.get(sig);
     if (!shared) POMO.set(sig, shared = { st, owners: 0 });
@@ -2922,8 +3056,8 @@ W.pomodoro = {
     };
     const render = () => {
       // "today" starts over at midnight also while the panel stays open
-      const day = new Date().toDateString();
-      if (st.day !== day) { st.count = 0; st.day = day; save(); }
+      const day = dayToday();
+      if (day && st.day !== day) { if (st.day) st.count = 0; st.day = day; save(); }
       if (st.endsAt && remaining() <= 0) {
         const was = plan[st.step].kind;
         const finished = advance(false);
@@ -3388,16 +3522,6 @@ const MQTT_REFUSED = {
   refused: () => tp('The broker did not take the message.'),
   value: () => t('panel.valueRefused'),
 };
-// whether a pushed value is on, as the agent reads it for a toggle (Shortcuts.PushIsOn); null while there is none
-const mqttOn = (item) => {
-  if (!item) return null;
-  let d = item.data;
-  if (d && typeof d === 'object' && !Array.isArray(d) && 'value' in d) d = d.value;
-  if (d === true) return true;
-  if (typeof d === 'number') return d !== 0;
-  if (typeof d === 'string') return d.length > 0 && !['0', 'false', 'off', 'no'].includes(d.toLowerCase());
-  return false;
-};
 W.mqtt = {
   needs: ['push', 'tick'],
   create(box, { o, page, w }) {
@@ -3498,7 +3622,7 @@ W.mqtt = {
           p.go.textContent = tpv('Send {value}', { value: p.shown(p.pending ?? +p.input.value) });
           continue;
         }
-        const on = a.kind === 'toggle' ? mqttOn(item) : null;
+        const on = a.kind === 'toggle' ? pushIsOn(item) : null;
         p.row.classList.toggle('on', on === true);
         p.row.querySelector('.mq-as').textContent = armed === a.id ? tp('Tap again to send') : a.kind === 'toggle' ? (on == null ? '—' : fmtValue(on)) : '';
       }
@@ -3539,8 +3663,30 @@ W.inbox = {
     const hideWhenEmpty = emptyHider(ctx);
     const list = h('div', 'inbox');
     const clear = h('button', 'mini-btn', tp('Clear'));
-    clear.addEventListener('click', () => { haptic(); D.notes = []; store.set('notes', []); emit('notes'); });
-    box.append(h('div', 'w-title', en('Notifications'), clear), list);
+    clear.addEventListener('click', () => { haptic(); D.notes = []; notesChanged(); });
+    const count = h('span', 'ib-n');
+    box.append(h('div', 'w-title', h('span', null, en('Notifications'), count), clear), list);
+    const me = {};
+    if (ctx.o.tellUnread === true && ctx.page) noteTellers.set(me, ctx.page);
+    list.addEventListener('click', () => { if (!PREVIEW) markNotesRead(); });
+    // a new one counts as read once it has been in sight here for about three seconds: the ticks it was seen at are
+    // counted, one a second, so neither the time behind the night screen nor the next notification changes its count
+    const seenTicks = new WeakMap();
+    let lastSeen = -Infinity; // a page or a card that comes into view gets a tick of its own, which is no second in sight
+    const readInSight = () => {
+      const seen = !PREVIEW && !idle() && !nightOn && !dimmed && $('overview').hidden && $('approval').hidden && pages[curPage] === ctx.page && !box.closest('.stack-item:not(.active)');
+      if (!seen || performance.now() - lastSeen < 700) return;
+      lastSeen = performance.now();
+      const fresh = D.notes.filter((n) => n.isNew);
+      for (const n of fresh) seenTicks.set(n, (seenTicks.get(n) || 0) + 1);
+      markNotesRead(fresh.filter((n) => seenTicks.get(n) >= 4));
+    };
+    const paintNew = () => {
+      const n = PREVIEW ? 0 : D.notes.filter((x) => x.isNew).length;
+      count.textContent = n || '';
+      if (n) count.setAttribute('aria-label', t('w.notesUnread', { n })); else count.removeAttribute('aria-label');
+      for (const w of list.children) w.classList.toggle('ib-new', !!owner.get(w)?.isNew);
+    };
     // the notes whose text is shown in full; kept here, as the list is drawn anew on every change
     const expanded = new WeakSet();
     // which notification each row belongs to, so that a list drawn anew can find it again
@@ -3548,10 +3694,9 @@ W.inbox = {
     // one notification leaves the list and the saved ones are written again, as Clear does
     const removeNote = (n) => {
       D.notes = D.notes.filter((x) => x !== n);
-      store.set('notes', D.notes.filter((x) => !x.transient));
-      emit('notes');
+      notesChanged();
     };
-    const shade = (n) => LEVEL_COLOR[n.level] || 'var(--dim)';
+    const shade = (n) => noteColour(n) || 'var(--dim)';
     // the rows that are sliding out: drawn again at their end position until they are removed, never back in place
     const leaving = new WeakMap();
     // the row (with its dismiss button) slides out and is then removed; with reduced motion it is removed at once
@@ -3679,12 +3824,17 @@ W.inbox = {
       });
       return wrap;
     };
-    let shown = '';
+    let shown = '', drawn = null;
     return {
+      destroy: () => noteTellers.delete(me),
       update(kind) {
+        if (kind === 'tick') readInSight();
         const key = D.notes.length + ':' + (D.notes[0]?.at || 0) + ':' + Math.floor(Date.now() / 60000);
         if (key === shown && kind === 'tick') return;
+        // only read now: the rows stay as they are, also under a finger
+        if (key === shown && D.notes === drawn) { paintNew(); return; }
         shown = key;
+        drawn = D.notes;
         hideWhenEmpty(!D.notes.length);
         // keyboard focus: where it is now, by notification and by control (the row or its dismiss button)
         const cur = document.activeElement;
@@ -3692,6 +3842,7 @@ W.inbox = {
         const note = at >= 0 ? owner.get(list.children[at]) : undefined;
         const onDismiss = !!cur && cur.classList.contains('ib-x');
         list.replaceChildren(...(D.notes.length ? D.notes.map(row) : [h('div', 'empty', t('w.notifyEmpty'))]));
+        paintNew();
         // now that the rows are laid out, a row says whether it can expand
         for (const w of list.children) {
           const n = owner.get(w), e = w.querySelector?.('.ib-i');

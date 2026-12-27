@@ -158,8 +158,9 @@ public class AudioCacheTests
         Frame(audio); // starts the watcher and reads once
         Assert.Equal(1, pactl.Starts);
         Assert.Equal(1, pactl.Reads);
+        pactl.Line!("Event 'new' on client #13990"); // the probe's client: pactl listens now
         pactl.Now += 5_000; // well past the 900 ms that reads every second without it
-        Frame(audio); // once, as pactl has had time to subscribe
+        Frame(audio); // once, as pactl has subscribed
         Frame(audio);
         Assert.Equal(2, pactl.Reads);
         pactl.Now += 5_000;
@@ -224,8 +225,28 @@ public class AudioCacheTests
     }
 
     [Fact]
-    public void UntilPactlSubscribeHasHadTimeToSubscribeTheVolumeIsStillReadEvery900MsAndOnceMoreThen()
+    public void PactlSubscribeCountsFromItsFirstLine_AndTheVolumeIsReadOnceMoreThen()
     {
+        var pactl = new FakeSubscribe();
+        using var audio = pactl.Audio();
+
+        Frame(audio); // starts the watcher and reads once
+        pactl.Now += 900;
+        Frame(audio); // not subscribed yet as far as anyone knows: still every 900 ms
+        Assert.Equal(2, pactl.Reads);
+        pactl.Line!("Event 'new' on client #13991"); // the probe's client, reported: it listens now
+        pactl.Now += 100;
+        Frame(audio); // once more: a change between the last read and the subscription was not reported
+        Assert.Equal(3, pactl.Reads);
+        pactl.Now += 5_000;
+        Frame(audio);
+        Assert.Equal(3, pactl.Reads); // from then on only a reported change is read
+    }
+
+    [Fact]
+    public void UntilPactlSubscribeSaysAnythingTheVolumeIsStillReadEvery900Ms_AndAfterTheLongestWaitOnceMore()
+    {
+        // a server that reports no clients: the watcher counts after WatchSettleMs
         var pactl = new FakeSubscribe();
         using var audio = pactl.Audio();
 

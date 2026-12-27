@@ -7,6 +7,7 @@ import { D, I18n, curPage, eInk, haptic, idle, pages, playSound } from '../main.
 import { babbles, petMood, readSignals } from './pet-mood.js';
 import { babblePlan, playPlan, touchPlan } from './pet-voice.js';
 import { fullScreen } from './pet-full.js';
+import { easing, petLoop, writer } from './pet-loop.js';
 import { watchSpectrum } from './spectrum.js';
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -194,6 +195,12 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
   const still = () => eInk || reducedMotion.matches;
   box.dataset.still = still() ? '1' : '0';
 
+  const put = writer();
+  // something quick goes on: a blink, a bounce, a finger on it, a quirk, a face that trembles, or one face turning into another. Not singing:
+  // the loudness it follows comes no more often than the calm rate draws
+  const lively = () => blink > 0 || nextBlink < 0.05 || bounce > 0 || quirk !== null || cur.jitter > 0.02 || Date.now() < gazeUntil
+    || easing(cur, face(mood));
+
   const draw = (t, dt) => {
     const moving = !still();
     const target = face(mood);
@@ -243,7 +250,7 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
     const shake = moving && qd?.shake ? Math.sin(t * 20) * 1.5 * u * ql : 0;
     const cx = W / 2 + jit, cy = H / 2 + bob + shake - bounce * 4 * u;
 
-    if (Math.abs(c.warm - warmShown) > 0.01) { warmShown = c.warm; bg.setAttribute('fill', c.warm > 0.01 ? mix(screen, WARM, 0.12 * c.warm) : screen); }
+    if (Math.abs(c.warm - warmShown) > 0.01) { warmShown = c.warm; put(bg, 'fill', c.warm > 0.01 ? mix(screen, WARM, 0.12 * c.warm) : screen); }
 
     const shut = 1 - Math.sin(blink * Math.PI);
     eyes.forEach((e, i) => {
@@ -252,44 +259,47 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
       const arc = own.arc === undefined ? c.arc : c.arc + (own.arc - c.arc) * ql;
       const open = 1 - Math.min(1, Math.abs(arc));
       const ry = Math.max(0.3, 11.5 * u * c.eyeH * shut * open);
-      e.ball.setAttribute('cx', f1(ex)); e.ball.setAttribute('cy', f1(ey));
-      e.ball.setAttribute('rx', f1(7.5 * u)); e.ball.setAttribute('ry', f1(ry));
+      put(e.ball, 'cx', f1(ex)); put(e.ball, 'cy', f1(ey));
+      put(e.ball, 'rx', f1(7.5 * u)); put(e.ball, 'ry', f1(ry));
       // the eye fades out as it becomes an arc: a flattened eyeball would show as a line under the arc
-      e.ball.setAttribute('opacity', open.toFixed(2));
-      e.glint.setAttribute('cx', f1(ex + 2.6 * u)); e.glint.setAttribute('cy', f1(ey - ry * 0.45));
-      e.glint.setAttribute('r', ry > 4 * u ? f1(2.4 * u) : '0');
+      put(e.ball, 'opacity', open.toFixed(2));
+      put(e.glint, 'cx', f1(ex + 2.6 * u)); put(e.glint, 'cy', f1(ey - ry * 0.45));
+      put(e.glint, 'r', ry > 4 * u ? f1(2.4 * u) : '0');
       const up = Math.max(0, arc), down = Math.max(0, -arc);
       const y0 = ey + 3 * u * up, cyArc = ey - 12 * u * up + 8 * u * down;
-      e.arc.setAttribute('d', `M${f1(ex - 8 * u)},${f1(y0)} Q${f1(ex)},${f1(cyArc)} ${f1(ex + 8 * u)},${f1(y0)}`);
-      e.arc.setAttribute('stroke-width', f1(3.4 * u));
-      e.arc.setAttribute('opacity', Math.min(1, Math.abs(arc) * 1.4).toFixed(2));
+      if (Math.abs(arc) >= 0.005) put(e.arc, 'd', `M${f1(ex - 8 * u)},${f1(y0)} Q${f1(ex)},${f1(cyArc)} ${f1(ex + 8 * u)},${f1(y0)}`);
+      put(e.arc, 'stroke-width', f1(3.4 * u));
+      put(e.arc, 'opacity', Math.min(1, Math.abs(arc) * 1.4).toFixed(2));
       const lift = (own.lift || 0) * ql;
       const by = ey - 17 * u - (c.browLift + lift) * 5 * u, tilt = c.browTilt * 4 * u * -side;
-      brows[i].setAttribute('d', `M${f1(ex - 7 * u)},${f1(by - tilt / 2)} L${f1(ex + 7 * u)},${f1(by + tilt / 2)}`);
-      brows[i].setAttribute('stroke-width', f1(3 * u));
-      brows[i].setAttribute('opacity', Math.max(c.brow, lift).toFixed(2));
-      blush[i].setAttribute('cx', f1(ex + side * 4 * u)); blush[i].setAttribute('cy', f1(ey + 13 * u));
-      blush[i].setAttribute('rx', f1(6 * u)); blush[i].setAttribute('ry', f1(3 * u));
-      blush[i].setAttribute('opacity', (c.blush * 0.55).toFixed(2));
+      if (Math.max(c.brow, lift) >= 0.005) put(brows[i], 'd', `M${f1(ex - 7 * u)},${f1(by - tilt / 2)} L${f1(ex + 7 * u)},${f1(by + tilt / 2)}`);
+      put(brows[i], 'stroke-width', f1(3 * u));
+      put(brows[i], 'opacity', Math.max(c.brow, lift).toFixed(2));
+      if (c.blush >= 0.005) { put(blush[i], 'cx', f1(ex + side * 4 * u)); put(blush[i], 'cy', f1(ey + 13 * u)); }
+      put(blush[i], 'rx', f1(6 * u)); put(blush[i], 'ry', f1(3 * u));
+      put(blush[i], 'opacity', (c.blush * 0.55).toFixed(2));
     });
 
     const mx = cx + lookX * 3 * u, my = cy + 20 * u, w = 10 * u * c.mouthW, s = c.smile * 5 * u;
     const o = mouthOpen(c, t, moving, dt) * 9 * u;
-    mouth.setAttribute('stroke-width', f1(3 * u));
-    mouth.setAttribute('d', `M${f1(mx - w)},${f1(my - s * 0.4)} Q${f1(mx)},${f1(my + s * 0.6)} ${f1(mx + w)},${f1(my - s * 0.4)} Q${f1(mx)},${f1(my + s * 0.6 + o * 1.6)} ${f1(mx - w)},${f1(my - s * 0.4)}Z`);
+    put(mouth, 'stroke-width', f1(3 * u));
+    put(mouth, 'd', `M${f1(mx - w)},${f1(my - s * 0.4)} Q${f1(mx)},${f1(my + s * 0.6)} ${f1(mx + w)},${f1(my - s * 0.4)} Q${f1(mx)},${f1(my + s * 0.6 + o * 1.6)} ${f1(mx - w)},${f1(my - s * 0.4)}Z`);
 
     const drop = (el, x, y, fade, p) => {
-      el.setAttribute('opacity', (fade * (1 - p)).toFixed(2));
-      el.setAttribute('d', fade < 0.05 ? '' : `M${f1(x)},${f1(y - 4 * u)} Q${f1(x + 3.5 * u)},${f1(y + 2 * u)} ${f1(x)},${f1(y + 4 * u)} Q${f1(x - 3.5 * u)},${f1(y + 2 * u)} ${f1(x)},${f1(y - 4 * u)}Z`);
+      put(el, 'opacity', (fade * (1 - p)).toFixed(2));
+      put(el, 'd', fade < 0.05 ? '' : `M${f1(x)},${f1(y - 4 * u)} Q${f1(x + 3.5 * u)},${f1(y + 2 * u)} ${f1(x)},${f1(y + 4 * u)} Q${f1(x - 3.5 * u)},${f1(y + 2 * u)} ${f1(x)},${f1(y - 4 * u)}Z`);
     };
     const tp = moving ? (t * 0.7) % 1 : 0.3, sp = moving ? (t * 0.9) % 1 : 0.3;
     drop(tear, cx - 30 * u, cy + 2 * u + tp * 18 * u, c.tear, tp);
     drop(sweat, cx + 42 * u, cy - 30 * u + sp * 18 * u, c.sweat, sp);
     const zp = moving ? (t * 0.5) % 1 : 0.3;
-    zzz.setAttribute('x', f1(cx + 34 * u + zp * 8 * u));
-    zzz.setAttribute('y', f1(cy - 24 * u - zp * 14 * u));
-    zzz.setAttribute('font-size', f1((7 + zp * 6) * u));
-    zzz.setAttribute('opacity', (c.zzz * (1 - zp)).toFixed(2));
+    // text: moving it makes the browser lay out the page, so only while it can be seen
+    if (c.zzz >= 0.005) {
+      put(zzz, 'x', f1(cx + 34 * u + zp * 8 * u));
+      put(zzz, 'y', f1(cy - 24 * u - zp * 14 * u));
+      put(zzz, 'font-size', f1((7 + zp * 6) * u));
+    }
+    put(zzz, 'opacity', (c.zzz * (1 - zp)).toFixed(2));
   };
 
   // how far the mouth is open (0–1): the face's own opening, and while it sings, the music's loudness (eased: it opens
@@ -308,23 +318,7 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
   };
 
   // ---- the loop (as the slime's): only while the widget is really visible
-  let raf = 0, last = 0, lastDrawn = 0, avg = 16;
-  const step = (now) => {
-    raf = 0;
-    if (!shows() || still()) { last = 0; box.dataset.running = '0'; return; }
-    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
-    last = now;
-    if (dt) avg = avg * 0.9 + dt * 1000 * 0.1;
-    if (avg <= 25 || now - lastDrawn >= 33) { draw(now / 1000, lastDrawn ? Math.min(0.05, (now - lastDrawn) / 1000) : dt); lastDrawn = now; }
-    box.dataset.running = '1';
-    raf = requestAnimationFrame(step);
-  };
-  function kick(changed = false) {
-    box.dataset.still = still() ? '1' : '0';
-    if (!box.isConnected) return;
-    if (still()) { if (changed || box.dataset.running !== 'still') { draw(0, 0); box.dataset.running = 'still'; } return; }
-    if (!raf && shows()) { lastDrawn = 0; raf = requestAnimationFrame(step); }
-  }
+  const kick = petLoop({ box, shows, still, lively, draw });
   const resized = () => { if (measure()) { draw(0, 0); kick(true); } };
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(resized) : null;
   if (ro) ro.observe(svg);

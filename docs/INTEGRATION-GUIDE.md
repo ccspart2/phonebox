@@ -33,7 +33,7 @@ probably several features.
 | Template | A ready page made of existing widgets. | `templates.json`; `tools/check-release.py` fails when the README count or the demo's `PAGES` list in `tools/pages/demo.js` disagree. |
 | Plugin | A folder that adds widgets to the catalog; declarative, reads only declared state and push keys, runs nothing on the computer. | `PluginStore.cs`, `PluginManifest.cs`, `PluginCatalog.cs`, `PluginApi.cs`; design in `docs/PLUGINS-DESIGN.md`. |
 | Escape hatches | A widget the user programs: Custom HTML (`html`), Command (`command`), Pushed value (`push`). | `widgets.json`, `widgets/pc.js` (`HTML_KINDS`). |
-| Strings | `t()` for interface keys, `tc()` for catalog and editor captions, `tp()` for panel labels. New strings go in a new `locale-zz-<name>.js`, listed in both `index.html` and `settings.html`, in all 25 languages. | `android/app/src/main/assets/www/`, `docs/DEVELOPMENT.md` (Translations), `tools/ui-tests/i18n*.spec.js`. |
+| Strings | `t()` for interface keys, `tc()` for catalog and editor captions, `tp()` for panel labels. New strings go in a new `locale-zz-<name>.js` in all 25 languages, added to the list `TEXTS` in `index.html` and as a script tag in `settings.html`. | `android/app/src/main/assets/www/`, `docs/DEVELOPMENT.md` (Translations), `tools/ui-tests/i18n*.spec.js`. |
 | Privacy and docs | Every new outbound connection has a row; user-visible behaviour has a line in the guide. | `PRIVACY.md` ("Connections made only when you use a feature"), `docs/GUIDE.md`, `docs/ROADMAP.md`. |
 
 Two facts that shape most decisions:

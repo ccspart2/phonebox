@@ -428,7 +428,16 @@ public static partial class ClaudeHook
         _ => "Use " + tool,
     };
 
-    private static string Detail(string tool, JsonElement ti)
+    /// <summary>
+    /// Whether a phone that is there would get no card because the request is too long to show whole. For a tool that goes on
+    /// by itself without an answer (Pi, and Cursor and Antigravity with their own rules): there "no card" must not mean "run it unseen".
+    /// </summary>
+    internal static bool TooLongForPhone(JsonElement request) => ApprovalStore.PhoneConnected && request.ValueKind == JsonValueKind.Object
+        && Detail(Str(request, "tool_name") ?? "a tool", request.TryGetProperty("tool_input", out var ti) ? ti : default).Length > ApprovalStore.MaxPermissionDetail;
+
+    /// <summary>What the card says a tool wants to do. Never cut without a word: file contents say how many lines are left
+    /// out, and a request too long for the card gets none (<see cref="ApprovalStore.MaxPermissionDetail"/>).</summary>
+    internal static string Detail(string tool, JsonElement ti)
     {
         if (ti.ValueKind != JsonValueKind.Object) return "";
 
@@ -436,8 +445,9 @@ public static partial class ClaudeHook
         var file = Str(ti, "file_path") ?? Str(ti, "notebook_path") ?? Str(ti, "path");
         string? s = tool switch
         {
-            "Bash" => Str(ti, "command"),
-            "Edit" or "MultiEdit" or "Read" or "NotebookEdit" => file,
+            "Bash" => Str(ti, "command") is { } command ? Others(ti, "command", "description", "timeout") + command : null,
+            "Edit" or "MultiEdit" or "Read" => file,
+            "NotebookEdit" when file is not null => file + "\n\n" + Others(ti, "notebook_path", "new_source") + Head(Str(ti, "new_source") ?? "", 12),
             "Write" => file is { } f ? f + "\n\n" + Head(Str(ti, "content") ?? "", 12) : null,
             "WebFetch" => Str(ti, "url"),
             "WebSearch" => Str(ti, "query"),
@@ -445,7 +455,14 @@ public static partial class ClaudeHook
         };
         if (tool is "Edit" or "MultiEdit" && s is not null && NewText(ti) is { Length: > 0 } added) s += "\n\n" + Head(added, 12);
         s ??= JsonSerializer.Serialize(ti, new JsonSerializerOptions { WriteIndented = true });
-        return s.Length > 3000 ? s[..3000] + "…" : s;
+        return s;
+    }
+
+    /// <summary>The input's other fields, one line each and before the rest, such as dangerouslyDisableSandbox: Allow covers them too.</summary>
+    private static string Others(JsonElement ti, params string[] shown)
+    {
+        var lines = ti.EnumerateObject().Where(p => !shown.Contains(p.Name)).Select(p => $"{p.Name}: {p.Value.GetRawText()}").ToList();
+        return lines.Count == 0 ? "" : string.Join('\n', lines) + "\n\n";
     }
 
     /// <summary>

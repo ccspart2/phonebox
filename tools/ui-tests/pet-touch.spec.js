@@ -61,3 +61,27 @@ test('a tap fills the screen, and the tap that shrinks it back does not land on 
   await page.waitForTimeout(400);
   await expect(num).toHaveText('0');
 });
+
+test('a stack whose pet fills the screen reads nothing for its hidden cards on another page', async ({ page }) => {
+  await layout(page, [
+    { id: 'one', title: 'One', enabled: true, widgets: [{ id: 's', type: 'stack', x: 0, y: 0, w: 6, h: 4,
+      options: { interval: 0, widgets: [{ id: 'pet', type: 'pet', options: FULL }, { id: 'pr', type: 'processes', options: {} }] } }] },
+    { id: 'two', title: 'Two', enabled: true, widgets: [{ id: 'c', type: 'clock', x: 0, y: 0, w: 4, h: 2, options: {} }] },
+  ]);
+  const asks = await page.evaluate(() => {
+    window.__procs = 0;
+    const real = window.fetch;
+    window.fetch = (...a) => { if (String(a[0]).includes('/api/procs')) window.__procs++; return real(...a); };
+  }).then(() => () => page.evaluate(() => window.__procs));
+  const needs = () => page.evaluate(async () => { const m = await import('/panel/main.js'); return ['state', 'procs'].map(m.pageOf); });
+  await expect.poll(asks).toBeGreaterThan(0); // on its own page the stack's cards are kept up to date
+  const b = await page.locator('.w-pet .pet-screen').boundingBox();
+  await finger(page, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  await expect(page.locator('#petFull .pet-screen')).toHaveCount(1);
+  await page.evaluate(async () => (await import('/panel/main.js')).goPage(1, true));
+  await expect.poll(() => curPage(page)).toBe(1);
+  expect(await needs()).toEqual([true, false]); // the pet still follows the computer
+  const before = await asks();
+  await page.waitForTimeout(5000); // more than two rounds of the process list
+  expect(await asks()).toBe(before);
+});

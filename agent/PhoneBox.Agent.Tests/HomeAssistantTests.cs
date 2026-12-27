@@ -169,6 +169,18 @@ public sealed class HomeAssistantTests : IDisposable
     }
 
     [Fact]
+    public void AnItemsControlThatIsNotTrueOrFalseCountsAsOffNotAsTheWidgets()
+    {
+        var items = new object[]
+        {
+            new { id = "light.a", control = true }, new { id = "light.b", control = false }, new { id = "light.c" },
+            new { id = "light.d", control = "false" }, new { id = "light.e", control = 1 }, new { id = "light.f", control = (object?)null },
+        };
+        var w = new WidgetConfig { Type = "ha", Options = new() { ["control"] = JsonSerializer.SerializeToElement(true), ["items"] = JsonSerializer.SerializeToElement(items) } };
+        Assert.Equal(["light.a", "light.c"], HomeAssistant.ItemsOf(w).Where(i => i.Control).Select(i => i.Id));
+    }
+
+    [Fact]
     public void AtMostTwoHundredUsableRowsAreRead()
     {
         var items = Enumerable.Range(0, 250).Select(i => new { id = $"sensor.s{i}" }).ToArray();

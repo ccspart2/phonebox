@@ -405,3 +405,47 @@ test('a screen face whose box measures exactly 100 by 100 still gets its colour'
   expect(box.h).toBe('100');
   expect(box.view).toBe('0 0 100 100');
 });
+
+// Steady cost: a pet that only breathes draws about 30 times a second, and writes nothing for the parts that can't be seen.
+for (const look of ['slime', 'screen']) {
+  test(`a calm ${look} pet draws at half rate and leaves its hidden parts alone`, async ({ page }) => {
+    await page.addInitScript(() => {
+      // known waits between blinks, glances and quirks, and an idle free mood
+      Math.random = () => 0.5;
+      window.__frames = 0;
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (f) => raf((t) => { if (f.name === 'step') window.__frames++; f(t); });
+    });
+    await page.goto('/panel/style.css');
+    await page.evaluate(([look, quiet]) => {
+      localStorage.clear();
+      localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [], rules: [], display: { language: 'en' },
+        pages: [{ id: 'p', title: 'P', widgets: [{ id: 'w', type: 'pet', x: 0, y: 0, w: 6, h: 5, options: look === 'screen' ? { ...quiet, look } : quiet }] }] }));
+    }, [look, QUIET]);
+    await page.goto('/panel/');
+    const pet = page.locator('.w-pet');
+    await expect(pet).toHaveAttribute('data-running', '1');
+    await expect(pet).toHaveAttribute('data-mood', 'idle');
+    await page.waitForTimeout(2000); // after the first blink (1.5 s), well before the next one (3.5 s later)
+    const calm = await page.evaluate(async () => {
+      const hidden = document.querySelector('.pt-zzz, .ps-zzz');
+      let writes = 0;
+      const seen = new MutationObserver((list) => { writes += list.length; });
+      seen.observe(hidden, { attributes: true });
+      // the calmest of a few short windows: on a slow runner the next blink or quirk can fall into one of them
+      let rate = Infinity;
+      for (let i = 0; i < 5; i++) {
+        const from = window.__frames, t = performance.now();
+        await new Promise((r) => setTimeout(r, 300));
+        rate = Math.min(rate, (window.__frames - from) / (performance.now() - t) * 1000);
+      }
+      seen.disconnect();
+      return { rate, writes };
+    });
+    expect(calm.writes).toBe(0);
+    // wake-ups, not drawings: on a slow runner the loop wakes now and then just before a drawing is due (13 in 300 ms
+    // were seen, for 9 drawings). Always at full rate it is 18.
+    expect(calm.rate).toBeLessThan(52);
+    expect(calm.rate).toBeGreaterThan(5);
+  });
+}

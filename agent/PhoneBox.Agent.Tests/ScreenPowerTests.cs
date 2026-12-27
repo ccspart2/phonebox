@@ -46,6 +46,7 @@ public sealed class ScreenPowerTests
         public void Uncover() { lock (Calls) Calls.Add("uncover"); }
         public void DisplayOff() { lock (Calls) Calls.Add("display off"); }
         public void DisplayOn() { lock (Calls) Calls.Add("display on"); }
+        public bool DdcOff { get; set; }
         public string[] Seen() { lock (Calls) return [.. Calls]; }
     }
 
@@ -104,6 +105,23 @@ public sealed class ScreenPowerTests
         screens.Toggle();
 
         Assert.Equal(["power off", "display off", "power on", "display on"], native.Seen());
+    }
+
+    [Theory]
+    [InlineData(new[] { false })]
+    [InlineData(new[] { false, false })]
+    public void WithDdcKeptOffAfterACrashEveryScreenIsCovered(bool[] ddc)
+    {
+        // DdcGuard refuses every monitor: Windows' display off (which can unplug a DisplayPort monitor) is not used
+        var native = new Native(ddc) { DdcOff = true };
+        var screens = Screens(native);
+
+        screens.Toggle();
+        Assert.True(screens.Off);
+        screens.Toggle();
+
+        Assert.Equal(["power off", "cover " + string.Concat(ddc.Select((_, i) => (i > 0 ? "," : "") + (i + 1))), "power on", "uncover"], native.Seen());
+        Assert.False(screens.Off);
     }
 
     [Fact]

@@ -11,7 +11,33 @@ namespace PhoneBox.Agent;
 public static class Shortcuts
 {
     /// <summary>Keys that read their on / off state from the computer: always on / off keys, with no state key or off action.</summary>
-    public static bool HasOwnState(string? cmd) => cmd is "builtin:mute" or "builtin:screens" or PhoneDevices.MicCmd;
+    public static bool HasOwnState(string? cmd) => cmd is "builtin:mute" or "builtin:screens" or PhoneDevices.MicCmd or PhoneDevices.MicPowerCmd or NotifySoundCmd;
+
+    /// <summary>Switches Settings › Display › Sound when a notification arrives (#1835); the arguments on or off set it.</summary>
+    public const string NotifySoundCmd = "builtin:notify-sound";
+
+    /// <summary>Saves that setting: true, false, or null for the other one; returns an error message or null. The agent sets it at its start.</summary>
+    internal static Func<bool?, string?>? SaveNotifySound { get; set; }
+
+    /// <summary>Reads that setting; null while the agent has not set it.</summary>
+    internal static Func<bool>? NotifySoundOn { get; set; }
+
+    /// <summary>
+    /// A key a rule may switch on for as long as it is active and off again after it. Not a key that changes a saved
+    /// setting, which a rule must not leave at a guess of what it was before.
+    /// </summary>
+    internal static bool SwitchesBack(Shortcut sc) => !ChangesSetting(sc.Cmd) && (sc.Toggle || sc.Cmd == "builtin:mute");
+
+    /// <summary>The keys that change a saved setting: the notification sound and the phone mic's switch.</summary>
+    internal static bool ChangesSetting(string? cmd) => cmd is NotifySoundCmd or PhoneDevices.MicPowerCmd;
+
+    private static (bool Known, bool? On) NotifySoundValue(string? args) => (args ?? "").Trim().ToLowerInvariant() switch
+    {
+        "" or "toggle" => (true, null),
+        "on" => (true, true),
+        "off" => (true, false),
+        _ => (false, null),
+    };
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Remembered = new();
 
@@ -76,7 +102,7 @@ public static class Shortcuts
         var mutedRead = false;
         foreach (var sc in cfg.Shortcuts)
         {
-            if (!(sc.Toggle || sc.Cmd is "builtin:mute" or "builtin:screens" or PhoneDevices.MicCmd)) continue;
+            if (!(sc.Toggle || HasOwnState(sc.Cmd))) continue;
             bool? on;
             if (sc.StateKey is not null) on = PushIsOn(push, sc.StateKey, items ??= push.Snapshot());
             else if (sc.Cmd == "builtin:mute")
@@ -95,6 +121,8 @@ public static class Shortcuts
         if (sc.Cmd == "builtin:mute" && sc.StateKey is null) return (audioNow is not null ? audioNow() : audio?.Snapshot())?.Muted;
         // the phone mic key is lit while the mic is live and not muted
         if (sc.Cmd == PhoneDevices.MicCmd && sc.StateKey is null) return PhoneDevices.MicOn;
+        if (sc.Cmd == PhoneDevices.MicPowerCmd && sc.StateKey is null) return PhoneDevices.MicPowerOn;
+        if (sc.Cmd == NotifySoundCmd && sc.StateKey is null) return NotifySoundOn?.Invoke();
         // lit while the screens are on
         if (sc.Cmd == "builtin:screens" && sc.StateKey is null) return Screens.Supported ? !Screens.Off : null;
         if (sc.StateKey is not null) return PushIsOn(push, sc.StateKey);
@@ -371,7 +399,14 @@ public static class Shortcuts
                     if (WakeOnLan.Wake(sc.Args) is { } wakeError) throw new InvalidOperationException(wakeError);
                     break;
                 case PhoneDevices.MicCmd:
+                case PhoneDevices.MicPowerCmd:
                     PhoneDevices.Run(sc.Cmd, sc.Args);
+                    break;
+                case NotifySoundCmd:
+                    var (known, wanted) = NotifySoundValue(sc.Args);
+                    if (!known) throw new InvalidOperationException("builtin:notify-sound takes on, off or no arguments");
+                    if (SaveNotifySound is not { } save) throw new InvalidOperationException("the settings are not ready yet");
+                    if (save(wanted) is { } notSaved) throw new InvalidOperationException(notSaved);
                     break;
                 case "builtin:screens":
                     Screens.Toggle();

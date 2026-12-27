@@ -255,6 +255,17 @@ public sealed class UsbTrustTests : IDisposable
         Assert.True(trust.GraceOpen);
     }
 
+    [Fact]
+    public void AnInvalidSerialIsNeverTrustedDuringTheGraceWindow()
+    {
+        var store = Store("{\"trustedUsbSerials\":[]}");
+        var trust = Trust(store, () => 1_000);
+        var tooLong = new string('X', UsbTrust.MaxSerialLength + 1);
+        trust.StartGrace();
+        Assert.Equal(["GOOD"], trust.Filter(["GOOD", tooLong, "bad serial"], store.Get()));
+        Assert.Equal(["GOOD"], store.Get().TrustedUsbSerials);
+    }
+
     // ---------------------------------------------------------------- the defaults and the installer write the key
 
     [Theory]

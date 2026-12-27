@@ -60,3 +60,13 @@ test('the widgets leave a hidden output out of their lists, and the default outp
   await expect(card('picked')).toContainText('Desk speakers');
   await expect(card('follow')).toContainText('Desk speakers');
 });
+
+test('the Control Deck card has its translated name as the heading', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ shortcuts: [], display: { language: 'zh-Hant' }, pages: [{ id: 'p', title: 'P', widgets: [] }] }));
+  });
+  await page.goto('/settings/#general');
+  await expect(page.locator('#controlSettings h3').first()).toHaveText('控制面板');
+});

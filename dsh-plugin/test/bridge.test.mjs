@@ -313,3 +313,19 @@ test('the bridge follows a changed discovery-file address and sends no runtime r
   assert.equal(result, 'allowed-once')
   assert.equal(posted.length, 0, 'the old address is not called again after the discovery file changes')
 })
+
+test('an already-aborted signal settles as cancelled without prompting either surface', async () => {
+  for (const dualPrompt of [false, true]) {
+    posted.length = 0
+    const ctx = fakeCtx()
+    apply(ctx, { phoneboxUrl: url, dualPrompt })
+    const abort = new AbortController()
+    abort.abort()
+    const req = request({ signal: abort.signal })
+    const { result, guiCalled } = await ask(ctx, req, 'allowed-once', 0)
+    assert.equal(result, 'cancelled')
+    assert.equal(guiCalled, false)
+    assert.equal(posted.length, 0)
+    assert.equal(req.signal, abort.signal)
+  }
+})

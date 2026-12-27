@@ -35,8 +35,10 @@ public sealed class AdbWakeTests : IDisposable
     /// A fake adb with <paramref name="devices"/> attached and the PhoneBox panel installed. Its "dumpsys window"
     /// answer is <paramref name="windowDump"/>, which is what decides whether the keyguard gets stepped over.
     /// </summary>
-    private string FakeAdb(string windowDump, string[]? devices = null)
+    private string FakeAdb(string windowDump, string[]? devices = null, string? thenDump = null)
     {
+        // with thenDump, the second look at the window and every later one gets that answer
+        File.WriteAllText(Path.Combine(_dir, "window-dump-2.txt"), thenDump ?? windowDump);
         devices ??= ["FAKE1"];
         // The captured dumps carry quotes, brackets and more than one line, so they are not pasted into the scripts:
         // the answer is read back from a file next to the fake adb.
@@ -52,7 +54,8 @@ public sealed class AdbWakeTests : IDisposable
                 "if \"%4\"==\"getprop\" (exit /b 0)",
                 "if \"%3\"==\"reverse\" if \"%4\"==\"--list\" (exit /b 0)",
                 "if \"%4\"==\"pm\" (echo package:/data/app/base.apk& exit /b 0)",
-                "if \"%4\"==\"dumpsys\" if \"%5\"==\"window\" (type \"%~dp0window-dump.txt\"& exit /b 0)",
+                "if \"%4\"==\"dumpsys\" if \"%5\"==\"window\" if exist \"%~dp0looked\" (type \"%~dp0window-dump-2.txt\"& exit /b 0)",
+                "if \"%4\"==\"dumpsys\" if \"%5\"==\"window\" (echo 1> \"%~dp0looked\"& type \"%~dp0window-dump.txt\"& exit /b 0)",
                 "exit /b 0", ""));
             return cmd;
         }
@@ -64,7 +67,7 @@ public sealed class AdbWakeTests : IDisposable
             "if [ \"$4\" = getprop ]; then exit 0; fi",
             "if [ \"$3\" = reverse ] && [ \"$4\" = --list ]; then exit 0; fi",
             "if [ \"$4\" = pm ]; then echo package:/data/app/base.apk; exit 0; fi",
-            "if [ \"$4\" = dumpsys ] && [ \"$5\" = window ]; then cat '" + dump + "'; exit 0; fi",
+            "if [ \"$4\" = dumpsys ] && [ \"$5\" = window ]; then d=\"$(dirname \"$0\")\"; if [ -e \"$d/looked\" ]; then cat \"$d/window-dump-2.txt\"; else touch \"$d/looked\"; cat '" + dump + "'; fi; exit 0; fi",
             "exit 0", ""));
         File.SetUnixFileMode(sh, (UnixFileMode)0b111_101_101);
         return sh;
@@ -360,6 +363,51 @@ public sealed class AdbWakeTests : IDisposable
         await ApplyScreenAsync(adb, "FAKE1", locked: false);
         var calls = Calls();
         Assert.Contains("-s FAKE1 shell wm dismiss-keyguard", calls);
-        Assert.DoesNotContain("-s FAKE1 shell dumpsys window", calls);
+        Assert.True(Array.IndexOf(calls, "-s FAKE1 shell wm dismiss-keyguard") < Array.IndexOf(calls, "-s FAKE1 shell dumpsys window"));
+        Assert.DoesNotContain(MenuKey, calls);
+    }
+
+    private const string MenuKey = "-s FAKE1 shell input keyevent 82";
+
+    /// <summary>
+    /// Huawei's EMUI takes "wm dismiss-keyguard" and leaves the swipe lock up (#1472); the menu key opens it there. It is
+    /// sent once, and only to a lock screen the phone itself calls not secure: never to one with a PIN, pattern or
+    /// password, nor to one that does not say.
+    /// </summary>
+    [Theory]
+    [InlineData(MiuiLocked, true)] // the fake phone's lock screen stays up whatever it is sent
+    [InlineData(MiuiUnlocked, false)]
+    [InlineData(AndroidNewLocked, false)] // does not say whether it is secure
+    [InlineData("\n  showing=true\n  secure=true\n", false)]
+    [InlineData("\n  showing=true\n  secure=false\n  secure=true\n", false)]
+    [InlineData("error: closed", false)]
+    public async Task ASwipeLockThatStaysUpGetsTheMenuKeyOnce(string dump, bool sent)
+    {
+        Assert.Equal(sent, AdbReverse.SwipeLockShowing(dump));
+        var fake = FakeAdb(dump);
+        var cfgPath = Path.Combine(_dir, "config.json");
+        File.WriteAllText(cfgPath, JsonSerializer.Serialize(Settings(fake, wakeOnUnlock: false, openOnConnect: false)));
+        var adb = new AdbReverse(new ConfigStore(cfgPath), NullLogger<AdbReverse>.Instance) { KeyguardSettle = TimeSpan.Zero };
+        await ApplyScreenAsync(adb, "FAKE1", locked: false);
+        var calls = Calls();
+        Assert.Equal(sent ? 1 : 0, calls.Count(c => c == MenuKey));
+        Assert.EndsWith("am start -n net.oxog.phonebox.deskpanel/.MainActivity", calls[^1]); // the panel opens either way
+        if (sent) Assert.Equal(2, calls.Count(c => c == "-s FAKE1 shell dumpsys window")); // looked at twice before
+    }
+
+    /// <summary>The usual phone: the lock screen is still sliding away at the first look and gone at the second.</summary>
+    [Theory]
+    [InlineData(MiuiUnlocked)]
+    [InlineData("\n  showing=true\n  secure=true\n")]
+    public async Task ASwipeLockThatIsGoneAtTheSecondLookGetsNoKey(string second)
+    {
+        var fake = FakeAdb(MiuiLocked, thenDump: second);
+        var cfgPath = Path.Combine(_dir, "config.json");
+        File.WriteAllText(cfgPath, JsonSerializer.Serialize(Settings(fake, wakeOnUnlock: false, openOnConnect: false)));
+        var adb = new AdbReverse(new ConfigStore(cfgPath), NullLogger<AdbReverse>.Instance) { KeyguardSettle = TimeSpan.Zero };
+        await ApplyScreenAsync(adb, "FAKE1", locked: false);
+        var calls = Calls();
+        Assert.Equal(2, calls.Count(c => c == "-s FAKE1 shell dumpsys window"));
+        Assert.DoesNotContain(MenuKey, calls);
     }
 }

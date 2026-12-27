@@ -50,6 +50,8 @@ public sealed class ApprovalStore(PushStore events, ILogger<ApprovalStore> log, 
 
     private sealed record Pending(Approval Approval, TaskCompletionSource<string?> Decision);
     private readonly ConcurrentDictionary<string, Pending> _pending = new();
+    /// <summary>The longest text a permission card shows. It is never cut: a longer request gets no card.</summary>
+    internal const int MaxPermissionDetail = 12_000;
     /// <summary>Cards one remote Claude Code machine may have waiting at once (see <see cref="Approval.MachineId"/>).</summary>
     internal const int MaxPerMachine = 20;
     private readonly object _machineGate = new();
@@ -105,6 +107,13 @@ public sealed class ApprovalStore(PushStore events, ILogger<ApprovalStore> log, 
     /// whose agent keeps asking in its own window meanwhile: one that waits for the hook would stall.</param>
     public async Task<string?> AskAsync(Approval a, CancellationToken aborted, bool waitForPhone = false)
     {
+        // Allow stands for the whole request, so one the card cannot show whole is asked on the computer, as without a phone
+        if (a.Kind == "permission" && a.Detail.Length > MaxPermissionDetail)
+        {
+            log.LogInformation("approval: a {Source} request of {Length} characters is too long for the phone's card; it is asked on the computer",
+                a.Source, a.Detail.Length);
+            return null;
+        }
         var away = !PhoneConnected;
         if (away && !waitForPhone)
         {
@@ -170,10 +179,13 @@ public sealed class ApprovalStore(PushStore events, ILogger<ApprovalStore> log, 
         finally
         {
             // Only this ask's own pending entry goes: a withdrawn offer whose id was re-offered in the meantime
-            // must not drop the newer card's pending (same id, newer approval)
-            if (_pending.TryGetValue(a.Id, out var current) && ReferenceEquals(current, pending))
-                _pending.TryRemove(new KeyValuePair<string, Pending>(a.Id, current));
-            events.Emit("approval-done", JsonSerializer.SerializeToElement(new { id = a.Id }));
+            // must not drop the newer card's pending (same id, newer approval) or emit a stale approval-done
+            var replaced = _pending.TryGetValue(a.Id, out var current) && !ReferenceEquals(current, pending);
+            if (!replaced)
+            {
+                _pending.TryRemove(new KeyValuePair<string, Pending>(a.Id, pending));
+                events.Emit("approval-done", JsonSerializer.SerializeToElement(new { id = a.Id }));
+            }
         }
     }
 

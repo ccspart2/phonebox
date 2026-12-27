@@ -270,22 +270,25 @@ public static class Ics
     private sealed class Prop(string name, Dictionary<string, string> pars, string value)
     {
         public string Name = name; public Dictionary<string, string> Params = pars; public string Value = value;
+        /// <summary>The zone its TZID names; null without one, or when neither this computer nor the feed knows it.</summary>
+        public TimeZoneInfo? Zone;
     }
 
     public static IEnumerable<CalendarEvent> Parse(string text, DateTime fromUtc, DateTime toUtc) => Parse(text, fromUtc, toUtc, TimeZoneInfo.Local);
 
-    /// <param name="local">The zone of floating times and of TZIDs this computer does not know (the computer's own zone).</param>
+    /// <param name="local">The zone of floating times and of TZIDs that neither this computer nor the feed knows (the computer's own zone).</param>
     internal static IEnumerable<CalendarEvent> Parse(string text, DateTime fromUtc, DateTime toUtc, TimeZoneInfo local, CancellationToken ct = default)
     {
         var events = new List<List<Prop>>();
         List<Prop>? cur = null;
         var nestedDepth = 0;
+        var feedZones = new FeedZones();
         foreach (var line in Unfold(text))
         {
             ct.ThrowIfCancellationRequested();
             if (line.Equals("BEGIN:VEVENT", StringComparison.OrdinalIgnoreCase)) { cur = []; nestedDepth = 0; continue; }
             if (line.Equals("END:VEVENT", StringComparison.OrdinalIgnoreCase)) { if (cur is not null) events.Add(cur); cur = null; continue; }
-            if (cur is null) continue;
+            if (cur is null) { feedZones.Read(line); continue; }
             // VALARM can have its own DURATION and other event-like properties.
             if (line.StartsWith("BEGIN:", StringComparison.OrdinalIgnoreCase)) { nestedDepth++; continue; }
             if (line.StartsWith("END:", StringComparison.OrdinalIgnoreCase)) { nestedDepth = Math.Max(0, nestedDepth - 1); continue; }
@@ -293,15 +296,28 @@ public static class Ics
             var p = ParseLine(line);
             if (p is not null) cur.Add(p);
         }
+        // only now: a feed may define its zones after the events that use them
+        foreach (var e in events)
+        {
+            ct.ThrowIfCancellationRequested();
+            foreach (var p in e)
+                if (p.Params.TryGetValue("TZID", out var tz)) p.Zone = FindZone(tz) ?? feedZones.Find(tz);
+        }
 
         // moved or cancelled occurrences of recurring events: UID + original start
         var overrides = new HashSet<(string, long)>();
+        // without a TZID of its own, the original start is on the clock its series starts on
+        var seriesZones = new Dictionary<string, TimeZoneInfo?>();
+        foreach (var e in events.Where(e => e.All(p => p.Name != "RECURRENCE-ID")))
+            if (e.FirstOrDefault(p => p.Name == "UID")?.Value is { } id) seriesZones.TryAdd(id, e.FirstOrDefault(p => p.Name == "DTSTART")?.Zone);
         foreach (var e in events)
         {
             ct.ThrowIfCancellationRequested();
             var rid = e.FirstOrDefault(p => p.Name == "RECURRENCE-ID");
             var uid = e.FirstOrDefault(p => p.Name == "UID")?.Value;
-            if (rid is not null && uid is not null && ToUtc(rid, out _, local) is { } r) overrides.Add((uid, r.Ticks));
+            if (rid is null || uid is null) continue;
+            if (!rid.Params.ContainsKey("TZID")) rid.Zone = seriesZones.GetValueOrDefault(uid);
+            if (ToUtc(rid, out _, local) is { } r) overrides.Add((uid, r.Ticks));
         }
 
         var result = new List<CalendarEvent>();
@@ -315,8 +331,9 @@ public static class Ics
             var remainingTicks = DateTime.MaxValue.Ticks - start.Ticks;
             var end = dtEnd is not null && ToUtc(dtEnd, out _, local) is { } en ? en
                 : e.FirstOrDefault(p => p.Name == "DURATION") is { } dur && TryDuration(dur.Value, out var d)
-                    && d.Ticks >= -start.Ticks && d.Ticks <= remainingTicks ? start + d
-                : allDay ? start.AddTicks(Math.Min(TimeSpan.TicksPerDay, remainingTicks)) : start;
+                    && d.Ticks >= -start.Ticks && d.Ticks <= remainingTicks ? start + d : start;
+            // An all-day event with no end, or one on the day it starts as some feeds write it, lasts that day.
+            if (allDay && end <= start) end = start.AddTicks(Math.Min(TimeSpan.TicksPerDay, remainingTicks));
             var length = end - start;
             var title = Unescape(e.FirstOrDefault(p => p.Name == "SUMMARY")?.Value ?? "(no title)");
             var location = e.FirstOrDefault(p => p.Name == "LOCATION")?.Value is { Length: > 0 } loc ? Unescape(loc) : null;
@@ -327,16 +344,17 @@ public static class Ics
             IEnumerable<DateTime> starts = [start];
             if (rrule is not null && !isOverride)
             {
-                var exdates = new HashSet<long>(e.Where(p => p.Name == "EXDATE")
-                    .SelectMany(p => p.Value.Split(',').Select(v => ToUtc(new Prop("EXDATE", p.Params, v), out _, local)))
-                    .Where(x => x is not null).Select(x => x!.Value.Ticks));
-                // a local start (floating, or a TZID this computer does not know) keeps its wall-clock time in the
+                // a local start (floating, or a TZID nobody knows) keeps its wall-clock time in the
                 // computer's zone, like ToUtc reads it; only a UTC start ("...Z") repeats in UTC
-                var zone = dtStart.Value.Trim().EndsWith('Z') ? null
-                    : (dtStart.Params.TryGetValue("TZID", out var tz) ? FindZone(tz) : null) ?? local;
+                var zone = dtStart.Value.Trim().EndsWith('Z') ? null : dtStart.Zone ?? local;
+                var exdates = new HashSet<long>(e.Where(p => p.Name == "EXDATE")
+                    .SelectMany(p => p.Value.Split(',').Select(v => ToUtc(new Prop("EXDATE", p.Params, v) { Zone = p.Params.ContainsKey("TZID") ? p.Zone : zone }, out _, local)))
+                    .Where(x => x is not null).Select(x => x!.Value.Ticks));
                 // Older occurrences may still overlap the window; fast-forward from their earliest possible start.
                 var earliestStart = fromUtc.AddTicks(-Math.Min(fromUtc.Ticks, Math.Max(0, length.Ticks)));
-                starts = Expand(start, rrule, zone, allDay, earliestStart, toUtc, local, ct)
+                // the clock time of the series: a first start skipped by a clock change moves alone, not the later ones with it
+                var wall = allDay || zone is null ? start : DateTime.ParseExact(dtStart.Value.Trim(), "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);
+                starts = Expand(start, wall, rrule, zone, allDay, earliestStart, toUtc, local, ct)
                     .Where(s => !exdates.Contains(s.Ticks) && !overrides.Contains((uid, s.Ticks)));
             }
             try
@@ -361,7 +379,7 @@ public static class Ics
     private static long Ms(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
 
     /// <summary>Occurrence starts (UTC) of a recurring event; wall-clock times stay put across DST changes.</summary>
-    private static IEnumerable<DateTime> Expand(DateTime firstUtc, string rrule, TimeZoneInfo? zone, bool allDay, DateTime fromUtc, DateTime toUtc, TimeZoneInfo localZone, CancellationToken ct)
+    private static IEnumerable<DateTime> Expand(DateTime firstUtc, DateTime local, string rrule, TimeZoneInfo? zone, bool allDay, DateTime fromUtc, DateTime toUtc, TimeZoneInfo localZone, CancellationToken ct)
     {
         var r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var part in rrule.Split(';'))
@@ -392,7 +410,6 @@ public static class Ics
             && !r.ContainsKey("BYWEEKNO") && !r.ContainsKey("BYYEARDAY");
 
         // work in the event's local wall-clock time
-        var local = allDay || zone is null ? firstUtc : TimeZoneInfo.ConvertTimeFromUtc(firstUtc, zone);
         DateTime ToUtcTime(DateTime l) => allDay || zone is null ? l : SafeToUtc(l, zone);
 
         // without COUNT, skip the periods long before the window (a daily stand-up that started years ago)
@@ -536,14 +553,16 @@ public static class Ics
         var utc = v.EndsWith('Z');
         if (!DateTime.TryParseExact(v.TrimEnd('Z'), "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)) return null;
         if (utc) return DateTime.SpecifyKind(t, DateTimeKind.Utc);
-        var zone = p.Params.TryGetValue("TZID", out var tz) ? FindZone(tz) : null;
-        return SafeToUtc(t, zone ?? local ?? TimeZoneInfo.Local);
+        return SafeToUtc(t, p.Zone ?? local ?? TimeZoneInfo.Local);
     }
 
     private static DateTime SafeToUtc(DateTime local, TimeZoneInfo zone)
     {
         local = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
-        if (zone.IsInvalidTime(local)) local = local.AddHours(1); // skipped by a DST change
+        // skipped by a DST change: read with the offset just before it, which moves it by the whole gap, also one longer than an hour
+        var before = local;
+        while (zone.IsInvalidTime(before)) before = before.AddMinutes(-15);
+        if (before != local) return DateTime.SpecifyKind(local - zone.GetUtcOffset(before), DateTimeKind.Utc);
         // iCalendar selects the earlier instant when the same wall-clock time occurs twice.
         if (zone.IsAmbiguousTime(local))
             return new DateTimeOffset(local, zone.GetAmbiguousTimeOffsets(local).Max()).UtcDateTime;
@@ -562,6 +581,90 @@ public static class Ics
             // "/mozilla.org/20050126_1/Europe/Tallinn" and similar prefixes are tried by their last two parts
             z = WindowsZones.Find(id) ?? WindowsZones.Find(string.Join('/', id.Split('/').TakeLast(2)));
             return Zones[id] = z;
+        }
+    }
+
+    /// <summary>
+    /// The time zones a feed defines itself (VTIMEZONE), for the TZIDs this computer does not know: Exchange
+    /// writes "Customized Time Zone" or "tzone://Microsoft/Utc" and puts the offsets only in there.
+    /// </summary>
+    private sealed class FeedZones
+    {
+        private readonly Dictionary<string, TimeZoneInfo> _zones = new(StringComparer.OrdinalIgnoreCase);
+        private List<List<Prop>>? _parts; // of the VTIMEZONE being read: its own lines, then those of each STANDARD and DAYLIGHT
+
+        public TimeZoneInfo? Find(string id) => _zones.GetValueOrDefault(id.Trim());
+
+        /// <summary>Takes the next line outside the events.</summary>
+        public void Read(string line)
+        {
+            if (line.Equals("BEGIN:VTIMEZONE", StringComparison.OrdinalIgnoreCase)) _parts = [];
+            if (_parts is null || ParseLine(line) is not { } p) return;
+            if (p.Name == "BEGIN") _parts.Add([p]);
+            else if (!line.Equals("END:VTIMEZONE", StringComparison.OrdinalIgnoreCase)) _parts[^1].Add(p);
+            else
+            {
+                var id = Unescape(Value(_parts[0], "TZID"));
+                if (Build(id, _parts[1..]) is { } zone) _zones[id] = zone;
+                _parts = null;
+            }
+        }
+
+        /// <summary>
+        /// One offset all year, or the newest yearly pair of changes ("the last Sunday of March"). Null for anything else:
+        /// its times are then read in the computer's zone, like those of a TZID the feed does not define.
+        /// </summary>
+        private static TimeZoneInfo? Build(string id, List<List<Prop>> parts)
+        {
+            var offsets = parts.Select(Offset).Distinct().ToList();
+            if (offsets.Count == 0 || offsets.Contains(null)) return null;
+            try
+            {
+                if (offsets.Count == 1) return TimeZoneInfo.CreateCustomTimeZone(id, offsets[0]!.Value, id, id);
+                var daylight = parts.Where(IsDaylight).MaxBy(Start);
+                var standard = parts.Where(p => !IsDaylight(p)).MaxBy(Start);
+                if (standard is null || daylight is null || Change(standard) is not { } toStandard || Change(daylight) is not { } toDaylight) return null;
+                // changes listed by date since then (Morocco's pause for Ramadan) don't fit in a yearly pair
+                var since = new[] { Value(standard, "DTSTART"), Value(daylight, "DTSTART") }.Min(StringComparer.Ordinal);
+                if (parts.SelectMany(p => p).Where(p => p.Name == "RDATE").SelectMany(p => p.Value.Split(','))
+                    .Any(d => string.CompareOrdinal(d.Trim(), since) > 0)) return null;
+                var offset = Offset(standard)!.Value;
+                // not in the years 1 and 9999: next to a change there, a time in UTC can be one no DateTime can hold
+                var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(new DateTime(2, 1, 1), new DateTime(9998, 12, 31),
+                    Offset(daylight)!.Value - offset, toDaylight, toStandard);
+                return TimeZoneInfo.CreateCustomTimeZone(id, offset, id, id, id, [rule]);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidTimeZoneException)
+            {
+                return null; // an offset or a rule no zone can have
+            }
+        }
+
+        private static bool IsDaylight(List<Prop> part) => part[0].Value.Trim().Equals("DAYLIGHT", StringComparison.OrdinalIgnoreCase);
+
+        private static string Value(List<Prop> part, string name) => part.FirstOrDefault(p => p.Name == name)?.Value.Trim() ?? "";
+
+        /// <summary>When a part took effect, on the clock before the change.</summary>
+        private static DateTime? Start(List<Prop> part) =>
+            DateTime.TryParseExact(Value(part, "DTSTART"), "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : null;
+
+        /// <summary>TZOFFSETTO: "+0530", "-0800". One with seconds is read too, but no TimeZoneInfo can have it, so <see cref="Build"/> gives up.</summary>
+        private static TimeSpan? Offset(List<Prop> part)
+        {
+            var v = Value(part, "TZOFFSETTO");
+            return v.Length > 0 && v[0] is '+' or '-' && TimeSpan.TryParseExact(v[1..], ["hhmm", "hhmmss"], CultureInfo.InvariantCulture, out var t)
+                ? v[0] == '-' ? -t : t : null;
+        }
+
+        /// <summary>A part's yearly change, for a rule that still runs and names a month and its nth or last weekday.</summary>
+        private static TimeZoneInfo.TransitionTime? Change(List<Prop> part)
+        {
+            var rule = Value(part, "RRULE").ToUpperInvariant().Split(';', StringSplitOptions.RemoveEmptyEntries)
+                .Where(r => r != "INTERVAL=1" && !r.StartsWith("WKST=", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
+            if (rule is not [var byDay, var byMonth, "FREQ=YEARLY"] || !byDay.StartsWith("BYDAY=", StringComparison.Ordinal)
+                || !byMonth.StartsWith("BYMONTH=", StringComparison.Ordinal) || !int.TryParse(byMonth[8..], out var month)
+                || ParseDay(byDay[6..]) is not { Item1: -1 or (>= 1 and <= 4) } day || Start(part) is not { } start) return null;
+            return TimeZoneInfo.TransitionTime.CreateFloatingDateRule(DateTime.MinValue + start.TimeOfDay, month, day.Item1 == -1 ? 5 : day.Item1, day.Item2);
         }
     }
 

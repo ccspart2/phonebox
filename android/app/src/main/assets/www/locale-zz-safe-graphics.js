@@ -168,7 +168,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "panel.graphicsHardware": "하드웨어",
       "panel.graphicsSafe": "안전",
       "panel.graphicsAutoSafe": "자동(현재 안전)",
-      "panel.graphicsHint": "안전 그래픽은 흐림, 유리, 필터 효과를 끄고, 그래도 앱이 충돌하면 소프트웨어로 그립니다. 그래픽 드라이버 때문에 앱이 충돌하는 휴대폰을 위한 기능입니다. 자동은 15분 안에 두 번 충돌하면 이를 켜고 계속 유지합니다. 하드웨어는 전환하지 않습니다. 눌러서 변경하세요."
+      "panel.graphicsHint": "안전 그래픽은 흐림, 유리, 필터 효과를 끄고, 그래도 앱이 충돌하면 소프트웨어로 그립니다. 그래픽 드라이버 때문에 앱이 충돌하는 핸드폰을 위한 기능입니다. 자동은 15분 안에 두 번 충돌하면 이를 켜고 계속 유지합니다. 하드웨어는 전환하지 않습니다. 눌러서 변경하세요."
     }
   },
   "id": {

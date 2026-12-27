@@ -142,7 +142,8 @@ public sealed class HomeAssistant(ConfigStore config, ILogger<HomeAssistant> log
                 if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("id", out var idEl) || idEl.ValueKind != JsonValueKind.String) continue;
                 var id = idEl.GetString()!.Trim();
                 if (!id.Contains('.') || !seen.Add(id)) continue;
-                var control = item.TryGetProperty("control", out var c) && c.ValueKind is JsonValueKind.True or JsonValueKind.False ? c.GetBoolean() : widgetControl;
+                // a hand-written value that isn't true or false counts as off, rather than as the widget's
+                var control = item.TryGetProperty("control", out var c) ? c.ValueKind == JsonValueKind.True : widgetControl;
                 yield return (id, control);
             }
             yield break;

@@ -152,6 +152,25 @@ public sealed class ObsTests : IDisposable
     }
 
     [Fact]
+    public async Task SwitchedOffItKeepsNothingFromObs()
+    {
+        var obs = Monitor(Password);
+        using var cts = new CancellationTokenSource();
+        await obs.StartAsync(cts.Token);
+        await Until(() => obs.Snapshot().Connected);
+        Assert.NotEmpty(obs.Snapshot().Scenes);
+        File.WriteAllText(_configPath, JsonSerializer.Serialize(new { obs = new { enabled = false, url = _ws, password = Password } }));
+        File.SetLastWriteTimeUtc(_configPath, DateTime.UtcNow.AddSeconds(5));
+        // the connection looks at the setting every 2 s: a busy machine gets 15
+        for (var i = 0; i < 300 && !Gone(obs.Snapshot()); i++) await Task.Delay(50);
+        Assert.True(Gone(obs.Snapshot()));
+        await cts.CancelAsync();
+        await obs.StopAsync(default);
+
+        static bool Gone(ObsSnapshot s) => s is { Connected: false, Scene: null, MicName: null, MicMuted: null, Streaming: false, Recording: false } && s.Scenes.Count == 0;
+    }
+
+    [Fact]
     public async Task ButtonsNeedTheWidgetsPermission()
     {
         var obs = Monitor(Password, control: false);

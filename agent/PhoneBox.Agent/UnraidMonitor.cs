@@ -237,7 +237,8 @@ internal static class UnraidReport
         var running = status is "RUNNING" or "PAUSED";
         var done = status is "COMPLETED" or "CANCELLED" or "FAILED";
         int? progress = running && Long(c, "progress") is { } p ? (int)Math.Min(100, p) : null;
-        long? ended = done && started is { } s && Long(c, "duration") is { } d ? s + d * 1000 : null;
+        long? ended = done && started is { } s && Long(c, "duration") is { } d
+            && d <= (long.MaxValue - Math.Max(0L, s)) / 1000 ? s + d * 1000 : null;
         return new UnraidCheck(status, progress, Long(c, "errors"), status == "NEVER_RUN" ? null : started, ended);
     }
 

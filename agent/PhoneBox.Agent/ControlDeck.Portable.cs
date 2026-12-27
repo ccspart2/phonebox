@@ -63,6 +63,8 @@ internal sealed class PortableDeckNative(
     public bool CanRouteApplications => pulse is not null && (pulse.HasAnswered || pulse.Read() is not null);
     public int? RouteApplication(string application, string deviceId, CancellationToken ct = default) =>
         pulse?.Route(application, deviceId, ct);
+    public int? RouteStreams(IReadOnlyCollection<(string Id, int Pid)> streams, string deviceId, CancellationToken ct = default) =>
+        pulse?.RouteStreams(streams, deviceId, ct);
     /// <summary>KDE Plasma's displays (PowerDevil's brightness service); none elsewhere.</summary>
     public IReadOnlyList<DeckMonitor> Monitors() => brightness?.List() ?? [];
     public bool Brightness(string id, int value) => brightness?.Set(id, value) ?? false;

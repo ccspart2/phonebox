@@ -493,7 +493,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "strings": {
       "s.computerTime.title": "컴퓨터 사용 시간",
       "s.computerTime.enable": "각 앱이 앞에 있던 시간 기록(컴퓨터 사용 시간 위젯용)",
-      "s.computerTime.hint": "앱 이름과 하루 사용 시간만 이 컴퓨터에 30일 동안 보관합니다. 창 제목, 주소, 문서는 보관하지 않습니다. 시간은 컴퓨터를 사용하는 동안에만 세고, 유휴 상태이거나 잠겨 있거나 절전 중일 때는 세지 않습니다. 휴대폰은 위젯이 보여 주는 합계와 많이 쓴 앱만 받습니다. 끄면 기록이 멈추고, 지우기는 기록된 내용을 삭제합니다.",
+      "s.computerTime.hint": "앱 이름과 하루 사용 시간만 이 컴퓨터에 30일 동안 보관합니다. 창 제목, 주소, 문서는 보관하지 않습니다. 시간은 컴퓨터를 사용하는 동안에만 세고, 유휴 상태이거나 잠겨 있거나 절전 중일 때는 세지 않습니다. 핸드폰은 위젯이 보여 주는 합계와 많이 쓴 앱만 받습니다. 끄면 기록이 멈추고, 지우기는 기록된 내용을 삭제합니다.",
       "s.computerTime.idle": "시간 세기를 멈출 시점(키보드나 마우스를 쓰지 않은 시간, 분)",
       "s.computerTime.ignore": "무시할 앱, 한 줄에 하나씩",
       "s.computerTime.ignoreHint": "무시한 앱은 전혀 기록되지 않으며, 저장하면 이미 기록된 내용도 삭제됩니다. 기록된 앱을 클릭하면 무시합니다:",

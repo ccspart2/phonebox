@@ -398,4 +398,12 @@ public sealed class DshPluginTests : IDisposable
 
         Assert.Equal("absent", result);
     }
+
+    [Fact]
+    public void DoubleQuotesAreRefusedInWindowsLaunchPaths()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Assert.True(DshPlugin.IsSafeLaunchPath(@"C:\Program Files (x86)\DeepSeek Harness\dsh.cmd"));
+        Assert.False(DshPlugin.IsSafeLaunchPath("C:\\Program Files\\a\" (calc)\\dsh.cmd"));
+    }
 }

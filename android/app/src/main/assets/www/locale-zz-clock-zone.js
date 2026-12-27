@@ -17,7 +17,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "zh": { "strings": {"s.display.computerTimeZone": "时钟使用电脑的时区", "s.display.computerTimeZoneHint": "适用于面板时钟相差一小时或更多的手机。时钟小组件、夜间屏幕和夜间时段都会使用该时区。"} },
   "zh-Hant": { "strings": {"s.display.computerTimeZone": "時鐘使用電腦的時區", "s.display.computerTimeZoneHint": "適用於面板時鐘相差一小時或更多的手機。時鐘小工具、夜間畫面和夜間時段都會使用該時區。"} },
   "ja": { "strings": {"s.display.computerTimeZone": "時計にパソコンのタイムゾーンを使う", "s.display.computerTimeZoneHint": "パネルの時計が 1 時間以上ずれるスマートフォン向けです。時計ウィジェット、夜間画面、夜間の時間帯がこれに従います。"} },
-  "ko": { "strings": {"s.display.computerTimeZone": "시계에 컴퓨터의 시간대 사용", "s.display.computerTimeZoneHint": "패널의 시계가 한 시간 이상 어긋나는 휴대폰을 위한 설정입니다. 시계 위젯, 야간 화면, 야간 시간이 이 시간대를 따릅니다."} },
+  "ko": { "strings": {"s.display.computerTimeZone": "시계에 컴퓨터의 시간대 사용", "s.display.computerTimeZoneHint": "패널의 시계가 한 시간 이상 어긋나는 핸드폰을 위한 설정입니다. 시계 위젯, 야간 화면, 야간 시간이 이 시간대를 따릅니다."} },
   "id": { "strings": {"s.display.computerTimeZone": "Gunakan zona waktu komputer untuk jam", "s.display.computerTimeZoneHint": "Untuk ponsel yang jamnya di panel meleset satu jam atau lebih. Widget Jam, layar malam, dan jam malam mengikutinya."} },
   "th": { "strings": {"s.display.computerTimeZone": "ใช้เขตเวลาของคอมพิวเตอร์กับนาฬิกา", "s.display.computerTimeZoneHint": "สำหรับโทรศัพท์ที่นาฬิกาบนแผงคลาดเคลื่อนตั้งแต่หนึ่งชั่วโมงขึ้นไป วิดเจ็ตนาฬิกา หน้าจอกลางคืน และช่วงเวลากลางคืนจะใช้เขตเวลานี้"} },
   "uk": { "strings": {"s.display.computerTimeZone": "Використовувати часовий пояс комп'ютера для годинників", "s.display.computerTimeZoneHint": "Для телефона, годинник якого на панелі відрізняється на годину або більше. Його дотримуються віджети годинника, нічний екран і нічні години."} },

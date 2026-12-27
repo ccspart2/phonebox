@@ -1,19 +1,6 @@
 // PhoneBox interface translations for the Apps (this device) widget (#1201). See docs/DEVELOPMENT.md for the locale checks.
 // Merged deeply into the other packs: a plain top-level assign would replace whole language entries.
-function pbPhoneAppsMerge(prev, extra) {
-  const next = { ...prev };
-  for (const [lang, pack] of Object.entries(extra)) {
-    const old = next[lang] || {};
-    next[lang] = {
-      ...old,
-      ...(pack.strings && { strings: { ...old.strings, ...pack.strings } }),
-      ...(pack.catalog && { catalog: { ...old.catalog, ...pack.catalog } }),
-      ...(pack.panel && { panel: { ...old.panel, ...pack.panel } }),
-    };
-  }
-  return next;
-}
-window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocaleData || {}, {
+window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
   "en": {
     "strings": {
       "phoneapps.needsApp": "Open this page in the PhoneBox app to see the device's apps",
@@ -367,7 +354,7 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "이 기기의 앱, 탭하면 열립니다. 패널이 홈 화면일 때 첫 페이지로 좋습니다."
     },
     "panel": {
-      "Turn on badges on this phone": "이 휴대전화에서 배지 켜기",
+      "Turn on badges on this phone": "이 핸드폰에서 배지 켜기",
       "New notifications": "새 알림",
       "New notifications: {n}": "새 알림: {n}"
     }

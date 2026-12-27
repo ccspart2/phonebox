@@ -127,7 +127,9 @@ internal static class OpenCodeDb
             // that is newer than the last write is work too
             var unfinished = role == "user"
                 || (role == "assistant" && error is null && (completed is null || finish == "tool-calls"));
-            var busy = (unfinished || compacting is long c && c >= lastWrite) && now - lastWrite < StaleBusyMs;
+            var compactingNow = compacting is long c && c >= lastWrite;
+            var activeAt = compactingNow ? compacting!.Value : lastWrite;
+            var busy = (unfinished || compactingNow) && now - activeAt < StaleBusyMs;
             var outcome = busy ? null
                 : error is "MessageAbortedError" ? "aborted"
                 : error is not null ? "failed"

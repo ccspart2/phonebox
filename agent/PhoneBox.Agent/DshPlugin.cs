@@ -203,7 +203,7 @@ internal static class DshPlugin
 
     // Parentheses are deliberately not rejected: the default desktop installation lives under
     // "Program Files (x86)", and a quoted path is not reparsed as a cmd grouping block.
-    private static readonly char[] WindowsCmdMeta = ['&', '|', '<', '>', '^', '%', '!', ',', ';', '='];
+    private static readonly char[] WindowsCmdMeta = ['&', '|', '<', '>', '^', '%', '!', ',', ';', '=', '"'];
 
     /// <summary>
     /// A path handed to a Windows .cmd shim is parsed by cmd.exe as well as the process API. Refuse UNC

@@ -228,6 +228,111 @@ public class SettingsSecretsTests
         Assert.Equal(url, proposed.Cameras.Sources[0].Url);
     }
 
+    // ---------------------------------------------------------------- calendar, feed and website addresses
+
+    private const string Rows = """
+        {
+          "calendars": [ { "id": "cal001", "name": "Work", "url": "https://cal.example/private/secret-cal1.ics" },
+                         { "id": "cal002", "name": "Home", "url": "https://cal.example/private/secret-cal2.ics" } ],
+          "feeds": [ { "id": "feed01", "name": "News", "url": "https://feeds.example/rss?token=secret-feed1" } ],
+          "websites": { "enabled": true, "sites": [ { "id": "router", "name": "Router", "url": "https://admin:secret-site1@10.0.0.1/" } ] }
+        }
+        """;
+
+    private static string RedactedRows()
+    {
+        var json = Json(Read(Rows));
+        SettingsSecrets.Redact(json);
+        return json.ToJsonString(ConfigStore.WriteOpts);
+    }
+
+    [Fact]
+    public void CalendarFeedAndWebsiteAddressesStayOutOfAPlainRead()
+    {
+        var json = RedactedRows();
+        Assert.DoesNotContain("secret-", json);
+        Assert.Contains("\"Work\"", json); // the rest of each row stays
+        Assert.Contains("\"feed01\"", json);
+    }
+
+    [Fact]
+    public void APlainReadSavedBackKeepsEveryAddress_ReorderedToo()
+    {
+        var json = JsonNode.Parse(RedactedRows())!.AsObject();
+        var calendars = json["calendars"]!.AsArray();
+        var home = calendars[1]!.DeepClone();
+        calendars.RemoveAt(1);
+        calendars.Insert(0, home); // Home first now
+        var body = json.ToJsonString(ConfigStore.WriteOpts);
+        var proposed = Read(body);
+        Assert.True(SettingsSecrets.Keep(proposed, Read(Rows), body));
+        Assert.Equal(["https://cal.example/private/secret-cal2.ics", "https://cal.example/private/secret-cal1.ics"], proposed.Calendars.Select(c => c.Url));
+        Assert.Equal("https://feeds.example/rss?token=secret-feed1", proposed.Feeds[0].Url);
+        Assert.Equal("https://admin:secret-site1@10.0.0.1/", proposed.Websites.Sites[0].Url);
+        Assert.Null(SettingsSecrets.MissingAddress(proposed, Read(Rows), body));
+    }
+
+    [Theory]
+    [InlineData("""{ "calendars": [ { "name": "Old page", "url": "https://cal.example/typed.ics" } ] }""", null)] // an older page: no id, its address
+    [InlineData("""{ "calendars": [ { "id": "cal001", "name": "Work", "url": "" } ] }""", null)] // "" clears it
+    [InlineData("""{ "calendars": [ { "id": "cal999", "name": "New" } ] }""", "The calendar \"New\" has no address")]
+    [InlineData("""{ "calendars": [ { "name": "" } ] }""", "The calendar \"#1\" has no address")]
+    [InlineData("""{ "feeds": [ { "id": "feed99", "name": "Other", "url": null } ] }""", "The feed \"Other\" has no address")]
+    [InlineData("""{ "websites": { "sites": [ { "id": "renamed", "name": "Renamed" } ] } }""", "The website \"Renamed\" has no address: send it with its url, or remove the row")]
+    public void ARowThatGetsNoAddressIsRefusedByName(string body, string? error)
+    {
+        var proposed = Read(body);
+        SettingsSecrets.Keep(proposed, Read(Rows), body);
+        var said = SettingsSecrets.MissingAddress(proposed, Read(Rows), body);
+        if (error is null) Assert.Null(said); else Assert.StartsWith(error, said);
+    }
+
+    [Fact]
+    public void AStoredRowLeftBlankIsSavedBackBlank_NotRefused()
+    {
+        // the settings page added a row and left its address empty; a plain read of it, saved back as it is
+        var stored = Read("""{ "calendars": [ { "id": "blank1", "name": "", "url": "" } ], "feeds": [ { "id": "blank2", "name": "", "url": "" } ] }""");
+        var json = Json(stored);
+        SettingsSecrets.Redact(json);
+        var body = json.ToJsonString(ConfigStore.WriteOpts);
+        var proposed = Read(body);
+        SettingsSecrets.Keep(proposed, stored, body);
+        Assert.Null(SettingsSecrets.MissingAddress(proposed, stored, body));
+        Assert.Equal("", proposed.Calendars[0].Url);
+        Assert.Equal("", proposed.Feeds[0].Url);
+    }
+
+    [Fact]
+    public void ARefusedRowIsSaidBySavingThroughTheSettingsSave()
+    {
+        var body = """{ "calendars": [ { "id": "cal999", "name": "New" } ] }""";
+        Assert.StartsWith("The calendar \"New\" has no address", SettingsSave.Prepare(body, Read(Rows)).Error);
+    }
+
+    [Fact]
+    public void RowIdsMadeAtLoadAreWrittenAtTheStartAndStay()
+    {
+        var dir = Directory.CreateTempSubdirectory("phonebox-row-ids-").FullName;
+        try
+        {
+            var path = Path.Combine(dir, "config.json");
+            // a file from before the ids, or written by hand: its rows have none (its keys are there, so only the ids are new)
+            File.WriteAllText(path, """
+                { "lan": { "token": "test-wifi-key-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "webhookToken": "test-hook-key-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+                  "calendars": [ { "name": "Work", "url": "https://cal.example/a.ics" } ],
+                  "feeds": [ { "name": "News", "url": "https://feeds.example/rss" } ],
+                  "cameras": { "sources": [ { "name": "Door", "url": "rtsp://10.0.0.5/stream" } ] } }
+                """);
+            var store = new ConfigStore(path);
+            var ids = (store.Get().Calendars[0].Id, store.Get().Feeds[0].Id, store.Get().Cameras.Sources[0].Id);
+            store.PersistGenerated();
+            var again = new ConfigStore(path).Get(); // the next start
+            Assert.Equal(ids, (again.Calendars[0].Id, again.Feeds[0].Id, again.Cameras.Sources[0].Id));
+            Assert.All(new[] { ids.Item1, ids.Item2, ids.Item3 }, id => Assert.Matches("^[a-z0-9]{12}$", id));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     [Fact]
     public void InvalidJsonKeepsNothing() => Assert.False(SettingsSecrets.Keep(null, Read(Full), "not json"));
 

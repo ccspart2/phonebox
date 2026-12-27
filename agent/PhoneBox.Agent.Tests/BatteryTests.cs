@@ -159,6 +159,54 @@ public class BatteryTests
         Assert.Null(BatteryMonitor.LinuxDevice("/org/freedesktop/UPower/devices/mouse_hidpp_battery_0", "  mouse\n    present:             yes\n"));
     }
 
+    // #1803: UPower knows only "normal" for this mouse and prints a percentage it tells everyone to ignore. The kernel's
+    // hid-logitech-hidpp names its battery hidpp_battery_N and keeps the Bluetooth address as its serial number.
+    [Fact]
+    public void ABluetoothMouseWithACoarseLevelTakesThePercentageOfBluez()
+    {
+        const string path = "/org/freedesktop/UPower/devices/battery_hidpp_battery_0";
+        const string info = """
+              native-path:          hidpp_battery_0
+              vendor:               Logitech
+              model:                MX Master 2S
+              serial:               00:11:22:aa:bb:cc
+              power supply:         no
+              mouse
+                present:             yes
+                state:               discharging
+                battery-level:       normal
+                percentage:          55% (should be ignored)
+            """;
+        Assert.Null(BatteryMonitor.LinuxDevice(path, info)); // 55 % is never shown
+        Assert.Equal("00:11:22:AA:BB:CC", BatteryMonitor.CoarseBluetoothAddress(info));
+        var level = BatteryMonitor.BluezBatteryLevel("Device 00:11:22:AA:BB:CC (public)\n\tConnected: yes\n\tBattery Percentage: 0x32 (50)\n");
+        Assert.Equal(new DeviceBattery("MX Master 2S", 50, "mouse", false), BatteryMonitor.LinuxDevice(path, info, level));
+    }
+
+    [Theory]
+    [InlineData("  serial: 00:11:22:aa:bb:cc\n  percentage: 55%\n", null)] // a real percentage needs no second source
+    [InlineData("  native-path: hidpp_battery_0\n  serial: 4069-55-6c-7d-8e\n  percentage: 55% (should be ignored)\n", null)] // on a receiver
+    [InlineData("  native-path: hid-00:11:22:aa:bb:cc-battery\n  percentage: 55% (should be ignored)\n", "00:11:22:AA:BB:CC")]
+    [InlineData("  native-path: /org/bluez/hci0/dev_00_11_22_AA_BB_CC\n  percentage: 55% (should be ignored)\n", "00:11:22:AA:BB:CC")]
+    public void OnlyABluetoothDeviceWithACoarseLevelIsLookedUpInBluez(string info, string? expected)
+        => Assert.Equal(expected, BatteryMonitor.CoarseBluetoothAddress(info));
+
+    [Fact]
+    public void TwoMiceOfOneModelAreToldApartByTheirAddress()
+    {
+        var first = new DeviceBattery("MX Master 2S", 50, "mouse", false);
+        var second = first with { Level = 80 };
+        // UPower has a percentage for 01 after all, and lists 02 twice
+        Assert.Equal([second], BatteryMonitor.WithoutExact([("00:00:00:00:00:01", first), ("00:00:00:00:00:02", second), ("00:00:00:00:00:02", second)],
+            new HashSet<string> { "00:00:00:00:00:01" }));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Device 00:11:22:AA:BB:CC not available")]
+    [InlineData("\tBattery Percentage: 0xff (255)")]
+    public void BluezWithoutAUsableLevelGivesNone(string? info) => Assert.Null(BatteryMonitor.BluezBatteryLevel(info));
+
     [Theory]
     [InlineData(false, 0, true)]
     [InlineData(true, 0, false)]
@@ -1355,6 +1403,56 @@ public class BatteryTests
         var reading = BatteryMonitor.QueryLogitechDevice(0x01, device.Call);
 
         Assert.Equal(new DeviceBattery("Logitech G502 LIGHTSPEED", 96, "mouse", false), reading);
+    }
+
+    [Fact]
+    public void QueryLogitechDevice_ReadsTheMeasuredVoltageOfAHeadset()
+    {
+        var device = new FakeLogitechDevice();
+        device.Has(0x1F20, 5); // the measured voltage is all this headset has
+        device.Has(0x0005, 3);
+        device.Answers[(5, 0x00)] = [0x0F, 0x13, 0x01]; // 3859 mV
+        device.Answers[(3, 0x00)] = [(byte)"G535 Wireless Gaming Headset".Length, 0, 0];
+        device.Answers[(3, 0x02)] = [0x08];
+        device.DeviceName = "G535 Wireless Gaming Headset";
+
+        Assert.Equal(new DeviceBattery("Logitech G535", 60, "headphones", false), BatteryMonitor.QueryLogitechDevice(0xFF, device.Call));
+
+        device.Answers[(5, 0x00)] = [0, 0, 0]; // switched off: the receiver answers without a voltage
+        Assert.Null(BatteryMonitor.QueryLogitechDevice(0xFF, device.Call));
+    }
+
+    [Fact]
+    public void ParseLogitechAdcMeasurement_ReadsTheVoltageAndTheState()
+    {
+        Assert.Equal((60, false), BatteryMonitor.ParseLogitechAdcMeasurement([0x0F, 0x13, 0x01]));
+        Assert.Equal((60, true), BatteryMonitor.ParseLogitechAdcMeasurement([0x0F, 0x13, 0x03]));
+        Assert.Equal((100, true), BatteryMonitor.ParseLogitechAdcMeasurement([0x0F, 0x13, 0x07]));
+        Assert.Null(BatteryMonitor.ParseLogitechAdcMeasurement([0x0F, 0x13, 0x0F]));
+        Assert.Null(BatteryMonitor.ParseLogitechAdcMeasurement([0x00, 0x00, 0x01]));
+        Assert.Null(BatteryMonitor.ParseLogitechAdcMeasurement([0x0F, 0x13]));
+    }
+
+    [Theory]
+    [InlineData(0xFF00, 0x0001, 7, 7, true)]
+    [InlineData(0xFF00, 0x0002, 20, 20, true)]
+    [InlineData(0xFF00, 0x0004, 32, 32, false)]
+    [InlineData(0xFF43, 0x0202, 20, 20, true)]
+    [InlineData(0xFF43, 0x0202, 0, 20, false)]
+    [InlineData(0x000C, 0x0001, 20, 20, true)]
+    [InlineData(0x000C, 0x0001, 0, 5, false)] // the media keys of a keyboard
+    [InlineData(0x000C, 0x0001, 2, 20, false)]
+    [InlineData(0x0001, 0x0006, 20, 20, false)]
+    public void IsLogitechHidppCollection_TakesOnlyTheOnesThatAnswer(int usagePage, int usage, int output, int input, bool expected)
+        => Assert.Equal(expected, BatteryMonitor.IsLogitechHidppCollection((ushort)usagePage, (ushort)usage, output, input));
+
+    [Fact]
+    public void LogitechIndices_AsksAHeadsetItselfAlsoThroughItsReceiver()
+    {
+        Assert.Equal([1, 2, 3, 4, 5, 6], BatteryMonitor.LogitechIndices(0xFF00, "USB Receiver"));
+        Assert.Equal([0xFF], BatteryMonitor.LogitechIndices(0xFF00, "G502 LIGHTSPEED"));
+        Assert.Equal([0xFF], BatteryMonitor.LogitechIndices(0xFF43, "G733 Receiver"));
+        Assert.Equal([0xFF], BatteryMonitor.LogitechIndices(0x000C, "USB Receiver"));
     }
 
     [Fact]

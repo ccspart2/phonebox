@@ -8,6 +8,7 @@ let card = null;
 let closeTimer = 0;
 let hideTimer = 0;
 let more = 0;
+let tapped = null; // what a tap does besides closing the card
 
 function build() {
   card = document.createElement('div');
@@ -18,11 +19,12 @@ function build() {
     + '<div class="fc-top"><span class="fc-meta"></span><span class="fc-more"></span></div>'
     + '<div class="fc-name"></div><div class="fc-state"></div><div class="fc-detail"></div></div>'
     + '<div class="fc-bar"><i></i></div></div>';
-  card.onclick = (e) => { e.stopPropagation(); closeFinishCard(); };
+  const tap = () => { const act = tapped; if (closeFinishCard()) act?.(); };
+  card.onclick = (e) => { e.stopPropagation(); tap(); };
   card.onkeydown = (e) => {
     if (covered()) return; // the keys belong to what is drawn over the card, even while the card keeps the focus
     // the panel's own Escape would open the overview or close what the card covers
-    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFinishCard(); }
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') closeFinishCard(); else tap(); }
   };
   document.body.append(card);
   return card;
@@ -64,9 +66,10 @@ export function closeFinishCard() {
 /**
  * Shows the card. `kind` is ok (finished, green), wait (needs your input, amber) or err (failed, red); `pic` is the
  * state's icon; `meta` the tool and the time above the name; `say` the one line a screen reader hears. `seconds` is
- * how long it stays (Infinity: until tapped).
+ * how long it stays (Infinity: until tapped); `onTap` runs when a tap closes it.
  */
-export function showFinishCard({ kind = 'ok', pic = null, meta = '', name = '', state = '', detail = '', say = '', seconds = 3 }) {
+export function showFinishCard({ kind = 'ok', pic = null, meta = '', name = '', state = '', detail = '', say = '', seconds = 3, onTap = null }) {
+  tapped = onTap;
   const c = card || build();
   more = isOpen() ? more + 1 : 0;
   clearTimeout(hideTimer);

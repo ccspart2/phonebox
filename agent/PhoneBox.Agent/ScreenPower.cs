@@ -11,6 +11,8 @@ internal interface IScreenNative
     void Uncover();
     void DisplayOff();
     void DisplayOn();
+    /// <summary>DDC/CI is off since a call stopped the computer (<see cref="DdcGuard"/>): every screen is covered instead.</summary>
+    bool DdcOff => false;
 }
 
 /// <summary>builtin:screens: monitors off, back on by the key or the computer's input.</summary>
@@ -65,8 +67,9 @@ public sealed class ScreenPower
         // per physical monitor: on a mirrored screen one can take DDC/CI and the other not
         _switched = monitors.Where(m => m.Ddc).Select(m => (m.Monitor, m.Screen)).ToArray();
         var refused = monitors.Where(m => !m.Ddc).Select(m => m.Screen).Distinct().ToArray();
-        // Windows' display off can unplug a DisplayPort monitor for good: last resort
-        if (_switched.Length == 0) { native.DisplayOff(); _dpms = true; }
+        // Windows' display off can unplug a DisplayPort monitor for good: last resort, and not the answer to DDC/CI that
+        // the guard keeps off, where every screen is refused and so covered
+        if (_switched.Length == 0 && !native.DdcOff) { native.DisplayOff(); _dpms = true; }
         else if (refused.Length > 0) { native.Cover(refused); _covered = true; }
         _off = true;
         Watch(native, since, Slack);

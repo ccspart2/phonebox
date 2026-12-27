@@ -203,6 +203,7 @@ public sealed class WorkBuddyHistoryTests : IDisposable
         // One more row: now the page is full and something follows, so the cursor
         // must appear and be derived from the PageSize-th row (the look-ahead row is dropped).
         Add("overflow", "completed", Now - 60_000 - exact);
+        WorkBuddyHistory.Forget(); // a write in the same tick of the file clock (some 16 ms on Windows) as the one before leaves the stamp as it was
         var withMore = Read();
         Assert.Equal(exact, withMore.Items.Count); // the look-ahead row never leaks into the page
         Assert.NotNull(withMore.Next);

@@ -41,8 +41,8 @@ public static class AppPaths
             string[] ignored;
             try
             {
-                var config = JsonSerializer.Deserialize<AgentConfig>(File.ReadAllText(configPath ?? ConfigPath), ConfigStore.ReadOpts)
-                    ?? throw new JsonException();
+                // read as the agent reads it: a value of the wrong type elsewhere does not hide this strict list
+                var config = ConfigLoad.Read(File.ReadAllText(configPath ?? ConfigPath)).Config;
                 ignored = config.IgnoredDeviceSerials ?? [];
             }
             catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)

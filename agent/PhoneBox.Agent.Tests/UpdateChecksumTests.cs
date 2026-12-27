@@ -728,6 +728,40 @@ b47da3d09583268d7bacef2d4375555313bf455af8a3ab16fd4d7ee95082826e  PhoneBoxAgent-
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 
+    [Theory]
+    [InlineData("https://github.com/a/b/releases/download/v1/..%2Fescaped.txt")]
+    [InlineData("https://github.com/a/b/releases/download/v1/..%5Cescaped.txt")]
+    [InlineData("https://github.com/a/b/releases/download/v1/..")]
+    public void AssetNameRefusesPathTraversal(string url) =>
+        Assert.Throws<InvalidOperationException>(() => UpdateService.AssetName(url));
+
+    [Theory]
+    [InlineData("../escaped.txt")]
+    [InlineData("..\\escaped.txt")]
+    [InlineData("sub/file.apk")]
+    [InlineData("..")]
+    [InlineData("")]
+    public async Task DownloadAsyncRefusesTraversalFileNames(string name)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "pb-upd-trav-" + Guid.NewGuid().ToString("N"));
+        var downloads = Path.Combine(dir, "updates");
+        Directory.CreateDirectory(downloads);
+        try
+        {
+            var cfg = new ConfigStore(Path.Combine(dir, "config.json"));
+            var svc = new UpdateService(cfg, new AdbReverse(cfg, NullLogger<AdbReverse>.Instance),
+                new NoopLifetime(), NullLogger<UpdateService>.Instance) { DownloadsDir = downloads };
+            var requests = new CountingHandler();
+            typeof(UpdateService).GetField("_http", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(svc, new HttpClient(requests));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                svc.DownloadAsync("https://example.com/PhoneBox-1.0.0.apk", name, CancellationToken.None));
+            Assert.Equal(0, requests.Count);
+            Assert.False(File.Exists(Path.Combine(dir, "escaped.txt")));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
     private sealed class CountingHandler : HttpMessageHandler
     {
         public int Count;

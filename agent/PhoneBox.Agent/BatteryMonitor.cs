@@ -366,23 +366,68 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
     private static List<DeviceBattery> Linux()
     {
         var list = new List<DeviceBattery>();
+        var coarse = new List<(string Address, DeviceBattery Reading)>();
+        var exact = new HashSet<string>();
         foreach (var path in (Sh.Run("upower", "-e") ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (path.EndsWith("DisplayDevice") || path.Contains("line_power")) continue;
-            if (LinuxDevice(path, Sh.Run("upower", "-i", path) ?? "") is { } device) list.Add(device);
+            var info = Sh.Run("upower", "-i", path) ?? "";
+            if (LinuxDevice(path, info) is { } device)
+            {
+                list.Add(device);
+                if (UpowerBluetoothAddress(info) is { } own) exact.Add(own);
+            }
+            else if (CoarseBluetoothAddress(info) is { } address
+                && BluezBatteryLevel(Sh.Run("bluetoothctl", "info", address)) is { } level
+                && LinuxDevice(path, info, level) is { } bluetooth) coarse.Add((address, bluetooth));
         }
+        // UPower can list the same device a second time with a real percentage: that one is kept
+        list.AddRange(WithoutExact(coarse, exact));
         return list;
     }
 
     /// <summary>
+    /// The readings taken from BlueZ, each device once and only while UPower has no percentage for the same device. Told
+    /// apart by address: two mice of one model have the same name.
+    /// </summary>
+    internal static IEnumerable<DeviceBattery> WithoutExact(IEnumerable<(string Address, DeviceBattery Reading)> coarse, IReadOnlySet<string> exact)
+        => coarse.Where(c => !exact.Contains(c.Address)).DistinctBy(c => c.Address).Select(c => c.Reading);
+
+    /// <summary>The Bluetooth address in `upower -i`, from the path or the serial number; null for a device without one.</summary>
+    internal static string? UpowerBluetoothAddress(string info)
+        => BluetoothAddress().Match(UpowerField(info, "native-path") + " " + UpowerField(info, "serial")) is { Success: true } address
+            ? address.Value.Replace('_', ':').ToUpperInvariant() : null;
+
+    /// <summary>
+    /// The address of a Bluetooth device for which UPower only knows a coarse level ("normal", "low") and says itself
+    /// that its percentage should be ignored; null for any other device. BlueZ may have the real number (#1803).
+    /// </summary>
+    internal static string? CoarseBluetoothAddress(string info)
+        => UpowerField(info, "percentage")?.Contains("should be ignored") == true ? UpowerBluetoothAddress(info) : null;
+
+    /// <summary>The percentage in `bluetoothctl info`: "Battery Percentage: 0x32 (50)".</summary>
+    internal static int? BluezBatteryLevel(string? info)
+        => info is not null && BluezPercentage().Match(info) is { Success: true } match
+            && int.TryParse(match.Groups[1].Value, out var level) && level <= 100 ? level : null;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![0-9A-Fa-f])[0-9A-Fa-f]{2}(?:[:_][0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f])")]
+    private static partial System.Text.RegularExpressions.Regex BluetoothAddress();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"Battery Percentage:\s*0x[0-9A-Fa-f]+\s*\((\d{1,3})\)")]
+    private static partial System.Text.RegularExpressions.Regex BluezPercentage();
+
+    private static string? UpowerField(string info, string key)
+        => info.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith(key + ":"))?[(key.Length + 1)..].Trim();
+
+    /// <summary>
     /// One device from `upower -i`. UPower names the device in its own type line (battery, mouse, keyboard, …), and
     /// that is the kind: the path prefix is not, because a Logitech mouse on a receiver is listed as
-    /// battery_hidpp_battery_0.
+    /// battery_hidpp_battery_0. <paramref name="known"/> is the level when another source has it.
     /// </summary>
-    internal static DeviceBattery? LinuxDevice(string path, string info)
+    internal static DeviceBattery? LinuxDevice(string path, string info, int? known = null)
     {
-        string? Field(string key) => info.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith(key + ":"))?[(key.Length + 1)..].Trim();
-        if (!int.TryParse(Field("percentage")?.TrimEnd('%').Split(',', '.')[0], out var level)) return null;
+        string? Field(string key) => UpowerField(info, key);
+        if (known is not { } level && !int.TryParse(Field("percentage")?.TrimEnd('%').Split(',', '.')[0], out level)) return null;
         if (Field("present") == "no") return null;
         var file = Path.GetFileName(path);
         var model = Field("model") is { Length: > 0 } m ? m : null;

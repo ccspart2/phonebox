@@ -1,10 +1,11 @@
 // Apply JSON with an empty token/key marks the saved one as removed, and typing then clearing it keeps it removed
-// (just like clicking Remove), for Slack token, Gitea token, and Trello key/token.
+// (just like clicking Remove), for Slack token, Gitea token, Jira token, and Trello key/token.
 const { test, expect } = require('@playwright/test');
 
 const TOKENS = [
   ['slack', 'token', 'tokenSet', 'slackToken', 'renderSlack'],
   ['gitea', 'token', 'tokenSet', 'giteaToken', 'renderGitea'],
+  ['jira', 'token', 'tokenSet', 'jiraToken', 'renderJira'],
   ['trello', 'key', 'keySet', 'trelloKey', 'renderTrello'],
   ['trello', 'token', 'tokenSet', 'trelloToken', 'renderTrello'],
 ];

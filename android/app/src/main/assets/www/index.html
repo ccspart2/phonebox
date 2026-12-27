@@ -27,6 +27,7 @@
 <link rel="stylesheet" href="session-context.css">
 <link rel="stylesheet" href="energy.css">
 <link rel="stylesheet" href="schedule.css">
+<link rel="stylesheet" href="e-ink-contrast.css">
 <link rel="stylesheet" href="safe-gfx.css">
 </head>
 <body>
@@ -98,7 +99,7 @@
 <div id="configCacheWarning" hidden role="status" data-i18n="panel.configCacheFailed">Could not cache settings. Offline layout may be outdated.</div>
 <div id="offline"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 16.5a5 5 0 0 1 7 0M2 8.82a15 15 0 0 1 4.17-2.65M10.66 5c4.01-.36 8.14.9 11.34 3.76M16.85 11.25a10 10 0 0 1 2.22 1.68M5 13a10 10 0 0 1 5.24-2.76M12 20h.01M2 2l20 20"/></svg><span data-i18n="panel.pcNotConnected">PC not connected</span></div>
 <div id="wake" hidden><button type="button" data-i18n="panel.wake">Wake the PC</button><span class="note" role="status"></span></div>
-<div id="night"><div id="nClock">--:--</div><div id="nDate"></div><div id="nWx" hidden></div><button type="button" id="nAodExit" hidden data-i18n="panel.aodExit">Exit AOD</button>
+<div id="night"><div id="nClock">--:--</div><div id="nDate"></div><div id="nNotes" role="img" hidden></div><div id="nWx" hidden></div><button type="button" id="nAodExit" hidden data-i18n="panel.aodExit">Exit AOD</button>
   <button type="button" id="nTorch" hidden aria-label="Flashlight" data-i18n-aria="panel.torch"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12zM6 6h12M12 12v.01"/></svg></button>
 </div>
 <button type="button" id="torch" hidden><span data-i18n="panel.torchOff">Tap to turn off the flashlight</span></button>
@@ -182,6 +183,7 @@
       // only the panel's own code and styles: a cover, photo, icon or stream that fails is the widget's to handle
       // (a media session that ended while its cover loaded answers 404), and it would stay here for good (#200)
       var tag = String(t.tagName || '').toUpperCase();
+      if (/\/locale-[\w-]+\.js/.test(t.src || '')) window.__pbTextsFailed = true; // incomplete: not kept for the next start
       if (tag === 'SCRIPT' || tag === 'LINK') window.__pbFail('LOAD FAIL ' + (t.src || t.href));
       return;
     }
@@ -219,6 +221,7 @@
       setTimeout(bootCheck, 2000);
       return;
     }
+    try { localStorage.removeItem('pb-texts'); } catch (_) {} // the next start loads every text again (TEXTS below)
     window.__pbFail('the panel did not finish booting in ' + Math.round((now - bootStart) / 1000) + 's\nUA: ' + navigator.userAgent);
     var watch = setInterval(function () {
       if (!window.__pbUp) return;
@@ -299,13 +302,195 @@
 </script>
 <script defer src="compat.js"></script>
 <script defer src="cq-units.js"></script>
-<script defer src="locale-existing.js"></script>
 <script>
-// Per-language packs: only the boot language's own pack is loaded here (~2.6 MB less script to parse at every
-// launch, #1652); the rest load right after i18n.js and merge into its exposed dictionaries, so a language
-// change later works exactly as before. locale-existing.js keeps the European packs and the English base for
-// every language, and the feature packs (locale-zz-*) carry all languages and stay static tags.
+// The panel's texts. A start needs one language and English, and the packs below hold all of them (some 150 files, most of
+// the panel's script). So the phone app's panel keeps the two it used (i18n.js, keepActiveOnly) and starts with those alone
+// while the app's stamp and the language choice are the same. Every other start loads the packs: the boot language's own
+// pack here, the other languages' right after i18n.js, which merges them, so a language change works at once (#1652).
 (function () {
+  // Loaded in this order. A new pack goes at the end here, and as a script tag in settings.html.
+  var TEXTS = [
+    'locale-existing.js',
+    'locale-workbuddy.js',
+    'locale-zz-night.js',
+    'locale-zz-finish-vibration.js',
+    'locale-zz-tap-sound.js',
+    'locale-zz-minimize.js',
+    'locale-zz-unread-notes.js',
+    'locale-zz-lcd-retention.js',
+    'locale-zz-version.js',
+    'locale-zz-vibrate-wrap.js',
+    'locale-zz-notify-speak.js',
+    'locale-zz-hidden-outputs.js',
+    'locale-zz-network-scale.js',
+    'locale-zz-quota-remaining.js',
+    'locale-zz-metric-details.js',
+    'locale-zz-disk-metric.js',
+    'locale-zz-disk-rates.js',
+    'locale-zz-disk-temp.js',
+    'locale-zz-sensor-sources.js',
+    'locale-zz-any-sensor.js',
+    'locale-zz-pc-battery.js',
+    'locale-zz-pixel-shift.js',
+    'locale-zz-album-tint.js',
+    'locale-zz-artwork-fit.js',
+    'locale-zz-media-volume.js',
+    'locale-zz-page-button-titles.js',
+    'locale-zz-html-swipe.js',
+    'locale-zz-music-visualizer.js',
+    'locale-zz-prayer.js',
+    'locale-zz-bambu.js',
+    'locale-zz-torch.js',
+    'locale-zz-night-text.js',
+    'locale-zz-cpu-clock.js',
+    'locale-zz-rule-conditions.js',
+    'locale-zz-rule-sentence.js',
+    'locale-zz-colorscheme.js',
+    'locale-zz-mac-calendars.js',
+    'locale-zz-finish-card.js',
+    'locale-zz-windowslock.js',
+    'locale-zz-translations.js',
+    'locale-zz-klipper.js',
+    'locale-zz-octoprint.js',
+    'locale-zz-upright-only.js',
+    'locale-zz-websites.js',
+    'locale-zz-hide-empty.js',
+    'locale-zz-agenda.js',
+    'locale-zz-numpad.js',
+    'locale-zz-trello.js',
+    'locale-zz-task-lists.js',
+    'locale-zz-gitea.js',
+    'locale-zz-mail.js',
+    'locale-zz-mail-latest.js',
+    'locale-zz-mail-from.js',
+    'locale-zz-jellyfin.js',
+    'locale-zz-isp.js',
+    'locale-zz-lights.js',
+    'locale-zz-computertime.js',
+    'locale-zz-computernotifications.js',
+    'locale-zz-pagepicture.js',
+    'locale-zz-changelog.js',
+    'locale-zz-ghstars.js',
+    'locale-zz-hermes.js',
+    'locale-zz-kiro.js',
+    'locale-zz-dsh.js',
+    'locale-zz-spectrum-source.js',
+    'locale-zz-clipboard.js',
+    'locale-zz-appupdate.js',
+    'locale-zz-microphone-mute.js',
+    'locale-zz-listen-keep.js',
+    'locale-zz-listen-silence.js',
+    'locale-zz-second-brain.js',
+    'locale-zz-weather.js',
+    'locale-zz-audio-devices.js',
+    'locale-zz-app-output.js',
+    'locale-zz-mixer-apps.js',
+    'locale-zz-skip-buttons.js',
+    'locale-zz-local-file-art.js',
+    'locale-zz-discord-bar.js',
+    'locale-zz-ghnotes.js',
+    'locale-zz-ghcounters.js',
+    'locale-zz-phoneapps.js',
+    'locale-zz-wifiadb.js',
+    'locale-zz-kodi.js', 'locale-zz-sonos.js',
+    'locale-zz-notify-with.js',
+    'locale-zz-phonechoice.js',
+    'locale-zz-tones.js',
+    'locale-zz-pet.js',
+    'locale-zz-spotify.js',
+    'locale-zz-phone-oled.js',
+    'locale-zz-screen-camera.js',
+    'locale-zz-customfont.js',
+    'locale-zz-quiet-themes.js',
+    'locale-zz-tab-camera.js',
+    'locale-zz-onvif.js',
+    'locale-zz-phone-access.js',
+    'locale-zz-lan-extra-hosts.js',
+    'locale-zz-stack-attention.js',
+    'locale-zz-session-tap.js',
+    'locale-zz-stack-media.js',
+    'locale-zz-high-risk-tap.js',
+    'locale-zz-media-artwork.js',
+    'locale-zz-media-source.js',
+    'locale-zz-pc-look.js',
+    'locale-zz-camera-enlarge.js',
+    'locale-zz-camera-control.js',
+    'locale-zz-camera-highlight.js',
+    'locale-zz-phonequeue.js',
+    'locale-zz-browser-panel.js',
+    'locale-zz-plugins.js',
+    'locale-zz-opencodego.js',
+    'locale-zz-copilot.js',
+    'locale-zz-kimi.js',
+    'locale-zz-stepfun.js',
+    'locale-zz-nan.js',
+    'locale-zz-safe-graphics.js',
+    'locale-zz-subpage.js',
+    'locale-zz-shortcut-folder.js',
+    'locale-zz-quota-list.js',
+    'locale-zz-icon-style.js',
+    'locale-zz-widget-list.js',
+    'locale-zz-game-keys.js',
+    'locale-zz-setup-guide.js',
+    'locale-zz-editor-layout.js',
+    'locale-zz-sonix.js',
+    'locale-zz-vgn.js',
+    'locale-zz-linux-receivers.js',
+    'locale-zz-ring-pages.js',
+    'locale-zz-page-animations.js',
+    'locale-zz-page-swipe.js',
+    'locale-zz-card-edit.js',
+    'locale-zz-clock-zone.js',
+    'locale-zz-todo.js',
+    'locale-zz-battery-time.js',
+    'locale-zz-dev-servers.js',
+    'locale-zz-games.js',
+    'locale-zz-rtss.js',
+    'locale-zz-output-icons.js',
+    'locale-zz-quota-accounts.js',
+    'locale-zz-quota-limits.js',
+    'locale-zz-quota-cli-interval.js',
+    'locale-zz-more-accounts.js',
+    'locale-zz-logitech.js',
+    'locale-zz-claude-remote.js',
+    'locale-zz-wait-for-phone.js',
+    'locale-zz-other-pcs.js',
+    'locale-zz-codex-profiles.js',
+    'locale-zz-screens-key.js',
+    'locale-zz-sessions-summary.js',
+    'locale-zz-lyric-styles.js',
+    'locale-zz-packaged.js',
+    'locale-zz-page-edges-cutout.js',
+    'locale-zz-quota-ring.js',
+    'locale-zz-html-spectrum.js',
+    'locale-zz-approval-scale.js',
+    'locale-zz-toast-look.js',
+    'locale-zz-clock-layout.js',
+    'locale-zz-truenas.js',
+    'locale-zz-settings-file.js',
+    'locale-zz-usb-reconnect.js',
+    'locale-zz-usb-trust.js',
+    'locale-zz-processes-group.js',
+    'locale-zz-bluetooth-mic.js',
+    'locale-zz-new-year.js',
+    'locale-zz-html-wake.js',
+    'locale-zz-battery-setup.js',
+    'locale-zz-worldclock.js', 'locale-zz-streamerbot.js',
+    'locale-zz-lyrics-files.js',
+    'locale-zz-extra-folder-quota.js',
+    'locale-zz-photobg-fit.js',
+    'locale-zz-antigravity-approvals.js',
+    'locale-zz-linux-lock.js',
+    'locale-zz-checklist-streaks.js',
+    'locale-zz-cpu-details.js',
+    'locale-zz-media-buttons.js',
+    'locale-zz-media-apps.js',
+    'locale-zz-clock-card.js',
+    'locale-zz-notify-sound-key.js',
+    'locale-zz-eink-contrast.js',
+    'locale-zz-quota-active-hours.js',
+    'locale-zz-jira.js',
+  ];
   var PACKS = {
     tr: 'locale-tr.js', ja: 'locale-ja.js', ko: 'locale-ko.js', id: 'locale-id.js', th: 'locale-th.js',
     uk: 'locale-uk.js', hi: 'locale-hi.js', cs: 'locale-cs.js', ro: 'locale-ro.js', ar: 'locale-ar.js',
@@ -313,11 +498,25 @@
   };
   // the same inputs and order i18n.js resolves with: the saved preference first (what the last config
   // application picked), then the phone's own languages and the browser's
-  var prefs = [];
-  try { var saved = localStorage.getItem('pb-lang'); if (saved) prefs.push(String(saved).toLowerCase().replace(/_/g, '-')); } catch (_) {}
-  var navs = (window.__phoneboxLanguages || []).concat(
-    (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || 'en']);
-  for (var i = 0; i < navs.length; i++) if (navs[i]) prefs.push(String(navs[i]).toLowerCase().replace(/_/g, '-'));
+  function preferences() {
+    var prefs = [];
+    try { var saved = localStorage.getItem('pb-lang'); if (saved) prefs.push(String(saved).toLowerCase().replace(/_/g, '-')); } catch (_) {}
+    var navs = (window.__phoneboxLanguages || []).concat(
+      (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || 'en']);
+    for (var i = 0; i < navs.length; i++) if (navs[i]) prefs.push(String(navs[i]).toLowerCase().replace(/_/g, '-'));
+    return prefs;
+  }
+  var prefs = preferences();
+  // changes with every install of the app, and with what the language is chosen from; '' outside the phone app
+  function textsKey(list) { return window.__phoneboxStamp ? window.__phoneboxStamp + '|' + list.join() : ''; }
+  var key = textsKey(prefs), kept = null;
+  window.__pbTextsKey = function () { return textsKey(preferences()); };
+  try {
+    var raw = key ? localStorage.getItem('pb-texts') : null;
+    if (raw && raw.lastIndexOf(key + '\n', 0) === 0) kept = JSON.parse(raw.slice(key.length + 1));
+    if (kept && !(kept.en && kept.en.strings)) kept = null;
+  } catch (_) { kept = null; }
+  window.__pbTextsKept = !!kept;
   var pack = null;
   for (var p = 0; p < prefs.length && !pack; p++) {
     var raw = prefs[p];
@@ -328,154 +527,11 @@
   }
   window.__pbLocalePacks = PACKS;
   window.__pbLocalesReady = false; // the kicker below i18n.js sets it once every pack the boot did not need has merged
-  if (pack) document.write('<script defer src="' + pack + '"><\/script>');
+  if (kept) { window.PhoneBoxLocaleData = kept; return; }
+  if (pack) TEXTS.splice(1, 0, pack); // after locale-existing.js, which would replace it
+  document.write(TEXTS.map(function (src) { return '<script defer src="' + src + '"><\/script>'; }).join(''));
 })();
 </script>
-<script defer src="locale-workbuddy.js"></script>
-<script defer src="locale-zz-night.js"></script>
-<script defer src="locale-zz-finish-vibration.js"></script>
-<script defer src="locale-zz-tap-sound.js"></script>
-<script defer src="locale-zz-minimize.js"></script>
-<script defer src="locale-zz-version.js"></script>
-<script defer src="locale-zz-vibrate-wrap.js"></script>
-<script defer src="locale-zz-notify-speak.js"></script>
-<script defer src="locale-zz-hidden-outputs.js"></script>
-<script defer src="locale-zz-network-scale.js"></script>
-<script defer src="locale-zz-quota-remaining.js"></script>
-<script defer src="locale-zz-metric-details.js"></script>
-<script defer src="locale-zz-disk-metric.js"></script>
-<script defer src="locale-zz-pc-battery.js"></script>
-<script defer src="locale-zz-pixel-shift.js"></script>
-<script defer src="locale-zz-album-tint.js"></script>
-<script defer src="locale-zz-artwork-fit.js"></script>
-<script defer src="locale-zz-media-volume.js"></script>
-<script defer src="locale-zz-page-button-titles.js"></script>
-<script defer src="locale-zz-html-swipe.js"></script>
-<script defer src="locale-zz-music-visualizer.js"></script>
-<script defer src="locale-zz-prayer.js"></script>
-<script defer src="locale-zz-bambu.js"></script>
-<script defer src="locale-zz-torch.js"></script>
-<script defer src="locale-zz-night-text.js"></script>
-<script defer src="locale-zz-cpu-clock.js"></script>
-<script defer src="locale-zz-rule-conditions.js"></script>
-<script defer src="locale-zz-rule-sentence.js"></script>
-<script defer src="locale-zz-colorscheme.js"></script>
-<script defer src="locale-zz-mac-calendars.js"></script>
-<script defer src="locale-zz-finish-card.js"></script>
-<script defer src="locale-zz-windowslock.js"></script>
-<script defer src="locale-zz-translations.js"></script>
-<script defer src="locale-zz-klipper.js"></script>
-<script defer src="locale-zz-octoprint.js"></script>
-<script defer src="locale-zz-upright-only.js"></script>
-<script defer src="locale-zz-websites.js"></script>
-<script defer src="locale-zz-hide-empty.js"></script>
-<script defer src="locale-zz-agenda.js"></script>
-<script defer src="locale-zz-numpad.js"></script>
-<script defer src="locale-zz-trello.js"></script>
-<script defer src="locale-zz-gitea.js"></script>
-<script defer src="locale-zz-mail.js"></script>
-<script defer src="locale-zz-jellyfin.js"></script>
-<script defer src="locale-zz-computertime.js"></script>
-<script defer src="locale-zz-computernotifications.js"></script>
-<script defer src="locale-zz-pagepicture.js"></script>
-<script defer src="locale-zz-changelog.js"></script>
-<script defer src="locale-zz-ghstars.js"></script>
-<script defer src="locale-zz-hermes.js"></script>
-<script defer src="locale-zz-kiro.js"></script>
-<script defer src="locale-zz-dsh.js"></script>
-<script defer src="locale-zz-spectrum-source.js"></script>
-<script defer src="locale-zz-clipboard.js"></script>
-<script defer src="locale-zz-appupdate.js"></script>
-<script defer src="locale-zz-microphone-mute.js"></script>
-<script defer src="locale-zz-listen-keep.js"></script>
-<script defer src="locale-zz-listen-silence.js"></script>
-<script defer src="locale-zz-second-brain.js"></script>
-<script defer src="locale-zz-weather.js"></script>
-<script defer src="locale-zz-audio-devices.js"></script>
-<script defer src="locale-zz-app-output.js"></script>
-<script defer src="locale-zz-mixer-apps.js"></script>
-<script defer src="locale-zz-skip-buttons.js"></script>
-<script defer src="locale-zz-local-file-art.js"></script>
-<script defer src="locale-zz-discord-bar.js"></script>
-<script defer src="locale-zz-ghnotes.js"></script>
-<script defer src="locale-zz-ghcounters.js"></script>
-<script defer src="locale-zz-phoneapps.js"></script>
-<script defer src="locale-zz-wifiadb.js"></script>
-<script defer src="locale-zz-phonechoice.js"></script>
-<script defer src="locale-zz-tones.js"></script>
-<script defer src="locale-zz-pet.js"></script>
-<script defer src="locale-zz-spotify.js"></script>
-<script defer src="locale-zz-phone-oled.js"></script>
-<script defer src="locale-zz-screen-camera.js"></script>
-<script defer src="locale-zz-customfont.js"></script>
-<script defer src="locale-zz-quiet-themes.js"></script>
-<script defer src="locale-zz-tab-camera.js"></script>
-<script defer src="locale-zz-phone-access.js"></script>
-<script defer src="locale-zz-lan-extra-hosts.js"></script>
-<script defer src="locale-zz-stack-attention.js"></script>
-<script defer src="locale-zz-high-risk-tap.js"></script>
-<script defer src="locale-zz-media-artwork.js"></script>
-<script defer src="locale-zz-media-source.js"></script>
-<script defer src="locale-zz-pc-look.js"></script>
-<script defer src="locale-zz-camera-enlarge.js"></script>
-<script defer src="locale-zz-camera-control.js"></script>
-<script defer src="locale-zz-phonequeue.js"></script>
-<script defer src="locale-zz-browser-panel.js"></script>
-<script defer src="locale-zz-plugins.js"></script>
-<script defer src="locale-zz-opencodego.js"></script>
-<script defer src="locale-zz-copilot.js"></script>
-<script defer src="locale-zz-kimi.js"></script>
-<script defer src="locale-zz-stepfun.js"></script>
-<script defer src="locale-zz-nan.js"></script>
-<script defer src="locale-zz-safe-graphics.js"></script>
-<script defer src="locale-zz-subpage.js"></script>
-<script defer src="locale-zz-shortcut-folder.js"></script>
-<script defer src="locale-zz-quota-list.js"></script>
-<script defer src="locale-zz-icon-style.js"></script>
-<script defer src="locale-zz-widget-list.js"></script>
-<script defer src="locale-zz-game-keys.js"></script>
-<script defer src="locale-zz-setup-guide.js"></script>
-<script defer src="locale-zz-editor-layout.js"></script>
-<script defer src="locale-zz-sonix.js"></script>
-<script defer src="locale-zz-vgn.js"></script>
-<script defer src="locale-zz-linux-receivers.js"></script>
-<script defer src="locale-zz-ring-pages.js"></script>
-<script defer src="locale-zz-page-animations.js"></script>
-<script defer src="locale-zz-page-swipe.js"></script>
-<script defer src="locale-zz-card-edit.js"></script>
-<script defer src="locale-zz-clock-zone.js"></script>
-<script defer src="locale-zz-dev-servers.js"></script>
-<script defer src="locale-zz-games.js"></script>
-<script defer src="locale-zz-output-icons.js"></script>
-<script defer src="locale-zz-quota-accounts.js"></script>
-<script defer src="locale-zz-quota-limits.js"></script>
-<script defer src="locale-zz-more-accounts.js"></script>
-<script defer src="locale-zz-logitech.js"></script>
-<script defer src="locale-zz-claude-remote.js"></script>
-<script defer src="locale-zz-wait-for-phone.js"></script>
-<script defer src="locale-zz-other-pcs.js"></script>
-<script defer src="locale-zz-codex-profiles.js"></script>
-<script defer src="locale-zz-screens-key.js"></script>
-<script defer src="locale-zz-lyric-styles.js"></script>
-<script defer src="locale-zz-packaged.js"></script>
-<script defer src="locale-zz-page-edges-cutout.js"></script>
-<script defer src="locale-zz-quota-ring.js"></script>
-<script defer src="locale-zz-html-spectrum.js"></script>
-<script defer src="locale-zz-approval-scale.js"></script>
-<script defer src="locale-zz-toast-look.js"></script>
-<script defer src="locale-zz-clock-layout.js"></script>
-<script defer src="locale-zz-truenas.js"></script>
-<script defer src="locale-zz-usb-reconnect.js"></script>
-<script defer src="locale-zz-usb-trust.js"></script>
-<script defer src="locale-zz-processes-group.js"></script>
-<script defer src="locale-zz-bluetooth-mic.js"></script>
-<script defer src="locale-zz-new-year.js"></script>
-<script defer src="locale-zz-battery-setup.js"></script>
-<script defer src="locale-zz-worldclock.js"></script>
-<script defer src="locale-zz-extra-folder-quota.js"></script>
-<script defer src="locale-zz-photobg-fit.js"></script>
-<script defer src="locale-zz-antigravity-approvals.js"></script>
-<script defer src="locale-zz-linux-lock.js"></script>
 <script defer src="i18n.js"></script>
 <script>
 // Load the per-language packs the boot did not need and merge them into i18n's exposed dictionaries, so a
@@ -483,16 +539,27 @@
 document.addEventListener('DOMContentLoaded', function () {
   var I = window.PhoneBoxI18n, PACKS = window.__pbLocalePacks;
   if (!I || !PACKS) return;
+  delete window.__pbLocalePacks;
+  if (window.__pbTextsKept) { I.keepActiveOnly(); window.__pbLocalesReady = true; return; } // the other languages are not here
   var active = I.getLang();
+  // At a start in that language its pack comes before the feature packs and i18n.js, whose newer texts win. So a pack that
+  // comes this late only fills in what is missing or still English.
+  var fill = function (part, lang, texts) {
+    var into = I[part][lang] = I[part][lang] || {}, english = I[part].en || {};
+    for (var k in texts) {
+      var now = Object.prototype.hasOwnProperty.call(into, k) ? into[k] : undefined;
+      if (now === undefined || now === (part === 'STRINGS' ? english[k] : k)) into[k] = texts[k];
+    }
+  };
   var merge = function () {
     var d = window.PhoneBoxLocaleData;
     if (!d) return;
     delete window.PhoneBoxLocaleData;
     for (var lang in d) {
       var p = d[lang];
-      if (p.strings) I.STRINGS[lang] = Object.assign(I.STRINGS[lang] || {}, p.strings);
-      if (p.catalog) I.CATALOG[lang] = Object.assign(I.CATALOG[lang] || {}, p.catalog);
-      if (p.panel) I.PANEL[lang] = Object.assign(I.PANEL[lang] || {}, p.panel);
+      if (p.strings) fill('STRINGS', lang, p.strings);
+      if (p.catalog) fill('CATALOG', lang, p.catalog);
+      if (p.panel) fill('PANEL', lang, p.panel);
       // a pack for the language already on screen (the config chose a language the boot did not guess): the
       // static i18n texts re-apply at once, and the panel rebuilds its widgets, which render their texts once
       if (lang === I.getLang()) {
@@ -520,7 +587,10 @@ document.addEventListener('DOMContentLoaded', function () {
     document.head.appendChild(s);
   }
   if (!pending) window.__pbLocalesReady = true;
-  delete window.__pbLocalePacks;
+  // by then the packs are in and the settings have said which language it is; if not, a little later
+  setTimeout(function drop() {
+    if (window.__pbLocalesReady) I.keepActiveOnly(); else setTimeout(drop, 60000);
+  }, 5 * 60000);
 }, { once: true });
 </script>
 <script defer src="icons.js"></script>

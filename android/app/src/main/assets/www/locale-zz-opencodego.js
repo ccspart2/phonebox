@@ -166,7 +166,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "strings": {
         "s.quotas.opencodeGoKey": "OpenCode Go API 키",
         "s.quotas.opencodeGoRemoveKey": "저장된 키 삭제",
-        "s.quotas.opencodeGoHint": "OpenCode Go(기본값 꺼짐)는 요금제의 API 키가 필요합니다: 아래에 붙여 넣거나 OPENCODE_GO_API_KEY 환경 변수를 설정하세요. 키는 쓰기 전용입니다. 이 페이지에서는 다시 보여주지 않습니다. PhoneBox는 사용 중인 페이지가 OpenCode Go 할당량을 보여줄 때만 opencode.ai에 물으며, 키를 휴대전화나 로그로 보내지 않습니다."
+        "s.quotas.opencodeGoHint": "OpenCode Go(기본값 꺼짐)는 요금제의 API 키가 필요합니다: 아래에 붙여 넣거나 OPENCODE_GO_API_KEY 환경 변수를 설정하세요. 키는 쓰기 전용입니다. 이 페이지에서는 다시 보여주지 않습니다. PhoneBox는 사용 중인 페이지가 OpenCode Go 할당량을 보여줄 때만 opencode.ai에 물으며, 키를 핸드폰이나 로그로 보내지 않습니다."
       },
       "catalog": {
         "OpenCode Go": "OpenCode Go"

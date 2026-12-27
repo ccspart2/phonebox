@@ -65,8 +65,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "s.conn.usbReconnectHint": "つないだままのスマホ向けです。起動途中のパソコンはスマホから壁の充電器に見えることがあり、その場合はケーブルを挿し直すまで充電だけになります。スマホ上の小さなスクリプト（Android 9 以降）が約 5 分間、もう一度探させます。エージェントは USB 接続のたびにこれを開始し、スマホの再起動時かこの設定をオフにしたときに終了します。これまでに試したのは 1 台のスマホ（Pixel 6）だけです。"
   } },
   "ko": { "strings": {
-    "s.conn.usbReconnect": "컴퓨터가 켜질 때 휴대전화 다시 연결",
-    "s.conn.usbReconnectHint": "항상 꽂아 두는 휴대전화용입니다. 아직 부팅 중인 컴퓨터는 휴대전화에 벽면 충전기처럼 보일 수 있어, 케이블을 다시 꽂을 때까지 충전만 됩니다. 휴대전화의 작은 스크립트(Android 9 이상)가 약 5분 동안 다시 찾게 합니다. 에이전트는 USB로 연결될 때마다 스크립트를 시작하며, 휴대전화를 다시 시작하거나 이 설정을 끄면 종료됩니다. 지금까지 휴대전화 한 대(Pixel 6)에서만 테스트했습니다."
+    "s.conn.usbReconnect": "컴퓨터가 켜질 때 핸드폰 다시 연결",
+    "s.conn.usbReconnectHint": "항상 꽂아 두는 핸드폰용입니다. 아직 부팅 중인 컴퓨터는 핸드폰에 벽면 충전기처럼 보일 수 있어, 케이블을 다시 꽂을 때까지 충전만 됩니다. 핸드폰의 작은 스크립트(Android 9 이상)가 약 5분 동안 다시 찾게 합니다. 에이전트는 USB로 연결될 때마다 스크립트를 시작하며, 핸드폰을 다시 시작하거나 이 설정을 끄면 종료됩니다. 지금까지 핸드폰 한 대(Pixel 6)에서만 테스트했습니다."
   } },
   "id": { "strings": {
     "s.conn.usbReconnect": "Hubungkan ulang ponsel saat komputer dinyalakan",

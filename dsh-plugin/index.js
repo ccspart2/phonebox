@@ -115,6 +115,7 @@ export function apply(ctx, config = {}) {
     // computer card at the same time; whoever answers first wins.
     const off = ctx.on('approval/request', async (req, next) => {
       if (!shouldForward(req.toolName, cfg.answerTools)) return next()
+      if (req.signal?.aborted) return 'cancelled'
 
       const base = resolveBase(cfg)
       const approvalId = randomUUID()

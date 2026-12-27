@@ -365,11 +365,11 @@ public sealed class LinuxSilenceSinkTests : IDisposable
             new AudioControl(), media, _ => null, pulse: null,
             captureStarter: a => { pulseArgs.Add(string.Join(' ', a)); return null; },
             pipeWireDefaultSink: () => "alsa_output.speakers",
-            pipeWireCaptureStarter: a => { pwArgs.AddRange(a); return new(new MemoryStream(sound), () => { }); });
+            pipeWireCaptureStarter: a => { pwArgs.AddRange(a); return new(new MemoryStream(sound), () => { }); })
+        { ListenClock = () => 0 }; // a standing clock: on a busy machine the sound must not age out while the test reads it
 
         Assert.Null(native.ListenUnavailableReason());
-        var packets = new List<DeckAudioPacket>();
-        await foreach (var p in native.Listen(CancellationToken.None)) packets.Add(p);
+        var packets = await LinuxListenTests.Heard(native);
 
         Assert.Single(packets);
         Assert.Contains("--record", pwArgs);
@@ -414,9 +414,10 @@ public sealed class LinuxSilenceSinkTests : IDisposable
             new AudioControl(), media1, _ => null, new PulseDeckAudio(pactl),
             captureStarter: a => { pulseArgs1.Add(string.Join(' ', a)); return new(new MemoryStream(sound), () => { }); },
             pipeWireDefaultSink: () => sink,
-            pipeWireCaptureStarter: _ => null);
+            pipeWireCaptureStarter: _ => null)
+        { ListenClock = () => 0 };
         var packets1 = new List<DeckAudioPacket>();
-        await foreach (var p in native1.Listen(CancellationToken.None)) packets1.Add(p);
+        packets1.AddRange(await LinuxListenTests.Heard(native1));
         Assert.Single(packets1);
         Assert.Contains("--device=speakers-monitor", Assert.Single(pulseArgs1));
 
@@ -427,9 +428,10 @@ public sealed class LinuxSilenceSinkTests : IDisposable
             new AudioControl(), media2, _ => null, new PulseDeckAudio(pactl),
             captureStarter: a => { pulseArgs2.Add(string.Join(' ', a)); return new(new MemoryStream(sound), () => { }); },
             pipeWireDefaultSink: () => sink,
-            pipeWireCaptureStarter: _ => new(new MemoryStream([]), () => { }));
+            pipeWireCaptureStarter: _ => new(new MemoryStream([]), () => { }))
+        { ListenClock = () => 0 };
         var packets2 = new List<DeckAudioPacket>();
-        await foreach (var p in native2.Listen(CancellationToken.None)) packets2.Add(p);
+        packets2.AddRange(await LinuxListenTests.Heard(native2));
         Assert.Single(packets2);
         Assert.Contains("--device=speakers-monitor", Assert.Single(pulseArgs2));
     }
@@ -460,7 +462,7 @@ public sealed class LinuxSilenceSinkTests : IDisposable
             pipeWireCaptureStarter: _ => new(new MemoryStream(sound), () => { }));
 
         Assert.Null(await cached.ListenUnavailableReasonAsync(CancellationToken.None));
-        await foreach (var _ in cached.Listen(CancellationToken.None)) { }
+        await LinuxListenTests.Heard(cached);
         Assert.Equal(1, probeCount);
 
         cached.InvalidateListenTarget();
@@ -489,9 +491,9 @@ public sealed class LinuxSilenceSinkTests : IDisposable
         var last = await sink.AcquireAsync(CancellationToken.None, native.InvalidateListenTarget);
         Assert.Null(await native.ListenUnavailableReasonAsync(CancellationToken.None));
         await first.DisposeAsync();
-        await foreach (var _ in native.Listen(CancellationToken.None)) { }
+        await LinuxListenTests.Heard(native);
         await last.DisposeAsync();
-        await foreach (var _ in native.Listen(CancellationToken.None)) { }
+        await LinuxListenTests.Heard(native);
 
         Assert.Equal(["--target=phonebox-phone-audio", "--target=alsa_output.speakers"], captures);
     }

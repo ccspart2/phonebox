@@ -1,6 +1,34 @@
-import { $, API, LOCALE, PANEL_HEADERS, PREVIEW, cfg, h, ringSvg, safeFetch, sizeCanvas, store } from '../main.js';
+import { $, API, LOCALE, PANEL_HEADERS, PREVIEW, cfg, h, highContrast, ringSvg, safeFetch, sizeCanvas, store } from '../main.js';
 
 // ---------------------------------------------------------------- more widgets: helpers
+/**
+ * A song's title, whole where it can be (#643): one that is cut at its usual size gets smaller until it fits the room that
+ * size takes, with more lines if there may be several, and never under 11 px, where it ends in an ellipsis. A title that
+ * fits stays as the style sheet has it. Returns a function that shows a text; the title is fitted again when its card
+ * changes size or another font changes its own, until its stop() is called with the widget's destroy().
+ */
+export function wholeTitle(el, card) {
+  const cut = () => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+  const fit = () => {
+    el.style.fontSize = el.style.webkitLineClamp = '';
+    if (!el.clientWidth || !cut()) return;
+    const css = getComputedStyle(el), usual = parseFloat(css.fontSize), lines = parseInt(css.webkitLineClamp, 10) || 1;
+    const ratio = (parseFloat(css.lineHeight) || usual * 1.2) / usual, room = lines * usual * ratio;
+    for (let size = Math.ceil(usual) - 1; size >= 11; size--) {
+      el.style.fontSize = size + 'px';
+      if (lines > 1) el.style.webkitLineClamp = String(Math.max(lines, Math.floor(room / (size * ratio) + 0.05)));
+      if (!cut()) return;
+    }
+  };
+  const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
+  watch?.observe(card);
+  watch?.observe(el);
+  window.addEventListener('phonebox-fontstyle', fit);
+  const show = (text) => { if (el.textContent !== text) { el.textContent = text; fit(); } };
+  show.stop = () => { watch?.disconnect(); window.removeEventListener('phonebox-fontstyle', fit); };
+  return show;
+}
+
 /** The widget's "Hide when ..." option (autoHide) (off by default): a widget with nothing to show hides itself, the way the Discord
  *  bar does, and the page gives its cells to a neighbour (reflowPage; the widget's "Give its space to" picks which one).
  *  The settings preview keeps it in place so the layout can still be arranged. Returns a function: call it with
@@ -168,12 +196,14 @@ export function sparkLine(canvas, data, col) {
   const min = Math.min(...data), max = Math.max(...data), span = max - min || 1;
   g.beginPath();
   data.forEach((v, i) => { const x = (i / (data.length - 1)) * w, y = hh - 2 * dpr - ((v - min) / span) * (hh - 4 * dpr); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.strokeStyle = col; g.lineWidth = 1.5 * dpr; g.lineJoin = 'round'; g.stroke();
+  g.strokeStyle = col; g.lineWidth = (highContrast() ? 3 : 1.5) * dpr; g.lineJoin = 'round'; g.stroke();
 }
 
 // below 0.000001 toPrecision switches to an exponent ("3.944e-7"): those numbers keep their four digits, written out
 const fourDigits = (v) => { const s = v.toPrecision(4), e = s.split('e-')[1]; return e ? v.toFixed(Math.min(100, 3 + Number(e))) : s; };
 export const fmtNum = (v) => (v == null ? '—' : v >= 1000 ? v.toLocaleString(LOCALE, { maximumFractionDigits: 0 }) : v >= 10 ? v.toFixed(2) : fourDigits(v));
+/** The green or red of a price change, as a colour a canvas takes: darker for E-ink's High contrast. */
+export const changeColor = (green) => (highContrast() ? (green ? '#006b3c' : '#c4001a') : (green ? '#22c55e' : '#ef4444'));
 export const pctSpan = (p) => { const e = h('span', 'chg ' + (p >= 0 ? 'up' : 'down'), `${p >= 0 ? '▲' : '▼'} ${Math.abs(p).toFixed(2)}%`); return e; };
 export const lines = (v, d) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split('\n') : d).map((x) => String(x).trim()).filter(Boolean);
 
@@ -191,6 +221,15 @@ export function dialEl() {
   return dial;
 }
 
+// Ending processes is allowed by a Processes widget, or an enabled Smart Stack card, of an enabled page: on when it says
+// nothing, and only true otherwise (a hand-written value that isn't true or false is off), as the agent reads it.
 export function canKillAnywhere() {
-  return (cfg.pages || []).some((p) => p.enabled !== false && (p.widgets || []).some((w) => w.type === 'processes' && w.options?.allowKill !== false));
+  const allows = (w) => w && w.type === 'processes' && (w.options?.allowKill === undefined || w.options.allowKill === true);
+  const cards = (w) => {
+    if (!w || w.type !== 'stack') return [];
+    let raw = w.options?.widgets;
+    if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { return []; } }
+    return Array.isArray(raw) ? raw.filter((c) => c && typeof c === 'object' && c.enabled !== false && c.active !== false) : [];
+  };
+  return (cfg.pages || []).some((p) => p.enabled !== false && (p.widgets || []).some((w) => allows(w) || cards(w).some(allows)));
 }

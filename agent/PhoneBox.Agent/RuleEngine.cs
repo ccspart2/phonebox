@@ -20,6 +20,18 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     /// <summary>A condition has to stay off this long before a rule ends, so a flickering condition does not flap.</summary>
     public const int ReleaseSec = 4;
 
+    /// <summary>The shortcut a Discord "while active" rule turned on: its id and the effective command it was turned
+    /// on with. A settings save deserializes new Shortcut objects, so matching by object reference would leave the
+    /// toggle stuck on; matching by value also leaves a shortcut edited during the hold alone.</summary>
+    private readonly record struct HeldToggle(
+        string Id, string Cmd, string? Args, string? OffCmd, string? OffArgs, string? StateKey,
+        string? Cwd, string? StepsJson)
+    {
+        public static HeldToggle Of(Shortcut sc) => new(
+            sc.Id, sc.Cmd, sc.Args, sc.OffCmd, sc.OffArgs, sc.StateKey,
+            sc.Cwd, sc.Steps is null ? null : JsonSerializer.Serialize(sc.Steps));
+    }
+
     private sealed class RuleState(RuleConfig rule)
     {
         public RuleConfig Rule { get; } = rule;
@@ -29,7 +41,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         public long Cursor;
         public long DiscordUntil;
         public PushItem? HeldPush;
-        public Shortcut? HeldShortcut;
+        public HeldToggle? HeldShortcut;
         public DiscordMonitor.RuleEvent[] Events = [];
         public long TrueSince;
         public long FalseSince;
@@ -98,6 +110,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         var rules = all.Where(r => r.Enabled).ToList();
         var keys = rules.ToDictionary(r => JsonSerializer.Serialize(r), r => r);
         var paused = PausedUntil() is not null;
+        NewFrontPass(!paused && rules.Any(r => r.Uses("title-in-front") || r.Uses("url-in-front")));
 
         foreach (var (key, st) in _states.Where(kv => paused || !keys.ContainsKey(kv.Key)).ToList())
         {
@@ -314,14 +327,14 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                     // Test has no RuleState, so there is no matching release for a held page.
                     page = r.Page, rule = r.Id, hold = state is not null && r.WhileActive, name = r.Name.Length > 0 ? r.Name : null,
                     detail = r.HasDiscordEvent() ? "" : detail, priority = r.Priority, countdown = r.CountdownSec,
-                }));
+                }), r.Phones);
                 break;
             case "notify":
                 var title = r.Name.Length > 0 ? r.Name : "PhoneBox";
                 var text = string.IsNullOrWhiteSpace(r.Text)
                     ? (r.HasDiscordEvent() ? "Discord" : detail)
                     : r.Text.Replace("{detail}", detail);
-                push.Emit("notify", JsonSerializer.SerializeToElement(new { title, text, level = r.Level ?? "info", wake = r.Level is "warn" or "error", sound = r.Sound ? true : (bool?)null }));
+                push.Emit("notify", JsonSerializer.SerializeToElement(new { title, text, level = r.Level ?? "info", wake = r.Level is "warn" or "error", sound = r.Sound ? true : (bool?)null }), r.Phones);
                 break;
             case "push" when !string.IsNullOrWhiteSpace(r.Key) && PushStore.ValidKey(r.Key):
                 var value = (r.PushValue ?? "true").Replace("{detail}", detail);
@@ -331,11 +344,13 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 break;
             case "shortcut" when !string.IsNullOrWhiteSpace(r.Shortcut):
                 var cfgNow = config.Get();
+                // a further event of the same hold must not switch a saved setting (the notification sound) a second time
+                if (refreshing && cfgNow.Shortcuts.Any(s => s.Id == r.Shortcut && Shortcuts.ChangesSetting(s.Cmd))) break;
                 if (r.WhileActive && cfgNow.Shortcuts.FirstOrDefault(s => s.Id == r.Shortcut) is { } target
-                    && (target.Toggle || target.Cmd == "builtin:mute"))
+                    && Shortcuts.SwitchesBack(target))
                 {
                     if (refreshing) break;
-                    if (state is { TracksDiscord: true }) state.HeldShortcut = target;
+                    if (state is { TracksDiscord: true }) state.HeldShortcut = HeldToggle.Of(target);
                     if (Shortcuts.State(target, push, audio) == true) break;
                 }
                 if (Shortcuts.Run(cfgNow, r.Shortcut, log, push, audio) is { } error)
@@ -346,7 +361,8 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 break;
             case "night":
                 // no event: the phone shows the night screen while the rule is in its active list and goes back when
-                // it leaves it (the list empties on a pause too, so the screen returns then as well)
+                // it leaves it (the list empties on a pause too, so the screen returns then as well). A phone that is not
+                // in the rule's "Run on" is not told of the rule (AgentConfig.ToPublic), so it shows nothing
                 break;
         }
     }
@@ -354,7 +370,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     private void Undo(RuleState st)
     {
         var r = st.Rule;
-        if (r.Then == "goto") push.Emit("back", JsonSerializer.SerializeToElement(new { rule = r.Id }));
+        if (r.Then == "goto") push.Emit("back", JsonSerializer.SerializeToElement(new { rule = r.Id }), r.Phones);
         else if (r.Then == "push" && !string.IsNullOrWhiteSpace(r.Key))
         {
             if (!st.TracksDiscord) push.Remove(r.Key);
@@ -366,8 +382,8 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             // one settings snapshot for the lookup and the run: a save in between must not run another shortcut
             var cfgNow = config.Get();
             if (cfgNow.Shortcuts.FirstOrDefault(s => s.Id == r.Shortcut) is not { } sc
-                || (st.TracksDiscord && !ReferenceEquals(st.HeldShortcut, sc))
-                || !(sc.Toggle || sc.Cmd == "builtin:mute") || Shortcuts.State(sc, push, audio) == false) return;
+                || (st.TracksDiscord && (st.HeldShortcut is not { } held || held != HeldToggle.Of(sc)))
+                || !Shortcuts.SwitchesBack(sc) || Shortcuts.State(sc, push, audio) == false) return;
             // another "while active" rule still holds the same toggle on (Do skipped it because it was on already):
             // only the last one to end switches it off
             if (_states.Values.Any(o => !ReferenceEquals(o.Rule, r) && o.Active && o.Rule.WhileActive
@@ -523,6 +539,18 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             ? (true, $"{PcBatteryName} {pc.Percent}%") : (false, "");
     }
 
+    /// <summary>A condition's names ("claude|codex"): what it watches, empty for everything.</summary>
+    internal static string[] RuleNames(string? match) =>
+        (match ?? "").Trim().Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>
+    /// Whether a quota condition with these names watches the quota card with this id and name: no names watch every
+    /// card, a name watches each card whose id or name holds it. The one rule for the quota conditions here and for
+    /// what may ask for a quota at all (AgentConfig.ReadsClaudeQuota), so the two cannot drift apart.
+    /// </summary>
+    internal static bool QuotaNamesMatch(string[] names, string id, string name) =>
+        names.Length == 0 || names.Any(n => id.Contains(n, StringComparison.OrdinalIgnoreCase) || name.Contains(n, StringComparison.OrdinalIgnoreCase));
+
     /// <param name="latched">A push comparison with a release value crossed its threshold on the last pass and still holds
     /// until the value comes back over the release value.</param>
     /// <param name="subjects">For conditions that can move from one thing to another while they hold (the calendar's next
@@ -531,7 +559,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     {
         subjects = null;
         var match = r.Match?.Trim() ?? "";
-        var names = match.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var names = RuleNames(match);
         switch (r.When)
         {
             case "session-waiting":
@@ -550,6 +578,13 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var ok = m is { Playing: true } && (names.Length == 0 || names.Any(n => m.App.Contains(n, StringComparison.OrdinalIgnoreCase)));
                 return ok ? (true, string.IsNullOrEmpty(m!.Artist) ? m.Title : $"{m.Title} · {m.Artist}") : (false, "");
             }
+            // like a window's title below: what matched stays out of the detail, which goes to the phone and into the log
+            case "media-title":
+            {
+                var m = MediaProbe is not null ? MediaProbe() : media.Snapshot();
+                return (m is { Playing: true } && names.Any(n => (m.Title ?? "").Contains(n, StringComparison.OrdinalIgnoreCase)
+                    || (m.Artist ?? "").Contains(n, StringComparison.OrdinalIgnoreCase)), "");
+            }
             case "process-running":
             {
                 var procs = Processes();
@@ -563,6 +598,11 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var hit = front is not null && names.Any(n => front.Contains(n, StringComparison.OrdinalIgnoreCase));
                 return hit ? (true, front!) : (false, "");
             }
+            // the title and the address stay out of the detail: it goes to the phone and into the log
+            case "title-in-front":
+                return (FrontTitle() is { } title && names.Any(n => title.Contains(n, StringComparison.OrdinalIgnoreCase)), "");
+            case "url-in-front":
+                return (FrontUrl() is { } url && names.Any(n => SiteAddress.Matches(url, n)), "");
             case "mic-in-use":
             case "camera-in-use":
             {
@@ -615,7 +655,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var limit = r.Value ?? 80;
                 foreach (var q in quotas.Snapshot())
                 {
-                    if (names.Length > 0 && !names.Any(n => q.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || q.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (!QuotaNamesMatch(names, q.Id, q.Name)) continue;
                     var hit = q.Limits.Where(l => l.Percent >= limit).OrderByDescending(l => l.Percent).FirstOrDefault();
                     if (hit is not null) return (true, $"{q.Name} {hit.Label} {hit.Percent:0}%");
                 }
@@ -627,7 +667,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var limit = r.Value ?? 20;
                 foreach (var q in quotas.Snapshot())
                 {
-                    if (names.Length > 0 && !names.Any(n => q.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || q.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (!QuotaNamesMatch(names, q.Id, q.Name)) continue;
                     var hit = q.Limits.Where(l => 100 - l.Percent <= limit).OrderByDescending(l => l.Percent).FirstOrDefault();
                     if (hit is not null) return (true, $"{q.Name} {hit.Label} {Math.Max(0, 100 - hit.Percent):0}% left");
                 }
@@ -639,7 +679,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 foreach (var q in quotas.Snapshot())
                 {
                     if (string.IsNullOrWhiteSpace(q.Error)) continue;
-                    if (names.Length > 0 && !names.Any(n => q.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || q.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (!QuotaNamesMatch(names, q.Id, q.Name)) continue;
                     return (true, $"{q.Name}: {q.Error}");
                 }
                 return (false, "");
@@ -654,7 +694,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var cfg = config.Get();
                 foreach (var q in quotas.Snapshot())
                 {
-                    if (names.Length > 0 && !names.Any(n => q.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || q.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (!QuotaNamesMatch(names, q.Id, q.Name)) continue;
                     if (q.UpdatedAt is not { } updated) continue; // never read: no age yet
                     if (!cfg.ShowsQuota(q.Id)) continue;
                     if (now - updated < minutes * 60_000L) continue;
@@ -698,6 +738,12 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 // the number only: never a sender or a subject
                 var (unread, accounts) = mail?.Unread(names) ?? (0, []);
                 return unread == 0 ? (false, "") : (true, accounts.Count == 1 ? $"{accounts[0]}: {unread} unread" : $"{unread} unread");
+            }
+            case "mail-from":
+            {
+                // the number only: the detail is logged and can be pushed, and who sent it stays out of both
+                var n = mail?.UnreadFrom(names) ?? 0;
+                return n == 0 ? (false, "") : (true, $"{n} unread");
             }
             case "website-down":
             {
@@ -768,9 +814,9 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     public static bool Compare(JsonElement d, string op, string? arg)
     {
         var text = d.ValueKind == JsonValueKind.Object && d.TryGetProperty("value", out var inner) ? inner : d;
-        double? num = text.ValueKind == JsonValueKind.Number ? text.GetDouble()
-            : text.ValueKind == JsonValueKind.String && double.TryParse(text.GetString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
-        var argNum = double.TryParse(arg, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var a) ? a : (double?)null;
+        double? num = text.ValueKind == JsonValueKind.Number && text.GetDouble() is var jn && double.IsFinite(jn) ? jn
+            : text.ValueKind == JsonValueKind.String && double.TryParse(text.GetString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) && double.IsFinite(n) ? n : null;
+        var argNum = double.TryParse(arg, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var a) && double.IsFinite(a) ? a : (double?)null;
         var str = text.ValueKind == JsonValueKind.String ? text.GetString() ?? "" : text.ToString();
         return op switch
         {
@@ -849,7 +895,53 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         return _front;
     }
 
+    /// <summary>For tests: a fake window title and browser address instead of the OS probes.</summary>
+    internal Func<string?>? TitleProbe, UrlProbe;
+
+    /// <summary>For tests: what plays, instead of the computer's media session.</summary>
+    internal Func<MediaSnapshot?>? MediaProbe;
+
+    /// <summary>
+    /// A new pass looks at the window in front afresh; while no rule asks for its title or address, neither is kept.
+    /// </summary>
+    private void NewFrontPass(bool asked)
+    {
 #if WINDOWS
+        _sample = null;
+        if (!asked) _browser.Forget();
+#else
+        if (!asked) (_title, _titleAt) = (null, 0);
+#endif
+    }
+
+#if WINDOWS
+    private readonly FrontBrowser _browser = new();
+    // one look at the window per pass, so a title and an address in the same rule are of the same window
+    private (FrontWindow.Owner? Front, string Title)? _sample;
+    private string? _url;
+    private bool _urlRead;
+
+    private (FrontWindow.Owner? Front, string Title) Sample()
+    {
+        if (_sample is { } known) return known;
+        var front = FrontWindow.Current();
+        (_url, _urlRead) = (null, false);
+        _sample = (front, front is null ? "" : FrontWindow.Title(front.Window));
+        return _sample.Value;
+    }
+
+    /// <summary>The title of the window in front, or null when it cannot be told.</summary>
+    private string? FrontTitle() => TitleProbe is not null ? TitleProbe() : Sample() is { Front: not null } s ? s.Title : null;
+
+    /// <summary>The address in the browser in front, or null.</summary>
+    private string? FrontUrl()
+    {
+        if (UrlProbe is not null) return UrlProbe();
+        var (front, title) = Sample();
+        if (!_urlRead) (_url, _urlRead) = (_browser.Address(front, title), true);
+        return _url;
+    }
+
     private static string? FrontAppOs() => FrontWindow.Current()?.Process;
 #else
     /// <summary>KDE Plasma under Wayland: KWin reports the window in front. Made on an ask; while this isn't (yet) such a
@@ -865,6 +957,30 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             _kwin = KWinFrontWindow.TryCreate();
         }
         return _kwin;
+    }
+
+    private string? _title;
+    private long _titleAt;
+
+    /// <summary>The title of the window in front, or null when it cannot be told.</summary>
+    private string? FrontTitle()
+    {
+        if (TitleProbe is not null) return TitleProbe();
+        if (_titleAt != 0 && Environment.TickCount64 - _titleAt < 1500) return _title;
+        _title = FrontTitleOs();
+        _titleAt = Environment.TickCount64;
+        return _title;
+    }
+
+    /// <summary>The address in the browser in front: Windows only.</summary>
+    private string? FrontUrl() => UrlProbe?.Invoke();
+
+    private static string? FrontTitleOs()
+    {
+        // the same ways as the app in front, but not under Wayland: KWin's script leaves titles alone
+        if (OperatingSystem.IsMacOS())
+            return Sh.Run("osascript", "-e", "tell application \"System Events\" to get name of front window of (first process whose frontmost is true)")?.Trim();
+        return Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is null ? Sh.Run("xdotool", "getactivewindow", "getwindowname")?.Trim() : null;
     }
 
     private string? FrontAppOs()
